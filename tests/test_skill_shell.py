@@ -40,7 +40,7 @@ def _payload(command: str, event: str = "PreSkillShellCommand") -> dict:
 def _run(guard: Path, payload: dict, tmp_path: Path) -> subprocess.CompletedProcess[str]:
     runtime = tmp_path / "claude_code.py"
     write_runtime(runtime, "claude_code")
-    return subprocess.run(  # noqa: S603 -- the bundled runtime under test
+    return subprocess.run(
         [sys.executable, str(runtime), "--guard", str(guard)],
         input=json.dumps(payload),
         capture_output=True,
