@@ -49,7 +49,7 @@ def _judge(event, judged, argv):
     if halted is not None:
         judged[0:2] = [HALT_REASON, ".chock/stop.json"]
         return Decision.deny(halted)
-    if event.event == "pre_tool" and event.command:
+    if event.event in ("pre_tool", "skill_shell") and event.command:
         verdict = _chock_timed(judged, "guard", lambda: evaluate(
             argv, event.command, event.tool or "", can_ask=_chock_can_ask(event.raw)
         ))

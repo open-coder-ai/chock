@@ -150,7 +150,7 @@ def dlog_path_print(path, cwd, repo):
 
 def dlog_target(event, repo):
     """What a tool call touched, as a fingerprint: `server/tool`, a command's print, a path's; None off a tool call."""
-    if getattr(event, "event", None) != "pre_tool":
+    if getattr(event, "event", None) not in ("pre_tool", "skill_shell"):
         return None
     tool = str(getattr(event, "tool", None) or "")
     mcp = _DLOG_MCP_TOOL.match(tool)

@@ -121,6 +121,7 @@ def _guard_fragments(policy_dir: Path, script: str, output_dir: Path) -> list[Pa
     written: list[Path] = []
     for vendor, name, build in (
         ("claude_code", "pretooluse.json", lambda cmd: hook_entry(cmd, matcher=MATCHER)),
+        ("claude_code", "skillshell.json", lambda cmd: hook_entry(cmd, matcher=MATCHER)),
         (
             "cursor",
             "cursor-hooks.json",

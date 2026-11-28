@@ -170,6 +170,7 @@
         ".chock/compiled/protect-agent-config/pre-tool-use/openhands-write-hooks.json": "7abe864fa0131f273caa9d9fcbe844a1c6f96f76b824a9f03ca7f14232b22b58",
         ".chock/compiled/protect-agent-config/pre-tool-use/pretooluse-write.json": "fab90778ccce084ef64c86772f68fcff7bc264149ce6e25a3dbe34c410784e00",
         ".chock/compiled/protect-agent-config/pre-tool-use/pretooluse.json": "6b2b66e084cbdbfc95ccec430dc3e5053c83664e84a8484541fbab0a74914113",
+        ".chock/compiled/protect-agent-config/pre-tool-use/skillshell.json": "6b2b66e084cbdbfc95ccec430dc3e5053c83664e84a8484541fbab0a74914113",
         ".chock/compiled/protect-agent-config/pre-tool-use/tabnine-hooks.json": "11b3af314588fa5d2aef42157653c71a0e1859c171caa46cf861bfe5c4dcbab3",
         ".chock/compiled/protect-agent-config/pre-tool-use/windsurf-hooks.json": "f29800f6bbc705b9d503c9f8fc51516b76954f8b18e9feb2fa7d95fe04bec5eb",
         ".chock/compiled/protect-agent-config/stop/antigravity-hooks.json": "c4e15f080e9280d373b208e9e3a1c3073dc0b24414a30490de9796be10a22f76",

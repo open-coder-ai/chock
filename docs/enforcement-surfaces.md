@@ -249,7 +249,7 @@ A default below 45 s is exactly the hole this closes: Grok's 5 s and Antigravity
 
 | Client | Gate chock installs | An `ask` on the wire |
 | :--- | :--- | :--- |
-| Claude Code | PreToolUse, via the settings fragment `install-hooks` merges | `permissionDecision: "ask"` — prompts the user to confirm |
+| Claude Code | PreToolUse, via the settings fragment `install-hooks` merges | `permissionDecision: "ask"` — prompts the user to confirm. A skill's inline shell (the `` !`cmd` `` a SKILL.md runs at load) is judged at PreSkillShellCommand from Claude Code 2.1.332 (older clients ignore the event and do not judge it), where the client treats `ask` as a block, so an `ask` is a deny there |
 | VS Code agent mode / Copilot CLI | PreToolUse, via the agent-hooks file | `permissionDecision: "ask"` — forces a confirmation, and overrides the client's own auto-approve |
 | Cursor | `beforeShellExecution`, via the Cursor hooks file | `{"permission": "ask"}` — honoured at this gate. Cursor's generic `preToolUse` accepts the value but does not enforce it, which is one reason chock installs the shell gate instead |
 | Codex CLI (hand-wired only) | PreToolUse | **deny.** Codex's own parser rejects `ask` as unsupported and then fails open on the response it rejected, so agentseam's adapter degrades it to a deny rather than emit a value that would silently permit the call. A guard broken on every command therefore blocks on Codex where the others prompt |

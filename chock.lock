@@ -1,6 +1,6 @@
 {
   "lockfile_version": "2",
-  "engine": ">=1.1,<2",
+  "engine": ">=1.2,<2",
   "packs": [
     {
       "id": "agent-discipline",
@@ -16,7 +16,7 @@
       "managed": false,
       "sha256": "a5c10785be81bb4a391f4e629359454b2e6212772b8475a2ce2f08b03214bab6",
       "source": "local",
-      "artifacts_sha256": "9b988a9717063a7ae7698f79d01fbb53b0177fddbcf7194e0db36d573860f1d4"
+      "artifacts_sha256": "aae79509431351579b44260f86c4b4b1e7dd5a2ee7228db31c61d41d2ac84094"
     },
     {
       "id": "block-invisible-unicode",
@@ -32,7 +32,7 @@
       "managed": false,
       "sha256": "4e4fe3bd5a2b1947851bb390f56701c8129619b5a74a745806684f95d2e2105a",
       "source": "local",
-      "artifacts_sha256": "888852399360d4eab3fcc2191ca0406c8e94ff59f23dfa83adf3fc39bc4cb537"
+      "artifacts_sha256": "8e135da3992e2b7700d74498d92fdf58773f795286e7e5fb52b54217187d6613"
     },
     {
       "id": "block-wildcard-agent-permissions",
@@ -112,7 +112,7 @@
       "managed": false,
       "sha256": "dc20b58f82ae4c5c77759d32d15a51a431c76039c3cc34b1d4a892cb2f264aef",
       "source": "local",
-      "artifacts_sha256": "a7525f05e9b0f287a0eea727e3d2e041228832fdd242553c0df1a039164a7a9b"
+      "artifacts_sha256": "22347ff1d273e2265899a96cf5bf16798019d851491cdde30f6e440f8711fb91"
     },
     {
       "id": "protect-commit-privacy",
@@ -120,7 +120,7 @@
       "managed": false,
       "sha256": "07d12989cb3a4a20a2d48579f2b51c5c5d6e14e4367412250d2d3fe682759fdd",
       "source": "local",
-      "artifacts_sha256": "8bf045a0a7d83fafc4f64576cab3aedc418b9dd0ebef196452db1836747846ac"
+      "artifacts_sha256": "415a9da4cf574ac735670fc8d8d74b51052c15aa934ec6f69aea585b0c8dfc10"
     },
     {
       "id": "protect-main-branch",

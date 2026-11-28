@@ -75,3 +75,5 @@ dist-test/
 .chock/bin/**/*.pyc
 .chock/compiled/**/__pycache__/
 .chock/compiled/**/*.pyc
+# chock: Claude Code saves approved commands here, secrets included; the vendor documents it as local
+.claude/settings.local.json

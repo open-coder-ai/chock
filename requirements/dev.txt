@@ -4,9 +4,9 @@
 #
 #    pip-compile --allow-unsafe --generate-hashes --output-file=requirements/dev.txt --strip-extras requirements/dev.in
 #
-agentseam==0.4.1 \
-    --hash=sha256:78e992b2032bb4633d4e63cf03a1b89de0309292acaeca80c98441b29fbb8c43 \
-    --hash=sha256:ba91b956648c0468e13a5fd8bbe4df7abc9d74dc67c7616a2e743f98f0e0e26e
+agentseam==0.5.0 \
+    --hash=sha256:6c8c3ff3dfdd5ce16e217c956dd9ed4cf0ef2c063c00cf87b8ccc48549e24d23 \
+    --hash=sha256:892df294282de26d619182e9cfdcd5e28088b1aa2bc7d473d9f3203a6da3187c
     # via -r requirements/runtime.in
 altgraph==0.17.5 \
     --hash=sha256:c87b395dd12fabde9c99573a9749d67da8d29ef9de0125c7f536699b4a9bc9e7 \

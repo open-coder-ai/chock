@@ -43,8 +43,13 @@ _DLOG_COMPILED = "compiled"
 _DLOG_MANIFEST_DEPTH = 3
 #: agentseam's decision outcomes, as the log names them; no decision is an allow.
 _DLOG_SPOKEN = {"deny": "block", "escalate": "ask", "warn": "warn"}
-_DLOG_EVENT_LOGGED = {"pre_tool": "tool_use"}
-_DLOG_SURFACE = {"pre_tool": "pre-tool-use", "stop": "stop", "prompt_submit": "prompt-submit"}
+_DLOG_EVENT_LOGGED = {"pre_tool": "tool_use", "skill_shell": "tool_use"}
+_DLOG_SURFACE = {
+    "pre_tool": "pre-tool-use",
+    "skill_shell": "pre-tool-use",
+    "stop": "stop",
+    "prompt_submit": "prompt-submit",
+}
 _DLOG_NO_RULE = "no rule matched"
 _DLOG_DIST_INFO = re.compile(r"^chock-([^-]+)\.dist-info$")
 #: The pre-tool exit codes of a gate.py run that wrote its own line (allow, block, ask, warn); 2 wrote none.
@@ -160,7 +165,10 @@ def log_decision(argv, event, decision, judged, context):
         runtime = globals().get("__file__") or sys.argv[0]
         route = runtime_route(runtime)
         source, rule, started, stages = judged
-        gate_wrote = event.event != "pre_tool" or last_state(GATE_LAST).get("code") in _DLOG_GATE_LOGGED_CODES
+        gate_wrote = (
+            event.event not in ("pre_tool", "skill_shell")
+            or last_state(GATE_LAST).get("code") in _DLOG_GATE_LOGGED_CODES
+        )
         if route == DLOG_ROUTE_SYNC and _DLOG_GATE_FLAG in argv and source in (None, "gate") and gate_wrote:
             return  # gate.py and the stop re-entry ledger write this call's line on the sync route
         agent = str(getattr(event, "agent", None) or "unknown")

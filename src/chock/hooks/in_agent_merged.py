@@ -56,6 +56,13 @@ MERGED = {
                 report_key="matcher",
                 multi=True,
             ),
+            Wiring(
+                str(vendors.skill_shell_event("claude_code")),
+                "*/pre-tool-use/skillshell.json",
+                flat=False,
+                report_key="matcher",
+                multi=True,
+            ),
             # The same settings file, a second event key. Held apart from the one above
             # rather than folded into its glob: entries under one event are not entries
             # under the other, and a merge that confused them would install a turn-end hook
@@ -209,7 +216,7 @@ def install_merged(repo_root: Path, vendor: str, *, uninstall: bool = False) -> 
     reported: list[str] = []
     wanted_by = [([] if uninstall else _compiled(repo_root, wiring)) for wiring in vendor_wiring.wirings]
     installed_any = any(wanted_by)
-    stopping = _stop_check_entries(vendor) if installed_any else {}
+    stopping = stop_check.entries(vendor) if installed_any else {}
     for wiring, wanted in zip(vendor_wiring.wirings, wanted_by, strict=True):
         stops = stopping.get(wiring.event, [])  # last, matching every tool, whatever the policies match
         reported.extend(_merge_event(hooks, wiring, [*wanted, *stops], markers)[: len(wanted)])
@@ -234,13 +241,6 @@ def install_merged(repo_root: Path, vendor: str, *, uninstall: bool = False) -> 
 
     write_file(repo_root, config_rel.as_posix(), json.dumps(settings, indent=2).encode("utf-8"), _CONFIG_MODE)
     return reported
-
-
-def _stop_check_entries(vendor: str) -> dict[str, list[dict]]:
-    """The stop check's entries by event key: wired with any of chock's, whatever tools the policies match."""
-    if vendor == "claude_code":
-        return {vendors.pre_tool_event(vendor): [stop_check.claude_entry()]}
-    return stop_check.cursor_entries()
 
 
 def _merge_heartbeat(hooks: dict, vendor: str, markers: tuple[str, ...], *, wanted: bool) -> None:

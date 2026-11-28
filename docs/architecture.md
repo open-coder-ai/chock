@@ -18,6 +18,7 @@ Each card is a component of a coding agent's harness; the badges on a card are t
 - **Before a tool runs**: Chock judges the call: allow, ask or block. A refusal goes back to the model with one line on what to do instead. *Where the agent has hooks.*
 - **After a tool runs**: records what ran, for checks that read the session. It never changes a verdict. *Where the agent has hooks.*
 - **After a tool fails**: records the failed call the same way. *Where the agent has hooks.*
+- **Before a skill's shell runs**: judges a skill's inline shell like a tool call. Claude Code 2.1.332 or later. *Where the agent has hooks.*
 - **A file changes** (not used): agentseam exposes this point; no shipped Chock code acts on it. *Where the agent has hooks.*
 - **Subagent starts** (not used): agentseam exposes this point; no shipped Chock code acts on it. *Where the agent has hooks.*
 - **Subagent stops** (not used): agentseam exposes this point; no shipped Chock code acts on it. *Where the agent has hooks.*
