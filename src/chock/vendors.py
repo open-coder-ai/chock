@@ -150,6 +150,18 @@ def pre_tool_event(vendor: str) -> str:
     return wire_event(vendor, _contract.PRE_TOOL)
 
 
+def skill_shell_event(vendor: str) -> str | None:
+    """The vendor's wire event for a loading skill's inline shell (Claude's `PreSkillShellCommand`), else None."""
+    wire = getattr(_adapters.get(vendor), "REVERSE_EVENT_MAP", {}).get(_contract.SKILL_SHELL)
+    return str(wire) if wire else None
+
+
+def shell_hook_config(vendor: str, command: str, matcher: str | None = None) -> Any:
+    """`pre_tool_hook_config`, plus the skill-shell event where the vendor maps one: a skill's shell is judged as any shell."""
+    events = (_contract.PRE_TOOL, _contract.SKILL_SHELL) if skill_shell_event(vendor) else (_contract.PRE_TOOL,)
+    return _adapters.get(vendor).hook_config(events, command, matcher)
+
+
 def stop_event(vendor: str) -> str:
     """The vendor's wire spelling of the end-of-turn event (`Stop`, `AfterAgent`, ...)."""
     return wire_event(vendor, _contract.STOP)

@@ -21,7 +21,7 @@ from agentseam import packaging
 
 from chock import vendors
 from chock.compile.emitters import in_agent_hooks
-from chock.compile.emitters.in_agent_hooks import generic_pre_tool_config, generic_stop_config
+from chock.compile.emitters.in_agent_hooks import generic_pre_tool_config, generic_stop_config, with_timeout
 from chock.gate.write_gate import STOP_FLAG
 from chock.hooks import launch, stop_check
 from chock.plugin import gate_package, guard_gate, multi_plugin, store
@@ -108,7 +108,7 @@ def hook_command(spec: Spec, flag: str, target: str) -> str:
 
 def guard_doc(agent: str, command: str) -> Any:
     """agentseam's pre-tool document for the guard, on the vendor's recorded shell tools (all tools if none)."""
-    return generic_pre_tool_config(agent, command, vendors.shell_matcher(agent))
+    return with_timeout(agent, vendors.shell_hook_config(agent, command, vendors.shell_matcher(agent)))
 
 
 def gate_doc(agent: str, command: str) -> Any:

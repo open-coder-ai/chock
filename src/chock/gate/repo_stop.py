@@ -148,7 +148,7 @@ def repo_stop_named_roots(event):
 
 def repo_stop_refusal(event):
     """`stopped: <reason>` when a stop reaches this pre-tool call's agent, else None. An unreadable stop refuses."""
-    if getattr(event, "event", None) != "pre_tool":
+    if getattr(event, "event", None) not in ("pre_tool", "skill_shell"):
         return None
     agent, projects = getattr(event, "agent", None), repo_stop_projects(event)
     near = repo_stop_near(event, projects)

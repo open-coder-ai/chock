@@ -76,6 +76,8 @@ GATE_HOOKS_FILE = "gate-hooks.json"
 #: The content fragment claude_code's installer merges, named apart from the shell one so a
 #: policy carrying both never has one overwrite the other.
 WRITE_FRAGMENT = "pretooluse-write.json"
+#: claude_code's shell guard again, for the event a loading skill's inline shell fires.
+SKILL_SHELL_FRAGMENT = "skillshell.json"
 
 
 def _compiled_rel(policy_id: str) -> str:
@@ -131,6 +133,10 @@ def _guard_fragments(policy_dir: Path, script: str, output_dir: Path) -> list[Pa
         dest = output_dir / name
         write_generated_json(dest, build(command))
         written.append(dest)
+    skill_shell = output_dir / SKILL_SHELL_FRAGMENT
+    command = hook_command(_adapter_rel("claude_code"), "--guard", guard)
+    write_generated_json(skill_shell, hook_entry(command, matcher=MATCHER))
+    written.append(skill_shell)
     for vendor in GENERIC_VENDORS:
         command = hook_command(_adapter_rel(vendor), "--guard", guard)
         dest = output_dir / f"{vendor}-hooks.json"

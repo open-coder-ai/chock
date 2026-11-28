@@ -4,9 +4,9 @@
 #
 #    pip-compile --generate-hashes --output-file=requirements/brand-assets.txt --strip-extras requirements/brand-assets.in
 #
-agentseam==0.4.1 \
-    --hash=sha256:78e992b2032bb4633d4e63cf03a1b89de0309292acaeca80c98441b29fbb8c43 \
-    --hash=sha256:ba91b956648c0468e13a5fd8bbe4df7abc9d74dc67c7616a2e743f98f0e0e26e
+agentseam==0.5.0 \
+    --hash=sha256:6c8c3ff3dfdd5ce16e217c956dd9ed4cf0ef2c063c00cf87b8ccc48549e24d23 \
+    --hash=sha256:892df294282de26d619182e9cfdcd5e28088b1aa2bc7d473d9f3203a6da3187c
     # via -r requirements/brand-assets.in
 attrs==26.1.0 \
     --hash=sha256:c647aa4a12dfbad9333ca4e71fe62ddc36f4e63b2d260a37a8b83d2f043ac309 \

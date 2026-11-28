@@ -56,7 +56,15 @@ MERGED = {
                 report_key="matcher",
                 multi=True,
             ),
-            # The same settings file, a second event key. Held apart from the one above
+            # A loading skill's inline shell, which PreToolUse never sees: the same shell guards.
+            Wiring(
+                event=str(vendors.skill_shell_event("claude_code")),
+                fragment_glob="*/pre-tool-use/skillshell.json",
+                flat=False,
+                report_key="matcher",
+                multi=True,
+            ),
+            # The same settings file, a further event key. Held apart from the one above
             # rather than folded into its glob: entries under one event are not entries
             # under the other, and a merge that confused them would install a turn-end hook
             # as a pre-tool one.
@@ -239,7 +247,8 @@ def install_merged(repo_root: Path, vendor: str, *, uninstall: bool = False) -> 
 def _stop_check_entries(vendor: str) -> dict[str, list[dict]]:
     """The stop check's entries by event key: wired with any of chock's, whatever tools the policies match."""
     if vendor == "claude_code":
-        return {vendors.pre_tool_event(vendor): [stop_check.claude_entry()]}
+        entry = stop_check.claude_entry()
+        return {vendors.pre_tool_event(vendor): [entry], str(vendors.skill_shell_event(vendor)): [entry]}
     return stop_check.cursor_entries()
 
 

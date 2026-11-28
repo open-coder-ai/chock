@@ -1034,7 +1034,7 @@ def dlog_path_print(path, cwd, repo):
 
 def dlog_target(event, repo):
     """What a tool call touched, as a fingerprint: `server/tool`, a command's print, a path's; None off a tool call."""
-    if getattr(event, 'event', None) != 'pre_tool':
+    if getattr(event, 'event', None) not in ('pre_tool', 'skill_shell'):
         return None
     tool = str(getattr(event, 'tool', None) or '')
     mcp = _DLOG_MCP_TOOL.match(tool)
@@ -1080,9 +1080,9 @@ _DLOG_MANIFEST_DEPTH = 3
 
 _DLOG_SPOKEN = {'deny': 'block', 'escalate': 'ask', 'warn': 'warn'}
 
-_DLOG_EVENT_LOGGED = {'pre_tool': 'tool_use'}
+_DLOG_EVENT_LOGGED = {'pre_tool': 'tool_use', 'skill_shell': 'tool_use'}
 
-_DLOG_SURFACE = {'pre_tool': 'pre-tool-use', 'stop': 'stop', 'prompt_submit': 'prompt-submit'}
+_DLOG_SURFACE = {'pre_tool': 'pre-tool-use', 'skill_shell': 'pre-tool-use', 'stop': 'stop', 'prompt_submit': 'prompt-submit'}
 
 _DLOG_NO_RULE = 'no rule matched'
 
@@ -1190,7 +1190,7 @@ def log_decision(argv, event, decision, judged, context):
         runtime = globals().get('__file__') or sys.argv[0]
         route = runtime_route(runtime)
         source, rule, started, stages = judged
-        gate_wrote = event.event != 'pre_tool' or last_state(GATE_LAST).get('code') in _DLOG_GATE_LOGGED_CODES
+        gate_wrote = event.event not in ('pre_tool', 'skill_shell') or last_state(GATE_LAST).get('code') in _DLOG_GATE_LOGGED_CODES
         if route == DLOG_ROUTE_SYNC and _DLOG_GATE_FLAG in argv and (source in (None, 'gate')) and gate_wrote:
             return
         agent = str(getattr(event, 'agent', None) or 'unknown')
@@ -2503,7 +2503,7 @@ def repo_stop_named_roots(event):
 
 def repo_stop_refusal(event):
     """`stopped: <reason>` when a stop reaches this pre-tool call's agent, else None. An unreadable stop refuses."""
-    if getattr(event, 'event', None) != 'pre_tool':
+    if getattr(event, 'event', None) not in ('pre_tool', 'skill_shell'):
         return None
     agent, projects = (getattr(event, 'agent', None), repo_stop_projects(event))
     near = repo_stop_near(event, projects)
