@@ -93,8 +93,8 @@ def test_the_shell_guard_fragment_is_emitted_for_the_event(tmp_path) -> None:
     out.mkdir(parents=True)
     written = in_agent._guard_fragments(policy, "block-no-verify.py", out)
 
-    fragment = json.loads((out / in_agent.SKILL_SHELL_FRAGMENT).read_text(encoding="utf-8"))
-    assert out / in_agent.SKILL_SHELL_FRAGMENT in written
+    fragment = json.loads((out / "skillshell.json").read_text(encoding="utf-8"))
+    assert out / "skillshell.json" in written
     assert fragment["matcher"] == vendors.shell_matcher("claude_code")
     shell = json.loads((out / "pretooluse.json").read_text(encoding="utf-8"))
     assert fragment == shell
@@ -103,7 +103,7 @@ def test_the_shell_guard_fragment_is_emitted_for_the_event(tmp_path) -> None:
 def test_the_installer_wires_the_event_from_that_fragment() -> None:
     wired = {w.event: w for w in MERGED["claude_code"].wirings}
 
-    assert wired["PreSkillShellCommand"].fragment_glob == f"*/pre-tool-use/{in_agent.SKILL_SHELL_FRAGMENT}"
+    assert wired["PreSkillShellCommand"].fragment_glob == f"*/pre-tool-use/{'skillshell.json'}"
     assert wired["PreSkillShellCommand"].multi
 
 

@@ -245,14 +245,11 @@ A guard that fails refuses or asks; it never reports an allow it never establish
 
 A default below 45 s is exactly the hole this closes: Grok's 5 s and Antigravity's and Kimi Code's 30 s would end the hook before the engine's own 30 s limit and the command would run unchecked. `tests/test_hook_timeout_budget.py` walks every emitted hooks document and fails on a hook entry that lacks a timeout above the budget, unless its client is in the no-key allow-list (`NO_TIMEOUT_KEY_VENDORS`). Sources are in `src/chock/data/hook_timeouts.json`.
 
-A skill's inline shell (the `` !`cmd` `` a SKILL.md runs when the skill loads) never passes through `PreToolUse`. From Claude Code 2.1.332, `chock sync` also wires every shell guard at `PreSkillShellCommand`, through agentseam's `skill_shell` event, so `block-no-verify` and the other shell policies judge that command exactly as a shell `PreToolUse`. An older client ignores the unknown event and does not judge a skill's inline shell. The refusal is not yet witnessed live (R13-16c).
-
 **What an `ask` becomes depends on the client, and no client turns it into a silent allow.**
 
 | Client | Gate chock installs | An `ask` on the wire |
 | :--- | :--- | :--- |
-| Claude Code | PreToolUse, via the settings fragment `install-hooks` merges | `permissionDecision: "ask"` — prompts the user to confirm |
-| Claude Code, a skill's inline shell | PreSkillShellCommand (2.1.332 or later), via the same settings fragment | **deny.** The client treats `ask` there as a block, so agentseam sends the policy's reason as a deny |
+| Claude Code | PreToolUse, via the settings fragment `install-hooks` merges | `permissionDecision: "ask"` — prompts the user to confirm. A skill's inline shell (the `` !`cmd` `` a SKILL.md runs at load) is judged at PreSkillShellCommand from Claude Code 2.1.332 (older clients ignore the event and do not judge it), where the client treats `ask` as a block, so an `ask` is a deny there |
 | VS Code agent mode / Copilot CLI | PreToolUse, via the agent-hooks file | `permissionDecision: "ask"` — forces a confirmation, and overrides the client's own auto-approve |
 | Cursor | `beforeShellExecution`, via the Cursor hooks file | `{"permission": "ask"}` — honoured at this gate. Cursor's generic `preToolUse` accepts the value but does not enforce it, which is one reason chock installs the shell gate instead |
 | Codex CLI (hand-wired only) | PreToolUse | **deny.** Codex's own parser rejects `ask` as unsupported and then fails open on the response it rejected, so agentseam's adapter degrades it to a deny rather than emit a value that would silently permit the call. A guard broken on every command therefore blocks on Codex where the others prompt |

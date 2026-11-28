@@ -39,6 +39,13 @@ def cursor_entries() -> dict[str, list[dict[str, Any]]]:
     return {vendors.pre_tool_event("cursor"): [cursor_entry(command("cursor"), fail_closed=True)]}
 
 
+def entries(vendor: str) -> dict[str, list[dict[str, Any]]]:
+    """The stop check's entries by event key: wired with any of chock's, whatever tools the policies match."""
+    if vendor == "claude_code":
+        return {vendors.pre_tool_event(vendor): [claude_entry()]}
+    return cursor_entries()
+
+
 def generic_doc(vendor: str) -> Any:
     """`vendor`'s pre-tool hook-config document running the stop check, agentseam's rendering, no matcher."""
     return generic_pre_tool_config(vendor, command(vendor), None)
