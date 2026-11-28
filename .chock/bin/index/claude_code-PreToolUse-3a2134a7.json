@@ -31,6 +31,7 @@
         ".chock/compiled/block-destructive-commands/pre-tool-use/mistral_vibe-hooks.json": "db80362103419b103660618957e3f2214b8fb733566a89553ff2eabd81d65362",
         ".chock/compiled/block-destructive-commands/pre-tool-use/openhands-hooks.json": "dd94b22c98d59bc7f155355f4a4f77cbcd299ab913173f3dc6ae60b9c43790e3",
         ".chock/compiled/block-destructive-commands/pre-tool-use/pretooluse.json": "dde306ff8103b6fa314994f21b22f16afad9a0d29eff81954ad3249e469e8b32",
+        ".chock/compiled/block-destructive-commands/pre-tool-use/skillshell.json": "dde306ff8103b6fa314994f21b22f16afad9a0d29eff81954ad3249e469e8b32",
         ".chock/compiled/block-destructive-commands/pre-tool-use/tabnine-hooks.json": "142389c199fbcd09b076ac071a8fcdcd5ce389516d1e697d42acc30db2700dad",
         ".chock/compiled/block-destructive-commands/pre-tool-use/windsurf-hooks.json": "31b315474a0805f94ea89548cd701520db2976979229cacb9cfd05b2754024ec"
       },
@@ -65,6 +66,7 @@
         ".chock/compiled/block-no-verify/pre-tool-use/mistral_vibe-hooks.json": "ddae1b096780c787f2ff42a470aeb09a825dd316027efdc2acb7a175ef967037",
         ".chock/compiled/block-no-verify/pre-tool-use/openhands-hooks.json": "0c232e57a2314f2b452798c234b61b53a8b1ea161c1fe0974ad2140c827def72",
         ".chock/compiled/block-no-verify/pre-tool-use/pretooluse.json": "7a99e93d77575a2b28100dab1bde854dd0498819934dfd123fd6e88dcd5f5227",
+        ".chock/compiled/block-no-verify/pre-tool-use/skillshell.json": "7a99e93d77575a2b28100dab1bde854dd0498819934dfd123fd6e88dcd5f5227",
         ".chock/compiled/block-no-verify/pre-tool-use/tabnine-hooks.json": "12a7ab6954fb52adfd463c9eb4f911fe6277ef18fcd903f8354f0d5a8bbfc04e",
         ".chock/compiled/block-no-verify/pre-tool-use/windsurf-hooks.json": "15310e77042d825ac67b93a432efffe36d88aab796985d7c328543e7c97f8897"
       },
@@ -111,6 +113,7 @@
         ".chock/compiled/protect-agent-config/pre-tool-use/openhands-write-hooks.json": "7abe864fa0131f273caa9d9fcbe844a1c6f96f76b824a9f03ca7f14232b22b58",
         ".chock/compiled/protect-agent-config/pre-tool-use/pretooluse-write.json": "fab90778ccce084ef64c86772f68fcff7bc264149ce6e25a3dbe34c410784e00",
         ".chock/compiled/protect-agent-config/pre-tool-use/pretooluse.json": "6b2b66e084cbdbfc95ccec430dc3e5053c83664e84a8484541fbab0a74914113",
+        ".chock/compiled/protect-agent-config/pre-tool-use/skillshell.json": "6b2b66e084cbdbfc95ccec430dc3e5053c83664e84a8484541fbab0a74914113",
         ".chock/compiled/protect-agent-config/pre-tool-use/tabnine-hooks.json": "11b3af314588fa5d2aef42157653c71a0e1859c171caa46cf861bfe5c4dcbab3",
         ".chock/compiled/protect-agent-config/pre-tool-use/windsurf-hooks.json": "f29800f6bbc705b9d503c9f8fc51516b76954f8b18e9feb2fa7d95fe04bec5eb",
         ".chock/compiled/protect-agent-config/stop/antigravity-hooks.json": "c4e15f080e9280d373b208e9e3a1c3073dc0b24414a30490de9796be10a22f76",
@@ -160,6 +163,7 @@
         ".chock/compiled/protect-commit-privacy/pre-tool-use/mistral_vibe-hooks.json": "ef35651331d64f5b8080ae8f3c6a18f101b71ef623f53a399475f97fa605c0c2",
         ".chock/compiled/protect-commit-privacy/pre-tool-use/openhands-hooks.json": "9798cdc14cb1ac7b26b1bc33c2dbc38e50b2de5a1d2a5579379580d287cf8f1d",
         ".chock/compiled/protect-commit-privacy/pre-tool-use/pretooluse.json": "87f8d90ae47b11274591b3598358e48e5a96e3dfa3755abd9ecb2fcdd0a430dd",
+        ".chock/compiled/protect-commit-privacy/pre-tool-use/skillshell.json": "87f8d90ae47b11274591b3598358e48e5a96e3dfa3755abd9ecb2fcdd0a430dd",
         ".chock/compiled/protect-commit-privacy/pre-tool-use/tabnine-hooks.json": "6376ab1cedad2f42daf07245905655a96601ce42838990c4549f6e1f94cb5b31",
         ".chock/compiled/protect-commit-privacy/pre-tool-use/windsurf-hooks.json": "e62a5831c19821dae7c25b6931e0c5084f77e8a0fa4145c381ecf0477f974bdb"
       },

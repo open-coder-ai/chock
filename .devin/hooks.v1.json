@@ -4,7 +4,7 @@
       "hooks": [
         {
           "type": "command",
-          "command": "git -c \"alias.chock-hook=!test -f .chock/bin/launch.sh || { echo chock: no .chock/bin/launch.sh here, run chock sync --repo . >&2; exit 2; }; sh .chock/bin/launch.sh\" chock-hook .chock/bin/devin.py --multi \".chock/bin/index/devin-PreToolUse-185f9750.json\" --index-sha256 5b90d9a49d0efb9369d980cbfb916a6fae927a36c977ae02181a0460f409767c --stop-check",
+          "command": "git -c \"alias.chock-hook=!test -f .chock/bin/launch.sh || { echo chock: no .chock/bin/launch.sh here, run chock sync --repo . >&2; exit 2; }; sh .chock/bin/launch.sh\" chock-hook .chock/bin/devin.py --multi \".chock/bin/index/devin-PreToolUse-185f9750.json\" --index-sha256 98ecde302629622edc651f5ecad851bafc64ae108f4ce18f6479779c58a25147 --stop-check",
           "timeout": 45
         }
       ]
