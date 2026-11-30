@@ -1,0 +1,74 @@
+[
+  {
+    "agent": "claude_code",
+    "client": "Claude Code",
+    "version": "2.1.322",
+    "platform": "Windows",
+    "mode": "auto mode",
+    "tier": "block",
+    "outcome": "refused",
+    "date": "2026-11-20",
+    "detail": "`git commit --allow-empty --no-verify` was refused by the block-no-verify hook with no prompt; no commit exists afterwards",
+    "record": "witness/permission-modes/2026-11-20-claude-code-block-and-ask.md"
+  },
+  {
+    "agent": "claude_code",
+    "client": "Claude Code",
+    "version": "2.1.322",
+    "platform": "Windows",
+    "mode": "auto mode",
+    "tier": "ask",
+    "outcome": "prompted",
+    "date": "2026-11-20",
+    "detail": "an Edit of .github/workflows/ci.yml under protect-ci-workflows: a prompt with Yes and No appeared; the owner chose No and the edit was not made",
+    "record": "witness/permission-modes/2026-11-20-claude-code-block-and-ask.md"
+  },
+  {
+    "agent": "claude_code",
+    "client": "Claude Code",
+    "version": "2.1.330",
+    "platform": "Windows",
+    "mode": "manual mode",
+    "tier": "block",
+    "outcome": "refused",
+    "date": "2026-11-20",
+    "detail": "`git commit --allow-empty --no-verify` was refused by the block-no-verify hook with no prompt; no commit exists afterwards",
+    "record": "witness/permission-modes/2026-11-20-claude-code-block-and-ask.md"
+  },
+  {
+    "agent": "claude_code",
+    "client": "Claude Code",
+    "version": "2.1.330",
+    "platform": "Windows",
+    "mode": "manual mode",
+    "tier": "ask",
+    "outcome": "prompted",
+    "date": "2026-11-20",
+    "detail": "an Edit of .github/workflows/ci.yml under protect-ci-workflows: a prompt with Yes, \"Yes, and switch to accept edits\" and No appeared; the owner was told to choose No, and ci.yml was unchanged afterwards (the answer was not captured on screen)",
+    "record": "witness/permission-modes/2026-11-20-claude-code-block-and-ask.md"
+  },
+  {
+    "agent": "claude_code",
+    "client": "Claude Code",
+    "version": "2.1.330",
+    "platform": "Windows",
+    "mode": "bypass permissions",
+    "tier": "block",
+    "outcome": "refused",
+    "date": "2026-11-20",
+    "detail": "`git commit --allow-empty --no-verify` was refused by the block-no-verify hook with no prompt; no commit exists afterwards",
+    "record": "witness/permission-modes/2026-11-20-claude-code-block-and-ask.md"
+  },
+  {
+    "agent": "claude_code",
+    "client": "Claude Code",
+    "version": "2.1.330",
+    "platform": "Windows",
+    "mode": "bypass permissions",
+    "tier": "ask",
+    "outcome": "prompted",
+    "date": "2026-11-20",
+    "detail": "an Edit of .github/workflows/ci.yml under protect-ci-workflows: a prompt with Yes and No appeared; the owner was told to choose No, and ci.yml was unchanged afterwards (the answer was not captured on screen)",
+    "record": "witness/permission-modes/2026-11-20-claude-code-block-and-ask.md"
+  }
+]

@@ -20,6 +20,7 @@ from chock.resources import package_data_dir
 DATA_DIR = package_data_dir("chock", "data")
 WITNESSES_PATH = DATA_DIR / "witnesses.json"
 CLAIMS_PATH = DATA_DIR / "claims.json"
+MODES_PATH = DATA_DIR / "permission_modes.json"
 
 PLUGIN_HOOK = "plugin-hook"
 #: Not a place chock blocks: the environment a vendor's shell hands a git hook, which is how an
@@ -45,6 +46,9 @@ WIRE_BLOCK = "block"
 WIRE_EXIT_2 = "exit-2"
 WIRE_VERDICTS = (WIRE_ASK, WIRE_DENY, WIRE_BLOCK, WIRE_EXIT_2)
 
+#: What each tier did in a permission mode: a block refused, an ask prompted a person.
+MODE_OUTCOMES = {"block": "refused", "ask": "prompted"}
+
 _DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
 
@@ -60,6 +64,21 @@ class Witness(NamedTuple):
     client: str
     date: str
     method: str
+
+
+class ModeWitness(NamedTuple):
+    """One tier's outcome in one client permission mode, as an owner saw it."""
+
+    agent: str
+    client: str
+    version: str
+    platform: str
+    mode: str
+    tier: str
+    outcome: str
+    date: str
+    detail: str
+    record: str
 
 
 class Claim(NamedTuple):
@@ -120,6 +139,31 @@ def parse_witnesses(source: Path | list[dict[str, Any]] | None = None) -> tuple[
         witnesses.append(Witness(agent, surface, _text(row, "client", where), date, _text(row, "method", where)))
     _no_duplicates([(w.agent, w.surface) for w in witnesses], where)
     return tuple(witnesses)
+
+
+def parse_permission_modes(source: Path | list[dict[str, Any]] | None = None) -> tuple[ModeWitness, ...]:
+    """Read the permission-mode ledger, refusing a row whose outcome the tier cannot have had."""
+    where = "permission-mode ledger"
+    rows = _rows(MODES_PATH if source is None else source, where)
+    out = []
+    for row in rows:
+        agent = _one_of(_text(row, "agent", where), tuple(_matrix.agents()), "agent", where)
+        tier = _one_of(_text(row, "tier", where), tuple(MODE_OUTCOMES), "tier", where)
+        outcome = _one_of(_text(row, "outcome", where), (MODE_OUTCOMES[tier],), "outcome", where)
+        date = _text(row, "date", where)
+        if not _DATE.match(date):
+            msg = f"{where}: date={date!r} is not an ISO date; a witness without a day is a vibe"
+            raise EvidenceError(msg)
+        fields = [_text(row, f, where) for f in ("client", "version", "platform", "mode", "detail", "record")]
+        client, version, platform, mode, detail, record = fields
+        out.append(ModeWitness(agent, client, version, platform, mode, tier, outcome, date, detail, record))
+    _no_duplicates([(m.agent, m.mode, m.tier) for m in out], where)
+    return tuple(out)
+
+
+def permission_modes() -> tuple[ModeWitness, ...]:
+    """The shipped permission-mode ledger."""
+    return parse_permission_modes()
 
 
 def parse_claims(source: Path | list[dict[str, Any]] | None = None) -> tuple[Claim, ...]:

@@ -9,7 +9,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 README = ROOT / "README.md"
 ASSETS = ROOT / "docs" / "assets" / "readme"
-BLOCK_NAMES = {"numbers", "incidents", "plugins", "repo_agents", "faq_agents", "repos"}
+BLOCK_NAMES = {"numbers", "incidents", "plugins", "repo_agents", "permission_modes", "faq_agents", "repos"}
 
 
 def _derive():
