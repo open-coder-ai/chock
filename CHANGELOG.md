@@ -1,5 +1,28 @@
 # Chock changelog
 
+## 1.3.0 - 2026-11-30
+
+- A picture of where each coding agent can be stopped (`docs/assets/readme/v2/agents.png`), derived into
+  `agents.json` from the code; linked from `docs/adapters/README.md`.
+- Every ask now reads `Chock policy <id> asks: <the policy's message>` (or `... asks before this <write|call|prompt>.` when it has no message), on the write, `tool_call` and `prompt_submit` gates; the guard path's wording is unchanged. The reason names the policy and its own message, never the written text or the tool argument. Block and warn texts are unchanged.
+- `chock init` and `chock sync` add `.claude/settings.local.json` to the repo's `.gitignore` (and to an existing
+  `.dockerignore`) when it targets Claude Code: Claude Code saves approved commands there, secrets included. A
+  tracked copy is not touched; the two commands to untrack it are printed.
+- Copilot witness rows name the client version they were seen on (1.0.94; behaviour on 1.0.116 and later unwitnessed). The docs say to start Copilot CLI from the repository root: from 1.0.116, `--trust-folder` in a subdirectory no longer runs the root's hooks. No grade or tier changed.
+- `chock doctor --live` is out of preview. Every target now ends with an `armed` row, `yes`, `no` or `unknown`
+  (`"armed"` in `--json`): `yes` needs the hooks seen refusing and a session-start heartbeat, so a fresh install
+  reads `unknown` until a session has started. A target with a `prompt_submit` gate also gets two prompt probes,
+  a policy's refusing eval prompt and `hello`, for the clients agentseam recorded a prompt payload for. A plugin's
+  hook commands are still never run.
+- An incident overlay renderer (`docs/assets/readme/incident-overlay.mjs`, `render-incident.mjs`) that draws one incident on the published harness figure from a small JSON, and its first picture, `v2/incidents/claude-settings-secrets.png`.
+- A line a change only moves or re-indents is no longer judged as added, on commit, push, `ci`, `--floor` and agent writes: it must match a removed line of the same file (a rename is one file) after stripping leading and trailing whitespace, one for one, so a copy that keeps its original or a moved line that is also edited is still refused. The `--floor` per-commit history pass is unchanged.
+- `--floor` refusals from a policy that can be waived now say that a waiver the pull request adds was not honoured and how a person lands it. An ask where nobody can answer now says what it did and names the policy: refused at a git hook and at `--floor`, passed with a note at `ci`, a warning at Stop.
+- The witness for what a block and an ask do in each Claude Code permission mode is recorded (`src/chock/data/permission_modes.json`): on 2026-11-20, Claude Code 2.1.322 (auto mode) and 2.1.330 (manual mode, bypass permissions), Windows, `git commit --no-verify` was refused with no prompt and an edit of a protected workflow file prompted, in all three, one run each. The README says so, and the new page `docs/beside-a-sandbox.md` lists each line with its basis or "unmeasured". Other clients are not witnessed.
+- A gate's `on` accepts `prompt_submit` (`content_regex` and `script` kinds): it judges the prompt a person submits, before the model reads it. The hook is written only for agents agentseam grades able to refuse a prompt (Claude Code, Codex CLI, Cursor, Devin, Factory Droid, Gemini CLI, OpenHands, Tabnine, Windsurf); Cline, Goose and Grok can only notice one and get no entry, which `chock sync` says. The refusal carries the gate's message, never the prompt, and the decision log never stores it. Eval cases take `event: prompt_submit` with a `prompt`. Untested in a live client except Claude Code, whose refusal of a prompt was witnessed on 2026-11-26; `file_changed` stays detect-only and is not a gate event.
+- Claude Code's `prompt_submit` gate is witnessed: on 2026-11-26 (Claude Code 2.1.332, Windows) a prompt holding a credential was refused before the model saw it, and the decision log kept no prompt text. `chock sync` no longer prints "prompt-submit: untested" for Claude Code; the spec, `docs/enforcement-surfaces.md` and the README figure say witnessed there. Every other client stays untested, and the witness does not cover other platforms.
+- An incident picture for an agent that committed a key to a public repo (`v2/incidents/together-agent-credential.png`), with no product name in it: the incident overlay takes optional `legend`, `backstop`, `quotes`, `footer_accent` and `dense` spec fields, defaults unchanged.
+- The ask table in docs/concepts.md gains a row for `tool_use` in an unattended agent session: the client's prompt waits for a person with no time limit, so the call neither runs nor is refused. Recorded as seen (Claude Code 2.1.332, auto mode, cloud session, 2026-11-26), not tested; run an unattended agent only with policies that block, not ask.
+
 ## 1.2.0 - 2026-11-18
 
 - `chock add <id>` with no `--ref` from the default catalog now fetches the catalog release tag
