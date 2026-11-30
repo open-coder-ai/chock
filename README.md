@@ -132,11 +132,11 @@ With no `--ref`, `chock add` pins the catalog tag `v<chock version>`, prints the
 Every agent in this table gets the same floor: a git hook, a CI gate and an ambient `AGENTS.md` rule, which is why those three columns aren't repeated below. What varies is whether the agent also exposes a native hook chock can wire directly into its own tool-call loop, and where the
 file that wiring lives. A row here is support, not installation — coverage is only credited on
 a given repo once `chock sync` has written the file, which is why the CLI's own
-`chock status` always beats this table for what's true *here*. Four of the ten surfaces are
-absent from this page entirely because they credit no agent today — `managed-setting` is
+`chock status` always beats this table for what's true *here*. Five of the ten surfaces are
+absent from this page. Four credit no agent today — `managed-setting` is
 not installed by chock, `gateway` is modelled but not yet emitted, `mcp-gateway` credits
 nothing until its per-client witness ships, and `stop` installs and refuses on eight vendors but is
-a deliberate backstop for what a pre-tool hook cannot see, so it is worth no grade of its own.
+a deliberate backstop for what a pre-tool hook cannot see, so it is worth no grade of its own. The fifth, `prompt-submit`, does credit agents; its per-agent support is in the Enforcement Surfaces matrix.
 Full ten-surface matrix and per-agent caveats:
 [Enforcement Surfaces](docs/enforcement-surfaces.md).
 

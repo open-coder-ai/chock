@@ -21,8 +21,7 @@ each guarantee holds.
 
 > **`stop` is a backstop, and is deliberately worth nothing.** It exists for what
 > `pre-tool-use` structurally *cannot* see: a pre-tool hook is handed the tool call, so it
-> matches only a recorded write vocabulary, and a heredoc or a redirect carries no file argument
-> at all. A turn-end hook is handed nothing and reads the worktree, so it sees those bytes
+> matches only a recorded write vocabulary, and a heredoc or a redirect carries no file argument at all. A turn-end hook is handed nothing and reads the worktree, so it sees those bytes
 > however they got there -- and it takes no matcher, so it wires **eight vendors** where the
 > write path wires three.
 >
