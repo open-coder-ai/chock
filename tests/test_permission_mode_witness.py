@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 import pytest
@@ -71,8 +72,8 @@ def test_the_page_marks_unwitnessed_clients_unmeasured_and_links_the_unattended_
 
 
 def test_the_readme_line_names_no_other_client() -> None:
-    line = next(
-        x for x in (ROOT / "README.md").read_text(encoding="utf-8").splitlines() if "derive:permission_modes" in x
-    )
-    assert "Claude Code" in line
-    assert "Codex" not in line and "Cursor" not in line
+    text = (ROOT / "README.md").read_text(encoding="utf-8")
+    block = re.search(r"<!-- derive:permission_modes -->(.*?)<!-- /derive:permission_modes -->", text, re.DOTALL)
+    assert block, "the README lost its permission_modes block"
+    assert "Claude Code" in block[1]
+    assert "Codex" not in block[1] and "Cursor" not in block[1]
