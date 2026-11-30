@@ -50,15 +50,17 @@ policy is the single source of truth for one rule — you never copy it into per
 ### 2. Compile
 
 `chock compile <id>` reads the policy and **emits the strongest control each target agent
-supports**, across up to nine [enforcement surfaces](enforcement-surfaces.md):
+supports**, across up to ten [enforcement surfaces](enforcement-surfaces.md):
 
 - `git-hook` and `ci-gate` — the universal hard floor (every agent)
 - `ambient-rule` — the compiled `AGENTS.md` block (advisory)
 - `pre-tool-use` (nine agents, Claude Code and Cursor among them) and `agent-hooks`
   (Copilot CLI, VS Code) — agent-native hard controls
 - `stop` — the end-of-turn backstop that reads what the turn wrote (nine agent names)
+- `prompt-submit` — judges the prompt a person submits before the model reads it; written only for agents agentseam grades able to refuse one
 - `managed-setting` — not compiled; `chock emit --managed` writes it for an admin to deploy, and it credits nothing
 - `gateway` — modeled for budgets/egress (future)
+- `mcp-gateway` — a stdio proxy the client launches instead of the real MCP server; emitted, but credits no agent until its per-client witness ships
 
 It also writes a **coverage report** (`.chock/coverage.json`) mapping every policy × agent onto
 an ordered ladder — `enforced` › `enforceable` › `fail-to-ask` › `best-effort` for in-agent

@@ -52,8 +52,8 @@ runner enforces at git-hook time. See [Gate DSL](../spec/gate-dsl.md).
 
 ## Enforcement surface
 
-*Where* a compiled control runs. Chock models nine: `ambient-rule`, `git-hook`,
-`ci-gate`, `pre-tool-use`, `stop`, `agent-hooks`, `managed-setting`, `gateway`,
+*Where* a compiled control runs. Chock models ten: `ambient-rule`, `git-hook`,
+`ci-gate`, `pre-tool-use`, `stop`, `prompt-submit`, `agent-hooks`, `managed-setting`, `gateway`,
 `mcp-gateway`.
 Different agents support different surfaces, `gateway`
 is modeled but not emitted yet, and some surfaces need an explicit installer before they enforce

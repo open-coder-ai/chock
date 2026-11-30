@@ -24,7 +24,7 @@ change it (run `chock sync`), and a breaking change waits for 2.0. See Compatibi
 ## What it enforces, honestly
 
 - [Agentic-Risk Coverage](https://github.com/open-coder-ai/chock/blob/main/docs/agentic-risk-coverage.md): problem-first index of what Chock stops, at which honest tier, and what it does not
-- [Enforcement Surfaces](https://github.com/open-coder-ai/chock/blob/main/docs/enforcement-surfaces.md): the nine surfaces and the per-agent coverage matrix
+- [Enforcement Surfaces](https://github.com/open-coder-ai/chock/blob/main/docs/enforcement-surfaces.md): the ten surfaces and the per-agent coverage matrix
 - [Compatibility](https://github.com/open-coder-ai/chock/blob/main/docs/compatibility.md): the 1.x promise — what a patch, minor and major release may change, and what pinning guarantees
 
 ## Policies and catalog

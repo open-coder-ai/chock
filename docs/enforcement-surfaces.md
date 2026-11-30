@@ -4,7 +4,7 @@ A **surface** is *where* a compiled control runs. The same policy is emitted to 
 each agent supports — that's how "author once, enforce everywhere" stays honest about *how* strongly
 each guarantee holds.
 
-## The nine surfaces
+## The ten surfaces
 
 | Surface | Determinism | Bypassable? | What it is |
 | :--- | :--- | :--- | :--- |
@@ -13,6 +13,7 @@ each guarantee holds.
 | `ambient-rule` | Advisory | Yes | Compiled `AGENTS.md` block the agent is asked to follow |
 | `pre-tool-use` | Hard, pre-execution | No | Blocks a command **before** the agent runs it, in each client's own deny dialect — every matrix-blocking vendor with a repo-level config (see the Cursor caveat) |
 | `stop` | Hard, **post-execution** | No, but it fires after the tool calls it judges | Reads what the turn left in the worktree and refuses to end the turn. Credited with **no coverage word** -- see the backstop note below |
+| `prompt-submit` | Refuses the prompt before the model reads it, where the client can refuse one. Witnessed on Claude Code only (2.1.332, Windows, 2026-11-26); every other client untested | Not established: no bypass has been probed | Judges the prompt a person submits before the model reads it ([spec](../spec/prompt-submit.md)). The hook is written only for agents agentseam grades able to refuse a prompt |
 | `agent-hooks` | Hard, pre-execution | No | The same exit-2 deny for Copilot CLI + VS Code agent mode, from `.github/hooks/chock.json` (witnessed blocking on both, 2026-08-23). A content gate also gets a `PreToolUse` entry over `Edit\|Write` there (a top-level `permissionDecision` deny stopped an `Edit` in VS Code agent mode, 2026-09-28), and its turn-end gate is a `Stop` entry in the same file. Start Copilot CLI from the repository root: from 1.0.116, `--trust-folder` in a subdirectory no longer runs the root's hooks, and 1.0.116 and later is unwitnessed |
 | `managed-setting` | Hard, org-level | No | Admin-deployed allow/ask/deny rules |
 | `gateway` | Hard, un-circumventable | No | Budget/egress backstop — *modeled now, emitted later* |
