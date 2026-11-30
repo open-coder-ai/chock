@@ -184,6 +184,22 @@ def repo_agents() -> tuple[int, int, list]:
     return len(SURFACE_AGENTS), native, seen
 
 
+def permission_modes() -> dict[str, str]:
+    """Template values for the permission-mode line: only modes where both tiers were seen are named."""
+    from chock import evidence  # noqa: PLC0415
+
+    rows = evidence.permission_modes()
+    modes = {r.mode: r for r in rows}
+    both = [m for m in modes if {r.tier for r in rows if r.mode == m} == set(evidence.MODE_OUTCOMES)]
+    first = modes[both[0]]
+    return {
+        "CLIENT": first.client,
+        "PLATFORM": first.platform,
+        "N": str(len(both)),
+        "MODES": _either_and([f"{m} ({modes[m].version})" for m in both]),
+    }
+
+
 def readme_blocks(data: dict) -> dict[str, str]:
     """Every derive block's body, keyed by name."""
     t = json.loads(BLOCKS.read_text(encoding="utf-8"))
@@ -216,6 +232,7 @@ def readme_blocks(data: dict) -> dict[str, str]:
         + "\n",
         "plugins": _fill(t["plugins"], TESTED=_either(tested), UNTESTED=_either(untested)),
         "repo_agents": _fill(t["repo_agents"], WITNESSED=witnessed_clients(seen)),
+        "permission_modes": _fill(t["permission_modes"], **permission_modes()),
         "faq_agents": _fill(t["faq_agents"], ALL=agents, NATIVE=native, TESTED_N=len(tested), UNTESTED_N=len(untested)),
         "repos": f"\n{_fill(t['repos'], COUNT=len(repos))}\n\n"
         + _table(("Repository", "What it is"), (":---", ":---"), repos)

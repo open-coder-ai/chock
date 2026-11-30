@@ -163,7 +163,7 @@ Full nine-surface matrix and per-agent caveats:
 | **Kimi Code** | git hook + CI gate only — home-anchored config, outside chock's repo-scoped install | `~/.kimi-code/config.toml` |
 | **Replit** | git hook + CI gate only — no native hook API yet | — |
 
-<!-- derive:repo_agents -->Repo hooks refused commands live in Copilot CLI and VS Code agent mode and, on Windows, in Claude Code, Cursor and Codex CLI (Codex after the project's hooks were trusted); others follow agentseam's record, untested.<!-- /derive:repo_agents -->
+<!-- derive:repo_agents -->Repo hooks refused commands live in Copilot CLI and VS Code agent mode and, on Windows, in Claude Code, Cursor and Codex CLI (Codex after the project's hooks were trusted); others follow agentseam's record, untested.<!-- /derive:repo_agents --> <!-- derive:permission_modes -->On Claude Code (Windows), a block held and an ask prompted in each of the 3 permission modes tried, one run each: auto mode (2.1.322), manual mode (2.1.330) and bypass permissions (2.1.330). [Details](docs/beside-a-sandbox.md).<!-- /derive:permission_modes -->
 
 ## What it stops
 
