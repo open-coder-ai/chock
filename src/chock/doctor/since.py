@@ -1,0 +1,153 @@
+"""`chock doctor --since before.json`: per target and concern, does what chock relied on before still apply?"""
+
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+from chock.doctor.checks import FAIL, PASS
+from chock.doctor.live import ALLOWS, REFUSES
+
+APPLIES, STOPPED, UNKNOWN = "still applies", "stopped", "unknown"
+#: Concern -> the doctor rows that read it today. An empty tuple: no row reads it.
+CONCERNS: dict[str, tuple[str, ...]] = {
+    "hooks": ("hooks", "launcher", "python", "engine"),
+    "permission mode": (),
+    "sandbox": (),
+    "network rules": (),
+    "tool filters": (REFUSES, ALLOWS),
+}
+#: Concerns read only by `--live` rows: the reason when neither side has one.
+_LIVE_ONLY = {"tool filters"}
+_KEYS = ("client", "agent", "route", "root", "checks")
+
+
+class BeforeError(ValueError):
+    """The saved file is not `chock doctor --json` output."""
+
+    def __init__(self, path: Path, why: str) -> None:
+        super().__init__(f"{path}: {why}")
+
+
+@dataclass(frozen=True)
+class Verdict:
+    concern: str
+    verdict: str
+    reason: str
+
+
+def load(path: Path) -> list[dict[str, Any]]:
+    """The saved targets, one JSON object per line; raises BeforeError naming the file."""
+    try:
+        lines = [ln for ln in path.read_text(encoding="utf-8").splitlines() if ln.strip()]
+    except (OSError, UnicodeDecodeError) as error:
+        raise BeforeError(path, f"cannot read it ({error.__class__.__name__})") from error
+    found = []
+    for number, line in enumerate(lines, 1):
+        try:
+            row = json.loads(line)
+        except ValueError as error:
+            raise BeforeError(path, f"line {number} is not JSON; save `chock doctor --json` output") from error
+        if not isinstance(row, dict) or any(k not in row for k in _KEYS) or not _rows(row):
+            raise BeforeError(path, f"line {number} is not a doctor target (needs {', '.join(_KEYS)})")
+        found.append(row)
+    if not found:
+        raise BeforeError(path, "it holds no doctor target; save `chock doctor --json` output")
+    return found
+
+
+def _rows(target: dict[str, Any]) -> dict[str, dict[str, Any]] | None:
+    checks = target.get("checks")
+    if not isinstance(checks, list) or not all(isinstance(c, dict) and isinstance(c.get("name"), str) for c in checks):
+        return None
+    return {c["name"]: c for c in checks}
+
+
+def _judge(concern: str, client: str, before: dict[str, dict[str, Any]], now: dict[str, dict[str, Any]]) -> Verdict:
+    names = CONCERNS[concern]
+    if not names:
+        return Verdict(concern, UNKNOWN, f"chock does not read {concern} for {client}")
+    was = [n for n in names if before.get(n, {}).get("status") == PASS]
+    if not was:
+        hint = "; run doctor --live on both sides" if concern in _LIVE_ONLY else ""
+        return Verdict(concern, UNKNOWN, f"no {concern} row was PASS in before.json for {client}{hint}")
+    gone = [
+        f"{n} was PASS, now {now[n]['status'] if n in now else 'missing'}"
+        for n in was
+        if now.get(n, {}).get("status", FAIL) == FAIL
+    ]
+    if gone:
+        return Verdict(concern, STOPPED, "; ".join(gone))
+    soft = [f"{n} is now {now[n]['status']}" for n in was if now[n]["status"] != PASS]
+    if soft:
+        return Verdict(concern, UNKNOWN, "; ".join(soft))
+    return Verdict(concern, APPLIES, ", ".join(was) + " still PASS")
+
+
+def _pair(
+    saved: list[dict[str, Any]], today: list[dict[str, Any]]
+) -> list[tuple[dict[str, Any] | None, dict[str, Any] | None]]:
+    """(before, today) per target: same client, route and root; else the lone leftover of the same client and route."""
+    left = list(today)
+    pairs: list[tuple[dict[str, Any] | None, dict[str, Any] | None]] = []
+    rest = []
+    for old in saved:
+        same = next(
+            (t for t in left if (t["client"], t["route"], t["root"]) == (old["client"], old["route"], old["root"])),
+            None,
+        )
+        if same is None:
+            rest.append(old)
+        else:
+            left.remove(same)
+            pairs.append((old, same))
+    for old in rest:
+        like = [t for t in left if (t["client"], t["route"]) == (old["client"], old["route"])]
+        siblings = [o for o in rest if (o["client"], o["route"]) == (old["client"], old["route"])]
+        if len(like) == 1 and len(siblings) == 1:
+            left.remove(like[0])
+            pairs.append((old, like[0]))
+        else:
+            pairs.append((old, None))
+    pairs.extend((None, t) for t in left)
+    return pairs
+
+
+def compare(saved: list[dict[str, Any]], today: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """One report per target seen on either side: its versions and a Verdict per concern."""
+    reports = []
+    for old, new in _pair(saved, today):
+        if old is None:
+            lead = new or {}
+            reports.append(
+                {
+                    "client": lead["client"],
+                    "route": lead["route"],
+                    "root": lead["root"],
+                    "note": "new since before.json",
+                    "concerns": [],
+                }
+            )
+            continue
+        before = _rows(old) or {}
+        now = (_rows(new) or {}) if new is not None else {}
+        verdicts = [_judge(c, old["client"], before, now) for c in CONCERNS]
+        note = "" if new is not None else "target is gone: every row reads missing"
+        versions = {"before": old.get("client_version"), "now": (new or {}).get("client_version")}
+        reports.append(
+            {
+                "client": old["client"],
+                "route": old["route"],
+                "root": old["root"],
+                "note": note,
+                "versions": versions,
+                "concerns": verdicts,
+            }
+        )
+    return reports
+
+
+def stopped(reports: list[dict[str, Any]]) -> bool:
+    return any(v.verdict == STOPPED for r in reports for v in r["concerns"])

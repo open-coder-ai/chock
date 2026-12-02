@@ -5,7 +5,7 @@ exactly like a protected session. `chock doctor` checks that each client's chock
 place, current, and seen running.
 
 ```bash
-chock doctor [--repo .] [--client <id>] [--client-version <v>] [--sessions 3] [--json] [--live]
+chock doctor [--repo .] [--client <id>] [--client-version <v>] [--sessions 3] [--json] [--live] [--since before.json]
 ```
 
 Read-only; no network, and it never runs a client (`--live` runs chock's own hook commands, below). For each client with chock hooks, on the
@@ -61,3 +61,19 @@ Every target ends with one row, `armed`, and `--json` carries it as `"armed": "y
 The heartbeat shows the client runs chock's hooks; it does not show which event fired, so `yes` does not prove the client calls the prompt-submit hook in particular. Live proves the hook refuses. Only both together
 are `yes`, so a fresh install reads `unknown` until a session has started. The exit code is unchanged:
 1 on any `FAIL`.
+
+## `--since`: did an update stop anything?
+
+Doctor writes no state, so the witness is a file you save. Before the client updates, `chock doctor --json [--live] > before.json`; after,
+`chock doctor --since before.json [--live] [--client-version <v>]`. For each target in `before.json` it prints one line per concern, `still applies`,
+`stopped` or `unknown`, and the client version on each side when `--client-version` or the saved JSON has it (`--json` records it).
+
+| concern | read by these rows | clients |
+|---|---|---|
+| hooks | `hooks`, `launcher` (or `python`), `engine` | every target |
+| tool filters | `live: refuses the canary`, `live: allows a harmless command` (the hook matcher is read from the client's file, for the shell tool only) | every sync-route target (all 14 wired clients), with `--live` on both sides; a plugin target never runs live, so `unknown` |
+| permission mode, sandbox, network rules | none | no client: always `unknown`, "chock does not read <concern> for <client>" |
+
+`stopped` means a row that was `PASS` is now `FAIL` or missing (a target gone from today's run counts as missing). A row that was not `PASS` before, or is now
+`WARN` or `INFO`, reads `unknown` with the row named. A target only in today's run is noted `new since before.json` with no verdict. Exit 1 when any concern is
+`stopped`, else 0; `unknown` alone never fails. A `before.json` that is not doctor's `--json` output is a usage error (exit 2) naming the file.
