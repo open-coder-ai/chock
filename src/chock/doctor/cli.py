@@ -7,9 +7,10 @@ import json
 import sys
 from dataclasses import asdict
 from pathlib import Path
+from typing import Any
 
 from chock.display import inert
-from chock.doctor import armed, checks, live, live_prompt
+from chock.doctor import armed, checks, live, live_prompt, since
 from chock.doctor.targets import plugin_targets, sync_targets
 from chock.stop_everywhere import everywhere_line
 
@@ -30,6 +31,13 @@ _LIVE_HELP = (
 )
 
 
+_SINCE_HELP = (
+    "compare today's rows with a saved `chock doctor --json` and print, per target and concern (hooks, permission "
+    "mode, sandbox, network rules, tool filters), still applies, stopped or unknown; exit 1 when any is stopped. "
+    "A concern no row reads is unknown"
+)
+
+
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="chock doctor", description=__doc__)
     parser.add_argument("--repo", default=".", help="the repository whose `chock sync` hooks to check")
@@ -38,22 +46,31 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--sessions", type=int, default=checks.SESSIONS, help="sessions the heartbeat check covers")
     parser.add_argument("--json", action="store_true", help="one JSON object per target")
     parser.add_argument("--live", action="store_true", help=_LIVE_HELP)
+    parser.add_argument("--since", type=Path, metavar="before.json", help=_SINCE_HELP)
     return parser
 
 
 def main(argv: list[str] | None = None) -> int:
-    args = _parser().parse_args(argv)
+    parser = _parser()
+    args = parser.parse_args(argv)
+    saved = None
+    if args.since is not None:
+        try:
+            saved = since.load(args.since)
+        except since.BeforeError as error:
+            parser.error(str(error))
     repo = Path(args.repo).resolve()
     stopped = everywhere_line()
     if stopped:
         (sys.stderr if args.json else sys.stdout).write(inert(stopped) + "\n")
     targets = [t for t in (*sync_targets(repo), *plugin_targets()) if args.client in (None, t.client, t.agent)]
-    if not targets:
+    if not targets and saved is None:
         who = f" for {args.client}" if args.client else ""
         _say(f"FAIL  no chock hooks found{who} in {repo} or a client's plugin folder")
         _say("      fix: run `chock sync --repo .` or `chock install --selection <file>`")
         return 1
     failed = False
+    today: list[dict[str, Any]] = []
     for target in targets:
         found = checks.run(target, repo, max(1, args.sessions), args.client_version)
         if args.live:
@@ -61,14 +78,46 @@ def main(argv: list[str] | None = None) -> int:
         verdict, row_armed = armed.answer(found)
         found.append(row_armed)
         failed = failed or any(c.status == checks.FAIL for c in found)
-        if args.json:
-            row = {"client": target.client, "agent": target.agent, "route": target.route, "root": str(target.root)}
-            row["armed"] = verdict
-            _say(json.dumps({**row, "checks": [asdict(c) for c in found]}))
-            continue
-        _say(f"{target.client} [{target.route}] {target.root}")
-        for check in found:
-            _say(f"  {check.status:4}  {check.name}: {check.detail}")
-            if check.fix and check.status != checks.PASS:
-                _say(f"        fix: {check.fix}")
+        row = {"client": target.client, "agent": target.agent, "route": target.route, "root": str(target.root)}
+        row["armed"] = verdict
+        if args.client_version:
+            row["client_version"] = args.client_version
+        row["checks"] = [asdict(c) for c in found]
+        if saved is not None:
+            today.append(row)
+        else:
+            _print_target(target, found, row, as_json=args.json)
+    if saved is not None:
+        return _report_since(since.compare(saved, today), as_json=args.json)
     return 1 if failed else 0
+
+
+def _print_target(target: Any, found: list[checks.Check], row: dict[str, Any], *, as_json: bool) -> None:
+    if as_json:
+        _say(json.dumps(row))
+        return
+    _say(f"{target.client} [{target.route}] {target.root}")
+    for check in found:
+        _say(f"  {check.status:4}  {check.name}: {check.detail}")
+        if check.fix and check.status != checks.PASS:
+            _say(f"        fix: {check.fix}")
+
+
+def _report_since(reports: list[dict[str, Any]], *, as_json: bool) -> int:
+    for report in reports:
+        if as_json:
+            concerns = [asdict(v) for v in report["concerns"]]
+            _say(json.dumps({**{k: report[k] for k in ("client", "route", "root", "note")}, "concerns": concerns}))
+            continue
+        _say(
+            f"{report['client']} [{report['route']}] {report['root']}"
+            + (f": {report['note']}" if report["note"] else "")
+        )
+        versions = report.get("versions") or {}
+        if versions.get("before") or versions.get("now"):
+            _say(
+                f"  client version: before {versions.get('before') or 'unrecorded'}, now {versions.get('now') or 'unrecorded'}"
+            )
+        for v in report["concerns"]:
+            _say(f"  {v.verdict:14} {v.concern}: {v.reason}")
+    return 1 if since.stopped(reports) else 0
