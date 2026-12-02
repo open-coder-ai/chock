@@ -10,6 +10,7 @@ from test_doctor import AGENT, CLIENT, _sync_repo, home  # noqa: F401  (home is 
 
 from chock.doctor import cli, since
 from chock.doctor.live import ALLOWS, REFUSES
+from chock.doctor.live_prompt import PROMPT_ALLOWS, PROMPT_LIVE, PROMPT_REFUSES
 from chock.hooks import launch
 
 HOOK_ROWS = ("hooks", "launcher", "engine")
@@ -48,6 +49,42 @@ def test_hooks_has_all_verdicts_for_each_row_it_reads(row):
     assert "missing" in stopped.reason
     assert _verdicts(good, _target(_all("PASS") | {row: "WARN"}))["hooks"].verdict == since.UNKNOWN
     assert _verdicts(_target(_all("FAIL")), _target(_all("FAIL")))["hooks"].verdict == since.UNKNOWN
+
+
+PROMPT_ROWS = (PROMPT_REFUSES, PROMPT_ALLOWS)
+
+
+def _with_live_row(name: str, status: str, detail: str) -> dict:
+    target = _target({n: "PASS" for n in HOOK_ROWS})
+    target["checks"].append({"status": status, "name": name, "detail": detail, "fix": ""})
+    return target
+
+
+@pytest.mark.parametrize(
+    ("rows", "gate"),
+    [((REFUSES, ALLOWS), "live"), (PROMPT_ROWS, PROMPT_LIVE)],
+)
+@pytest.mark.parametrize(
+    "detail",
+    ["skipped (no recorded claude_code pre-tool payload)", "skipped (runtime is not this engine's)"],
+)
+def test_a_skipped_live_check_is_not_a_stop(rows, gate, detail):
+    before = _target({n: "PASS" for n in (*HOOK_ROWS, *rows)})
+    found = _verdicts(before, _with_live_row(gate, "INFO", detail))["hooks"]
+    assert found.verdict == since.APPLIES
+    assert "live check skipped today" in found.reason
+    assert detail.removeprefix("skipped (").removesuffix(")") in found.reason
+
+
+@pytest.mark.parametrize(
+    ("rows", "gate"),
+    [((REFUSES, ALLOWS), "live"), (PROMPT_ROWS, PROMPT_LIVE)],
+)
+def test_a_failed_live_check_today_is_a_stop(rows, gate):
+    before = _target({n: "PASS" for n in (*HOOK_ROWS, *rows)})
+    found = _verdicts(before, _with_live_row(gate, "FAIL", "holds no pre-tool command chock renders"))["hooks"]
+    assert found.verdict == since.STOPPED
+    assert f"{rows[0]} was PASS, now missing" in found.reason
 
 
 def test_live_rows_missing_only_because_live_was_not_run_are_not_a_stop():

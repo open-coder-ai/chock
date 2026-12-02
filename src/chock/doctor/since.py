@@ -9,11 +9,13 @@ from typing import Any
 
 from chock.doctor.checks import FAIL, PASS
 from chock.doctor.live import ALLOWS, REFUSES
-from chock.doctor.live_prompt import PROMPT_ALLOWS, PROMPT_REFUSES
+from chock.doctor.live_prompt import PROMPT_ALLOWS, PROMPT_LIVE, PROMPT_REFUSES
 
 APPLIES, STOPPED, UNKNOWN = "still applies", "stopped", "unknown"
 #: Concern -> the doctor rows that read it today. An empty tuple: no row reads it.
 LIVE_ROWS = (REFUSES, ALLOWS, PROMPT_REFUSES, PROMPT_ALLOWS)
+#: Each live family: its rows and the one row that says why they are absent (`live`, `live: prompt submit`).
+_FAMILIES = (((REFUSES, ALLOWS), "live"), ((PROMPT_REFUSES, PROMPT_ALLOWS), PROMPT_LIVE))
 CONCERNS: dict[str, tuple[str, ...]] = {
     "hooks": ("hooks", "launcher", "python", "engine", *LIVE_ROWS),
     "permission mode": (),
@@ -65,14 +67,26 @@ def _rows(target: dict[str, Any]) -> dict[str, dict[str, Any]] | None:
     return {c["name"]: c for c in checks}
 
 
+def _unrun(names: tuple[str, ...], now: dict[str, dict[str, Any]], *, target_here: bool) -> tuple[list[str], str]:
+    """The live rows today's run did not produce because its live check did not run, and why."""
+    skipped, why = [], "run doctor --live on both sides"
+    for rows, gate in _FAMILIES:
+        row = now.get(gate, {})
+        ran = any(n in now for n in rows) or row.get("status") == FAIL
+        if target_here and not ran:
+            skipped += [n for n in rows if n in names]
+            if str(row.get("detail", "")).startswith("skipped"):
+                why = f"live check skipped today: {str(row['detail']).removeprefix('skipped (').removesuffix(')')}"
+    return skipped, why
+
+
 def _judge(
     concern: str, client: str, before: dict[str, dict[str, Any]], now: dict[str, dict[str, Any]], *, target_here: bool
 ) -> Verdict:
     names = CONCERNS[concern]
     if not names:
         return Verdict(concern, UNKNOWN, f"chock does not read {concern} for {client}")
-    live_ran = any(n.startswith("live") for n in now)
-    skipped = [n for n in names if n in LIVE_ROWS and target_here and not live_ran]
+    skipped, why = _unrun(names, now, target_here=target_here)
     was = [n for n in names if n not in skipped and before.get(n, {}).get("status") == PASS]
     if not was:
         return Verdict(concern, UNKNOWN, f"no {concern} row was PASS in before.json for {client}")
@@ -87,7 +101,7 @@ def _judge(
     if soft:
         return Verdict(concern, UNKNOWN, "; ".join(soft))
     held = [n for n in skipped if before.get(n, {}).get("status") == PASS]
-    note = "; live rows not compared: run doctor --live on both sides" if held else ""
+    note = f"; live rows not compared: {why}" if held else ""
     return Verdict(concern, APPLIES, ", ".join(was) + " still PASS" + note)
 
 

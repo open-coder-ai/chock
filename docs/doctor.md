@@ -73,6 +73,6 @@ Doctor writes no state, so the witness is a file you save. Before the client upd
 | hooks | `hooks`, `launcher` (or `python`), `engine`; with `--live` also `live: refuses the canary`, `live: allows a harmless command` and the prompt-submit pair | every target; live rows only on sync-route targets, compared only when today's run also had `--live` (else the reason says "live rows not compared: run doctor --live on both sides") |
 | permission mode, sandbox, network rules, tool filters | none | no client: always `unknown`, "chock does not read <concern> for <client>" |
 
-`stopped` means a row that was `PASS` is now `FAIL` or missing (a target gone from today's run counts as missing; a `--live` row absent only because today's run had no `--live` is not missing). A row that was not `PASS` before, or is now
+`stopped` means a row that was `PASS` is now `FAIL` or missing (a target gone from today's run counts as missing; a `--live` row absent because today's live check did not run, whether `--live` was not given or the `live` row reads `skipped`, is not missing; a `FAIL` `live` row today is). A row that was not `PASS` before, or is now
 `WARN` or `INFO`, reads `unknown` with the row named. A target only in today's run is noted `new since before.json` with no verdict. Exit 1 when any concern is
 `stopped`, else 0; `unknown` alone never fails. A `before.json` that is not doctor's `--json` output is a usage error (exit 2) naming the file.
