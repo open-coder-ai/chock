@@ -13,7 +13,7 @@ from chock.doctor.live import ALLOWS, REFUSES
 from chock.hooks import launch
 
 HOOK_ROWS = ("hooks", "launcher", "engine")
-UNREAD = ("permission mode", "sandbox", "network rules")
+UNREAD = ("permission mode", "sandbox", "network rules", "tool filters")
 
 
 def _row(status: str, name: str) -> dict:
@@ -37,22 +37,26 @@ def _all(status: str) -> dict[str, str]:
     return {n: status for n in (*HOOK_ROWS, REFUSES, ALLOWS)}
 
 
-@pytest.mark.parametrize(
-    ("concern", "rows"),
-    [("hooks", HOOK_ROWS), ("tool filters", (REFUSES, ALLOWS))],
-)
-def test_a_read_concern_has_all_three_verdicts(concern, rows):
+@pytest.mark.parametrize("row", [*HOOK_ROWS, REFUSES, ALLOWS])
+def test_hooks_has_all_verdicts_for_each_row_it_reads(row):
     good = _target(_all("PASS"))
-    assert _verdicts(good, _target(_all("PASS")))[concern].verdict == since.APPLIES
-    broken = _all("PASS") | {rows[0]: "FAIL"}
-    assert _verdicts(good, _target(broken))[concern].verdict == since.STOPPED
-    gone = {n: s for n, s in _all("PASS").items() if n != rows[0]}
-    stopped = _verdicts(good, _target(gone))[concern]
+    assert _verdicts(good, _target(_all("PASS")))["hooks"].verdict == since.APPLIES
+    assert _verdicts(good, _target(_all("PASS") | {row: "FAIL"}))["hooks"].verdict == since.STOPPED
+    gone = {n: s for n, s in _all("PASS").items() if n != row}
+    stopped = _verdicts(good, _target(gone))["hooks"]
     assert stopped.verdict == since.STOPPED
     assert "missing" in stopped.reason
-    warned = _all("PASS") | {rows[0]: "WARN"}
-    assert _verdicts(good, _target(warned))[concern].verdict == since.UNKNOWN
-    assert _verdicts(_target(_all("FAIL")), _target(_all("FAIL")))[concern].verdict == since.UNKNOWN
+    assert _verdicts(good, _target(_all("PASS") | {row: "WARN"}))["hooks"].verdict == since.UNKNOWN
+    assert _verdicts(_target(_all("FAIL")), _target(_all("FAIL")))["hooks"].verdict == since.UNKNOWN
+
+
+def test_live_rows_missing_only_because_live_was_not_run_are_not_a_stop():
+    before = _target(_all("PASS"))
+    plain = _target({n: "PASS" for n in HOOK_ROWS})
+    found = _verdicts(before, plain)["hooks"]
+    assert found.verdict == since.APPLIES
+    assert "run doctor --live on both sides" in found.reason
+    assert _verdicts(before, _target({n: "FAIL" for n in HOOK_ROWS}))["hooks"].verdict == since.STOPPED
 
 
 @pytest.mark.parametrize("concern", UNREAD)
@@ -63,18 +67,12 @@ def test_a_concern_no_row_reads_is_unknown_even_when_every_row_fails(concern):
         assert found.reason == f"chock does not read {concern} for {CLIENT}"
 
 
-def test_tool_filters_are_unknown_when_live_was_not_run():
-    plain = _target({n: "PASS" for n in HOOK_ROWS})
-    found = _verdicts(plain, plain)["tool filters"]
-    assert found.verdict == since.UNKNOWN
-    assert "--live" in found.reason
-
-
 def test_a_missing_target_stops_what_was_pass_and_a_new_target_has_no_verdict():
     before = _target(_all("PASS"), root="/old")
     [gone] = since.compare([before], [])
     assert gone["note"].startswith("target is gone")
     assert {v.concern: v.verdict for v in gone["concerns"]}["hooks"] == since.STOPPED
+    assert "live: refuses the canary was PASS, now missing" in {v.concern: v.reason for v in gone["concerns"]}["hooks"]
     reports = since.compare([before], [_target(_all("PASS"), root="/old"), _target(_all("PASS"), root="/new")])
     assert [r["note"] for r in reports] == ["", "new since before.json"]
     assert reports[1]["concerns"] == []

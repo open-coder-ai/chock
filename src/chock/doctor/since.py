@@ -9,18 +9,18 @@ from typing import Any
 
 from chock.doctor.checks import FAIL, PASS
 from chock.doctor.live import ALLOWS, REFUSES
+from chock.doctor.live_prompt import PROMPT_ALLOWS, PROMPT_REFUSES
 
 APPLIES, STOPPED, UNKNOWN = "still applies", "stopped", "unknown"
 #: Concern -> the doctor rows that read it today. An empty tuple: no row reads it.
+LIVE_ROWS = (REFUSES, ALLOWS, PROMPT_REFUSES, PROMPT_ALLOWS)
 CONCERNS: dict[str, tuple[str, ...]] = {
-    "hooks": ("hooks", "launcher", "python", "engine"),
+    "hooks": ("hooks", "launcher", "python", "engine", *LIVE_ROWS),
     "permission mode": (),
     "sandbox": (),
     "network rules": (),
-    "tool filters": (REFUSES, ALLOWS),
+    "tool filters": (),
 }
-#: Concerns read only by `--live` rows: the reason when neither side has one.
-_LIVE_ONLY = {"tool filters"}
 _KEYS = ("client", "agent", "route", "root", "checks")
 
 
@@ -65,14 +65,17 @@ def _rows(target: dict[str, Any]) -> dict[str, dict[str, Any]] | None:
     return {c["name"]: c for c in checks}
 
 
-def _judge(concern: str, client: str, before: dict[str, dict[str, Any]], now: dict[str, dict[str, Any]]) -> Verdict:
+def _judge(
+    concern: str, client: str, before: dict[str, dict[str, Any]], now: dict[str, dict[str, Any]], *, target_here: bool
+) -> Verdict:
     names = CONCERNS[concern]
     if not names:
         return Verdict(concern, UNKNOWN, f"chock does not read {concern} for {client}")
-    was = [n for n in names if before.get(n, {}).get("status") == PASS]
+    live_ran = any(n.startswith("live") for n in now)
+    skipped = [n for n in names if n in LIVE_ROWS and target_here and not live_ran]
+    was = [n for n in names if n not in skipped and before.get(n, {}).get("status") == PASS]
     if not was:
-        hint = "; run doctor --live on both sides" if concern in _LIVE_ONLY else ""
-        return Verdict(concern, UNKNOWN, f"no {concern} row was PASS in before.json for {client}{hint}")
+        return Verdict(concern, UNKNOWN, f"no {concern} row was PASS in before.json for {client}")
     gone = [
         f"{n} was PASS, now {now[n]['status'] if n in now else 'missing'}"
         for n in was
@@ -83,7 +86,9 @@ def _judge(concern: str, client: str, before: dict[str, dict[str, Any]], now: di
     soft = [f"{n} is now {now[n]['status']}" for n in was if now[n]["status"] != PASS]
     if soft:
         return Verdict(concern, UNKNOWN, "; ".join(soft))
-    return Verdict(concern, APPLIES, ", ".join(was) + " still PASS")
+    held = [n for n in skipped if before.get(n, {}).get("status") == PASS]
+    note = "; live rows not compared: run doctor --live on both sides" if held else ""
+    return Verdict(concern, APPLIES, ", ".join(was) + " still PASS" + note)
 
 
 def _pair(
@@ -133,7 +138,7 @@ def compare(saved: list[dict[str, Any]], today: list[dict[str, Any]]) -> list[di
             continue
         before = _rows(old) or {}
         now = (_rows(new) or {}) if new is not None else {}
-        verdicts = [_judge(c, old["client"], before, now) for c in CONCERNS]
+        verdicts = [_judge(c, old["client"], before, now, target_here=new is not None) for c in CONCERNS]
         note = "" if new is not None else "target is gone: every row reads missing"
         versions = {"before": old.get("client_version"), "now": (new or {}).get("client_version")}
         reports.append(
