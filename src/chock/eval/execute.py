@@ -188,6 +188,11 @@ def resolve_gate(policy_dir: Path, repo_root: Path) -> tuple[dict[str, Any] | No
     return build_gate_json(policy_dir, repo_root), "manifest"
 
 
+# A command case that declares any of these runs the guard in the repo `prepare` builds; one that declares none
+# keeps the bare `init_repo` repo it always had.
+COMMAND_STATE_FIELDS = ("head_files", "repo_files", "files", "branch")
+
+
 def _replay(case: Case, spec: dict[str, Any], env: tuple[Path, Path, Path, list[Path]]) -> tuple[str, str]:
     """Return (verdict, detail) for one executable case, in the throwaway repo `env` names."""
     repo, policy_dir, repo_root, guards = env
@@ -195,7 +200,10 @@ def _replay(case: Case, spec: dict[str, Any], env: tuple[Path, Path, Path, list[
     if "command" in spec:
         if not guards:
             return ERROR, "case declares a command but the policy ships no guard"
-        init_repo(repo)
+        if any(spec.get(field) for field in COMMAND_STATE_FIELDS):
+            prepare(repo, spec)
+        else:
+            init_repo(repo)
         return _run_guard(repo, guards[0], str(spec["command"]))
     if event in AGENT_CASE_EVENTS and not (spec.get("writes") or spec.get("files")):
         return ERROR, f"case runs at {event} but declares no writes, so the gate would judge nothing"
