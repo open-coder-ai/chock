@@ -1,1 +1,0 @@
-- `chock doctor --since before.json` compares today's doctor rows with a saved `--json` run and prints, per target and concern (hooks, permission mode, sandbox, network rules, tool filters), `still applies`, `stopped` or `unknown`. A concern no row reads is `unknown`; exit 1 only when a concern `stopped`. `--json` now records `client_version` when `--client-version` is given.
