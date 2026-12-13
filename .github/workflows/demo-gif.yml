@@ -51,12 +51,12 @@ jobs:
         run: python -m pip install --require-hashes -r requirements/runtime.txt && pip install -e . --no-deps --no-build-isolation
 
       - name: Render tape
-        uses: charmbracelet/vhs-action@f6d7db07a432fcd3b06772628d36a57f96d95dcf  # v2
+        uses: charmbracelet/vhs-action@0aaf74bab0f8f2acdeb31659800925cce8923073  # v2
         with:
           path: docs/assets/demo.tape
 
       - name: Render install tape
-        uses: charmbracelet/vhs-action@f6d7db07a432fcd3b06772628d36a57f96d95dcf  # v2
+        uses: charmbracelet/vhs-action@0aaf74bab0f8f2acdeb31659800925cce8923073  # v2
         with:
           path: docs/assets/install.tape
 
@@ -99,13 +99,13 @@ jobs:
 
       - name: Render tape
         if: steps.changed.outputs.demo == 'true'
-        uses: charmbracelet/vhs-action@f6d7db07a432fcd3b06772628d36a57f96d95dcf  # v2
+        uses: charmbracelet/vhs-action@0aaf74bab0f8f2acdeb31659800925cce8923073  # v2
         with:
           path: docs/assets/demo.tape
 
       - name: Render install tape
         if: steps.changed.outputs.install == 'true'
-        uses: charmbracelet/vhs-action@f6d7db07a432fcd3b06772628d36a57f96d95dcf  # v2
+        uses: charmbracelet/vhs-action@0aaf74bab0f8f2acdeb31659800925cce8923073  # v2
         with:
           path: docs/assets/install.tape
 
