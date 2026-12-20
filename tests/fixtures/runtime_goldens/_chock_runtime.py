@@ -2320,6 +2320,54 @@ def workspace_root(event):
     path = getattr(event, 'path', None)
     return next((root for root in roots if path and _holds(root, path)), roots[0] if roots else None)
 
+_MODE_LINK = 40960
+
+def _worktree_io_path(target):
+    """Use the Windows filesystem namespace rather than DOS device-name resolution."""
+    if _chock_os.name != 'nt':
+        return target
+    path = _chock_os.path.normpath(_chock_os.path.join(_chock_os.getcwd(), target))
+    if path.startswith('\\\\.\\'):
+        message = 'DOS device paths are not worktree files'
+        raise OSError(message)
+    if path.startswith('\\\\?\\'):
+        return path
+    if path.startswith('\\\\'):
+        return '\\\\?\\UNC\\' + path[2:]
+    return '\\\\?\\' + path
+
+def _open_text(target, kind):
+    """(text, why) of a link's target or a regular file, opened without following a link or waiting on a pipe."""
+    try:
+        if kind == _MODE_LINK:
+            return (_chock_os.readlink(_worktree_io_path(target)), None)
+        if kind != STOP_MODE_FILE:
+            return (None, f'{target} is neither a file nor a link')
+        fd = _chock_os.open(_worktree_io_path(target), _chock_os.O_RDONLY | getattr(_chock_os, 'O_NOFOLLOW', 0) | getattr(_chock_os, 'O_NONBLOCK', 0))
+        with _chock_os.fdopen(fd, 'rb') as handle:
+            if _chock_os.fstat(handle.fileno()).st_mode & STOP_MODE_MASK != STOP_MODE_FILE:
+                return (None, f'{target} is neither a file nor a link')
+            return (handle.read().decode('utf-8'), None)
+    except UnicodeDecodeError:
+        return (None, None)
+    except OSError as exc:
+        return (None, f'{target} could not be read ({exc})')
+
+def worktree_text(target):
+    """(text, why): `target` as the worktree holds it, never opening a FIFO, device or the file a link names.
+
+    A file that is gone reads as "" (its path is still judged), a directory or undecodable file as no
+    text, a link as the target git stores for it. Anything else is refused with a reason: opening a
+    FIFO or device can block the hook until its client's timeout, which a client may read as an allow.
+    """
+    try:
+        kind = _chock_os.lstat(_worktree_io_path(target)).st_mode & STOP_MODE_MASK
+    except FileNotFoundError:
+        return ('', None)
+    except OSError as exc:
+        return (None, f'{target} could not be examined ({exc})')
+    return (None, None) if kind == STOP_MODE_DIR else _open_text(target, kind)
+
 _CASE_BLIND = sys.platform in ('darwin', 'win32')
 
 def repo_relative(path, root):
@@ -2336,7 +2384,7 @@ def repo_relative(path, root):
     if windows != (_chock_os.name == 'nt'):
         return text
     try:
-        return _chock_Path(root, text).resolve().relative_to(_chock_Path(root).resolve()).as_posix()
+        return _chock_Path(_worktree_io_path(_chock_Path(root, text))).resolve().relative_to(_chock_Path(_worktree_io_path(root)).resolve()).as_posix()
     except (OSError, ValueError, RuntimeError):
         return text
 
@@ -2345,7 +2393,7 @@ def on_disk_case(name, root):
     here, spelled = (_chock_Path(root), [])
     for part in _chock_PurePosixPath(name).parts:
         try:
-            stored = _chock_os.listdir(here)
+            stored = _chock_os.listdir(_worktree_io_path(here))
         except OSError:
             stored = []
         found = part if part in stored else next((s for s in stored if s.casefold() == part.casefold()), part)
@@ -2359,45 +2407,13 @@ def repo_paths(path, root, *, case_blind=_CASE_BLIND):
     if root is None or (str(root)[1:2] == _DRIVE_COLON) != (_chock_os.name == 'nt'):
         return (lexical,)
     try:
-        resolved = _chock_Path(root, str(path)).resolve().relative_to(_chock_Path(root).resolve()).as_posix()
+        resolved = _chock_Path(_worktree_io_path(_chock_Path(root, str(path)))).resolve().relative_to(_chock_Path(_worktree_io_path(root)).resolve()).as_posix()
     except (OSError, ValueError, RuntimeError):
         return (lexical,)
     names = [lexical, resolved]
     if case_blind:
         names += [on_disk_case(name, root) for name in (lexical, resolved) if not is_outside(name)]
     return tuple(dict.fromkeys(names))
-
-_MODE_LINK = 40960
-
-def _open_text(target, kind):
-    """(text, why) of a link's target or a regular file, opened without following a link or waiting on a pipe."""
-    try:
-        if kind == _MODE_LINK:
-            return (_chock_os.readlink(target), None)
-        if kind != STOP_MODE_FILE:
-            return (None, f'{target} is neither a file nor a link')
-        fd = _chock_os.open(target, _chock_os.O_RDONLY | getattr(_chock_os, 'O_NOFOLLOW', 0) | getattr(_chock_os, 'O_NONBLOCK', 0))
-        with _chock_os.fdopen(fd, 'rb') as handle:
-            return (handle.read().decode('utf-8'), None)
-    except UnicodeDecodeError:
-        return (None, None)
-    except OSError as exc:
-        return (None, f'{target} could not be read ({exc})')
-
-def worktree_text(target):
-    """(text, why): `target` as the worktree holds it, never opening a FIFO, device or the file a link names.
-
-    A file that is gone reads as "" (its path is still judged), a directory or undecodable file as no
-    text, a link as the target git stores for it. Anything else is refused with a reason: opening a
-    FIFO or device can block the hook until its client's timeout, which a client may read as an allow.
-    """
-    try:
-        kind = _chock_os.lstat(target).st_mode & STOP_MODE_MASK
-    except FileNotFoundError:
-        return ('', None)
-    except OSError as exc:
-        return (None, f'{target} could not be examined ({exc})')
-    return (None, None) if kind == STOP_MODE_DIR else _open_text(target, kind)
 
 _REPO_STOP_PROJECT_ENV = ('CLAUDE_PROJECT_DIR', 'GEMINI_PROJECT_DIR', 'OPENHANDS_PROJECT_DIR')
 

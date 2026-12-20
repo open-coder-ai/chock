@@ -13,15 +13,34 @@ from .stop_reentry import STOP_MODE_DIR, STOP_MODE_FILE, STOP_MODE_MASK
 _MODE_LINK = 0o120000
 
 
+def _worktree_io_path(target):
+    """Use the Windows filesystem namespace rather than DOS device-name resolution."""
+    if os.name != "nt":
+        return target
+    path = os.path.normpath(os.path.join(os.getcwd(), target))
+    if path.startswith("\\\\.\\"):
+        message = "DOS device paths are not worktree files"
+        raise OSError(message)
+    if path.startswith("\\\\?\\"):
+        return path
+    if path.startswith("\\\\"):
+        return "\\\\?\\UNC\\" + path[2:]
+    return "\\\\?\\" + path
+
+
 def _open_text(target, kind):
     """(text, why) of a link's target or a regular file, opened without following a link or waiting on a pipe."""
     try:
         if kind == _MODE_LINK:
-            return os.readlink(target), None
+            return os.readlink(_worktree_io_path(target)), None
         if kind != STOP_MODE_FILE:
             return None, f"{target} is neither a file nor a link"
-        fd = os.open(target, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0))
+        fd = os.open(
+            _worktree_io_path(target), os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
+        )
         with os.fdopen(fd, "rb") as handle:
+            if os.fstat(handle.fileno()).st_mode & STOP_MODE_MASK != STOP_MODE_FILE:
+                return None, f"{target} is neither a file nor a link"
             return handle.read().decode("utf-8"), None
     except UnicodeDecodeError:
         return None, None
@@ -37,7 +56,7 @@ def worktree_text(target):
     FIFO or device can block the hook until its client's timeout, which a client may read as an allow.
     """
     try:
-        kind = os.lstat(target).st_mode & STOP_MODE_MASK
+        kind = os.lstat(_worktree_io_path(target)).st_mode & STOP_MODE_MASK
     except FileNotFoundError:
         return "", None
     except OSError as exc:

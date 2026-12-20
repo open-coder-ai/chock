@@ -11,6 +11,7 @@ from pathlib import Path, PurePosixPath, PureWindowsPath
 
 from .outside_repo import is_outside
 from .workspace_root import _DRIVE_COLON, _folded
+from .worktree_read import _worktree_io_path
 
 #: Filesystems that fold case: a differently-cased spelling of a protected path writes the protected file.
 _CASE_BLIND = sys.platform in ("darwin", "win32")
@@ -30,7 +31,12 @@ def repo_relative(path, root):
     if windows != (os.name == "nt"):
         return text
     try:
-        return Path(root, text).resolve().relative_to(Path(root).resolve()).as_posix()
+        return (
+            Path(_worktree_io_path(Path(root, text)))
+            .resolve()
+            .relative_to(Path(_worktree_io_path(root)).resolve())
+            .as_posix()
+        )
     except (OSError, ValueError, RuntimeError):
         return text
 
@@ -40,7 +46,7 @@ def on_disk_case(name, root):
     here, spelled = Path(root), []
     for part in PurePosixPath(name).parts:
         try:
-            stored = os.listdir(here)
+            stored = os.listdir(_worktree_io_path(here))
         except OSError:
             stored = []
         found = part if part in stored else next((s for s in stored if s.casefold() == part.casefold()), part)
@@ -55,7 +61,12 @@ def repo_paths(path, root, *, case_blind=_CASE_BLIND):
     if root is None or (str(root)[1:2] == _DRIVE_COLON) != (os.name == "nt"):
         return (lexical,)
     try:
-        resolved = Path(root, str(path)).resolve().relative_to(Path(root).resolve()).as_posix()
+        resolved = (
+            Path(_worktree_io_path(Path(root, str(path))))
+            .resolve()
+            .relative_to(Path(_worktree_io_path(root)).resolve())
+            .as_posix()
+        )
     except (OSError, ValueError, RuntimeError):
         return (lexical,)
     names = [lexical, resolved]
