@@ -17,7 +17,10 @@ def _worktree_io_path(target):
     """Use the Windows filesystem namespace rather than DOS device-name resolution."""
     if os.name != "nt":
         return target
-    path = os.path.abspath(target)
+    path = os.path.normpath(os.path.join(os.getcwd(), target))
+    if path.startswith("\\\\.\\"):
+        message = "DOS device paths are not worktree files"
+        raise OSError(message)
     if path.startswith("\\\\?\\"):
         return path
     if path.startswith("\\\\"):
@@ -36,6 +39,8 @@ def _open_text(target, kind):
             _worktree_io_path(target), os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
         )
         with os.fdopen(fd, "rb") as handle:
+            if os.fstat(handle.fileno()).st_mode & STOP_MODE_MASK != STOP_MODE_FILE:
+                return None, f"{target} is neither a file nor a link"
             return handle.read().decode("utf-8"), None
     except UnicodeDecodeError:
         return None, None
