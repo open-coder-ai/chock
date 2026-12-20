@@ -2320,60 +2320,16 @@ def workspace_root(event):
     path = getattr(event, 'path', None)
     return next((root for root in roots if path and _holds(root, path)), roots[0] if roots else None)
 
-_CASE_BLIND = sys.platform in ('darwin', 'win32')
-
-def repo_relative(path, root):
-    """`path` relative to `root` in POSIX form, as scope globs are written; as given when outside `root`."""
-    text = str(path)
-    if root is None:
-        return text
-    windows = _chock_os.name == 'nt' or str(root)[1:2] == _DRIVE_COLON
-    flavour = _chock_PureWindowsPath if windows else _chock_PurePosixPath
-    try:
-        return _folded(flavour(str(root)) / text).relative_to(flavour(str(root))).as_posix()
-    except ValueError:
-        pass
-    if windows != (_chock_os.name == 'nt'):
-        return text
-    try:
-        return _chock_Path(root, text).resolve().relative_to(_chock_Path(root).resolve()).as_posix()
-    except (OSError, ValueError, RuntimeError):
-        return text
-
-def on_disk_case(name, root):
-    """`name` (repo-relative, POSIX) with each existing component spelled as the filesystem stores it."""
-    here, spelled = (_chock_Path(root), [])
-    for part in _chock_PurePosixPath(name).parts:
-        try:
-            stored = _chock_os.listdir(here)
-        except OSError:
-            stored = []
-        found = part if part in stored else next((s for s in stored if s.casefold() == part.casefold()), part)
-        spelled.append(found)
-        here = here / found
-    return _chock_PurePosixPath(*spelled).as_posix()
-
-def repo_paths(path, root, *, case_blind=_CASE_BLIND):
-    """Every repo-relative name a write is judged under: as written, and through symlinks and case."""
-    lexical = repo_relative(path, root)
-    if root is None or (str(root)[1:2] == _DRIVE_COLON) != (_chock_os.name == 'nt'):
-        return (lexical,)
-    try:
-        resolved = _chock_Path(root, str(path)).resolve().relative_to(_chock_Path(root).resolve()).as_posix()
-    except (OSError, ValueError, RuntimeError):
-        return (lexical,)
-    names = [lexical, resolved]
-    if case_blind:
-        names += [on_disk_case(name, root) for name in (lexical, resolved) if not is_outside(name)]
-    return tuple(dict.fromkeys(names))
-
 _MODE_LINK = 40960
 
 def _worktree_io_path(target):
     """Use the Windows filesystem namespace rather than DOS device-name resolution."""
     if _chock_os.name != 'nt':
         return target
-    path = _chock_os.path.abspath(target)
+    path = _chock_os.path.normpath(_chock_os.path.join(_chock_os.getcwd(), target))
+    if path.startswith('\\\\.\\'):
+        message = 'DOS device paths are not worktree files'
+        raise OSError(message)
     if path.startswith('\\\\?\\'):
         return path
     if path.startswith('\\\\'):
@@ -2389,6 +2345,8 @@ def _open_text(target, kind):
             return (None, f'{target} is neither a file nor a link')
         fd = _chock_os.open(_worktree_io_path(target), _chock_os.O_RDONLY | getattr(_chock_os, 'O_NOFOLLOW', 0) | getattr(_chock_os, 'O_NONBLOCK', 0))
         with _chock_os.fdopen(fd, 'rb') as handle:
+            if _chock_os.fstat(handle.fileno()).st_mode & STOP_MODE_MASK != STOP_MODE_FILE:
+                return (None, f'{target} is neither a file nor a link')
             return (handle.read().decode('utf-8'), None)
     except UnicodeDecodeError:
         return (None, None)
@@ -2409,6 +2367,53 @@ def worktree_text(target):
     except OSError as exc:
         return (None, f'{target} could not be examined ({exc})')
     return (None, None) if kind == STOP_MODE_DIR else _open_text(target, kind)
+
+_CASE_BLIND = sys.platform in ('darwin', 'win32')
+
+def repo_relative(path, root):
+    """`path` relative to `root` in POSIX form, as scope globs are written; as given when outside `root`."""
+    text = str(path)
+    if root is None:
+        return text
+    windows = _chock_os.name == 'nt' or str(root)[1:2] == _DRIVE_COLON
+    flavour = _chock_PureWindowsPath if windows else _chock_PurePosixPath
+    try:
+        return _folded(flavour(str(root)) / text).relative_to(flavour(str(root))).as_posix()
+    except ValueError:
+        pass
+    if windows != (_chock_os.name == 'nt'):
+        return text
+    try:
+        return _chock_Path(_worktree_io_path(_chock_Path(root, text))).resolve().relative_to(_chock_Path(_worktree_io_path(root)).resolve()).as_posix()
+    except (OSError, ValueError, RuntimeError):
+        return text
+
+def on_disk_case(name, root):
+    """`name` (repo-relative, POSIX) with each existing component spelled as the filesystem stores it."""
+    here, spelled = (_chock_Path(root), [])
+    for part in _chock_PurePosixPath(name).parts:
+        try:
+            stored = _chock_os.listdir(_worktree_io_path(here))
+        except OSError:
+            stored = []
+        found = part if part in stored else next((s for s in stored if s.casefold() == part.casefold()), part)
+        spelled.append(found)
+        here = here / found
+    return _chock_PurePosixPath(*spelled).as_posix()
+
+def repo_paths(path, root, *, case_blind=_CASE_BLIND):
+    """Every repo-relative name a write is judged under: as written, and through symlinks and case."""
+    lexical = repo_relative(path, root)
+    if root is None or (str(root)[1:2] == _DRIVE_COLON) != (_chock_os.name == 'nt'):
+        return (lexical,)
+    try:
+        resolved = _chock_Path(_worktree_io_path(_chock_Path(root, str(path)))).resolve().relative_to(_chock_Path(_worktree_io_path(root)).resolve()).as_posix()
+    except (OSError, ValueError, RuntimeError):
+        return (lexical,)
+    names = [lexical, resolved]
+    if case_blind:
+        names += [on_disk_case(name, root) for name in (lexical, resolved) if not is_outside(name)]
+    return tuple(dict.fromkeys(names))
 
 _REPO_STOP_PROJECT_ENV = ('CLAUDE_PROJECT_DIR', 'GEMINI_PROJECT_DIR', 'OPENHANDS_PROJECT_DIR')
 
