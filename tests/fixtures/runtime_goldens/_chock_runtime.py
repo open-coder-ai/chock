@@ -2369,14 +2369,25 @@ def repo_paths(path, root, *, case_blind=_CASE_BLIND):
 
 _MODE_LINK = 40960
 
+def _worktree_io_path(target):
+    """Use the Windows filesystem namespace rather than DOS device-name resolution."""
+    if _chock_os.name != 'nt':
+        return target
+    path = _chock_os.path.abspath(target)
+    if path.startswith('\\\\?\\'):
+        return path
+    if path.startswith('\\\\'):
+        return '\\\\?\\UNC\\' + path[2:]
+    return '\\\\?\\' + path
+
 def _open_text(target, kind):
     """(text, why) of a link's target or a regular file, opened without following a link or waiting on a pipe."""
     try:
         if kind == _MODE_LINK:
-            return (_chock_os.readlink(target), None)
+            return (_chock_os.readlink(_worktree_io_path(target)), None)
         if kind != STOP_MODE_FILE:
             return (None, f'{target} is neither a file nor a link')
-        fd = _chock_os.open(target, _chock_os.O_RDONLY | getattr(_chock_os, 'O_NOFOLLOW', 0) | getattr(_chock_os, 'O_NONBLOCK', 0))
+        fd = _chock_os.open(_worktree_io_path(target), _chock_os.O_RDONLY | getattr(_chock_os, 'O_NOFOLLOW', 0) | getattr(_chock_os, 'O_NONBLOCK', 0))
         with _chock_os.fdopen(fd, 'rb') as handle:
             return (handle.read().decode('utf-8'), None)
     except UnicodeDecodeError:
@@ -2392,7 +2403,7 @@ def worktree_text(target):
     FIFO or device can block the hook until its client's timeout, which a client may read as an allow.
     """
     try:
-        kind = _chock_os.lstat(target).st_mode & STOP_MODE_MASK
+        kind = _chock_os.lstat(_worktree_io_path(target)).st_mode & STOP_MODE_MASK
     except FileNotFoundError:
         return ('', None)
     except OSError as exc:
