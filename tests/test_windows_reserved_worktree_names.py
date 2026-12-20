@@ -5,13 +5,16 @@ import os
 import subprocess
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from conftest import init_repo
 from runtime_support import write_runtime
 from test_write_gate_handler import _installed
 
+from chock.gate.repo_names import repo_paths
 from chock.gate.worktree_read import _worktree_io_path, worktree_text
+from chock.gate.write_gate import writes_from_worktree
 
 WINDOWS = os.name == "nt"
 RESERVED_NAMES = ["CON", "PRN", "AUX", "NUL", *[f"COM{i}" for i in range(1, 10)], *[f"LPT{i}" for i in range(1, 10)]]
@@ -111,3 +114,22 @@ def test_device_paths_are_refused(device: str) -> None:
     text, why = worktree_text(device)
     assert text is None
     assert why
+
+
+@RESERVED_WINDOWS
+@pytest.mark.parametrize("reserved_file", ["NUL"], indirect=True)
+def test_stop_collection_keeps_reserved_content_and_names(reserved_file) -> None:
+    target, _extended = reserved_file
+    init_repo(target.parent)
+    why = []
+    assert writes_from_worktree(target.parent, why=why) == {"NUL": "known text\n"}, why
+    assert repo_paths("NUL", target.parent) == ("NUL",)
+
+
+def test_an_opened_device_is_refused(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    target = tmp_path / "ordinary.txt"
+    target.write_bytes(b"")
+    with monkeypatch.context() as patch:
+        patch.setattr(os, "fstat", lambda _fd: SimpleNamespace(st_mode=0o020000))
+        result = worktree_text(target)
+    assert result == (None, f"{target} is neither a file nor a link")
