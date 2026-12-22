@@ -10,6 +10,7 @@ from dataclasses import dataclass, field
 from .actor import _waiver_pattern
 from .constants import AGENT_COMMIT_EVENT, HEAD_WAIVER_EVENTS, TOOL_USE_EVENT
 from .context import GateContext, GateResult
+from .mergeside import merged_from_default
 from .testpy import too_deep
 from .testrules import (
     _HELPER_EXTS,
@@ -29,6 +30,8 @@ from .testtext import masked, neutral, neutral_map, relative_imports
 _DOC_RE = re.compile(r"\.(?:md|mdx|rst|adoc)$|(?:^|/)docs?/", re.IGNORECASE)
 #: Where an ask stops the change or reaches a person. At ci and the turn's end it would pass, so those block.
 _ASKING_EVENTS = frozenset({"commit", "push", AGENT_COMMIT_EVENT, TOOL_USE_EVENT})
+#: Where the change is the index, which a merge in progress may have filled.
+_MERGE_EVENTS = frozenset({"commit", AGENT_COMMIT_EVENT})
 _ASK_MESSAGE = (
     "Tests were removed or moved and the change does not prove it harmless. Each line below says what was seen. "
     "Confirm the same cases are still tested."
@@ -73,20 +76,23 @@ class _Change:
     analysed: bool = True
 
 
-def _read(ctx: GateContext, params: dict, hits: Callable) -> _Change:
+def _read(ctx: GateContext, params: dict, event: str, hits: Callable) -> _Change:
     deleted, changed = ctx.staged_paths("D"), ctx.staged_paths("ACMRT")
+    #: What a merge only takes from origin's default branch was judged there; a range or a write has no merge.
+    merged = merged_from_default(ctx) if event in _MERGE_EVENTS and not ctx.base else set()
     every = [path for path in ctx.changed_paths() if not path.startswith(".chock/")]
     paths = sorted({*deleted, *changed, *every})
     tests = {paths[i] for i in hits([(params["test_path_regex"], paths)])[0]}
     product = [path for path in every if path not in tests and not _DOC_RE.search(path)]
     change = _Change(
-        deleted=[path for path in deleted if path in tests],
-        files=[path for path in changed if path in tests],
+        deleted=[path for path in deleted if path in tests - merged],
+        files=[path for path in changed if path in tests - merged],
         product=product,
         edited=[path for path in product if path in changed],
         code_deleted=[path for path in deleted if path in product],
     )
-    change.analysed = len(change.files) + len(change.deleted) <= _FILE_LIMIT
+    #: Counted before the merge's files are set aside, so setting them aside never adds an analysis excuse.
+    change.analysed = sum(path in tests for path in {*changed, *deleted}) <= _FILE_LIMIT
     change.old = {path: ctx.head_blob(path) if change.analysed else "" for path in change.files}
     change.new = {path: ctx.staged_blob(path) if change.analysed else "" for path in change.files}
     return change
@@ -186,7 +192,7 @@ def _weakened(ctx: GateContext, params: dict, event: str, hits: Callable) -> Gat
     """The verdict on one change; `hits` runs patterns under the gate's deadline."""
     pragma = _waiver_pattern(params, event)
     agent = event in HEAD_WAIVER_EVENTS
-    change = _read(ctx, params, hits)
+    change = _read(ctx, params, event, hits)
     added_spans, added = _lines(change.files, ctx.net_added_lines)
     removed_spans, removed = _lines(change.files, ctx.removed_lines)
     plain_added, plain_removed = _sides(ctx, change, (added_spans, added), (removed_spans, removed))

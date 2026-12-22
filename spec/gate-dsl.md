@@ -205,6 +205,12 @@ Extracted names are lowercased and compared against a lowercased allowlist.
 Blocks a deleted test file, a **net** loss of assertions (matching lines in test files), a vacuous assertion, a `return` put first in a test,
 a test renamed out of collection and dropped `parametrize` rows. Comments, docstrings, imports and a deleted empty file do not count. Tests merged, moved or deleted
 with their code, and helper files, ask at commit, push and `tool_use`; at `ci` and Stop these and expected values block. A file over 200,000 characters, or over 100 test files, is only counted.
+
+At a merge's commit a test file is not judged when all of these hold: the branch left it as the merge base has it, the
+other parent changed it, the index takes that parent's version (or deletion), and `origin/main` or `origin/master` holds
+both that parent and that version. The parents are read from `MERGE_HEAD`, or from git's `GITHEAD_<sha>` variables before
+a clean merge's own commit. Everything else is judged against `HEAD` as before: a file both sides changed, a removal made
+while resolving, a parent that only local branches hold, a squash merge, and a repository with no such ref.
 Still misses: a comment-like line in a multi-line string, template literal or YAML block scalar; a block comment closed on a `//` line; code in a docstring without `>>>`; skip markers,
 `if False:`, `or True`, widened `raises`, runner ignore settings, a NUL byte, rewritten snapshots, a test renamed and edited at once, multi-line expected values.
 

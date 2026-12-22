@@ -94,11 +94,11 @@ class GateContext:
         """The git-diff scope: a commit range in CI, the staged index otherwise."""
         return [f"{self.base}...HEAD"] if self.base else ["--cached"]
 
-    def _listing(self, command: str, *args: str) -> list[str]:
+    def _listing(self, command: str, *args: str, options: Sequence[str] = ()) -> list[str]:
         """A `-z` path listing; raises ListingError when git fails or its output does not parse."""
         try:
             proc = subprocess.run(  # noqa: S603 -- reading repo facts via git is this class's whole job
-                [_GIT, "--literal-pathspecs", command, "-z", *args],
+                [_GIT, "--literal-pathspecs", *options, command, "-z", *args],
                 cwd=str(self.repo_root),
                 capture_output=True,
                 check=False,
