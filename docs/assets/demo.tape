@@ -15,7 +15,7 @@ Set Shell "bash"
 Set FontSize 16
 Set Width 1200
 Set Height 640
-Set Theme "Catppuccin Mocha"
+Set Theme { "name": "Horizon", "background": "#0B1220", "foreground": "#D0DCF2", "cursor": "#FFDF99", "selection": "#24305C", "black": "#1D2944", "red": "#F4B9B2", "green": "#9FE3C4", "yellow": "#FFDF99", "blue": "#7AB4FF", "magenta": "#C9C5FF", "cyan": "#B3CCFF", "white": "#D0DCF2", "brightBlack": "#B3C0DA", "brightRed": "#F4B9B2", "brightGreen": "#9FE3C4", "brightYellow": "#FFDF99", "brightBlue": "#7AB4FF", "brightMagenta": "#C9C5FF", "brightCyan": "#D3E5FF", "brightWhite": "#FFFFFF" }
 Set TypingSpeed 40ms
 Set Padding 24
 
