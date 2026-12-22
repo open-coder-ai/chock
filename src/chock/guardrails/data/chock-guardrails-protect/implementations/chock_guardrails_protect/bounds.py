@@ -9,8 +9,11 @@ TOO_LONG = " The line is too long to check: split it."
 _COMMAND_END = re.compile(r"\$\(|[()]\s|[;&|\n\r]+")
 
 
-def too_long(command: str) -> bool:
-    """Too many characters or commands, or a word too long to expand its brace list."""
-    if len(command) > MAX_CHARS or len(_COMMAND_END.split(command)) > MAX_COMMANDS:
-        return True
-    return any(len(word) > LONGEST_BRACED and "{" in word for word in command.split())
+def unread(command: str) -> str:
+    """Why a line is refused unread ("" when it is read): too long for the time it has, or holding a NUL byte."""
+    if "\0" in command:
+        return " The line holds a NUL byte."
+    long = len(command) > MAX_CHARS or len(_COMMAND_END.split(command)) > MAX_COMMANDS
+    if long or any(len(word) > LONGEST_BRACED and "{" in word for word in command.split()):
+        return TOO_LONG
+    return ""

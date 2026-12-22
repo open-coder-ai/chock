@@ -6,7 +6,7 @@ import functools
 import re
 
 from .names import braces, glob_is
-from .words import basename, lex, program, segments
+from .words import UNRESOLVED, basename, lex, program, segments
 
 _CHOCK = re.compile(r"chock(?:[@=<>~!\[\s].*)?|-[a-z]*mchock(?:\..*)?|chock\.(?:cli|guardrails)(?:\..*)?")
 _READ_ACTIONS = ("status", "help")
@@ -38,7 +38,7 @@ def reworded(command: str) -> str:
 @functools.lru_cache(maxsize=65536)
 def _is_chock(word: str) -> bool:
     for spelling in braces(word.lower()):
-        name = basename(spelling)
+        name = basename(spelling).rsplit("#", 1)[-1]  # `nixpkgs#chock`
         if _CHOCK.fullmatch(name) or glob_is(name, "chock"):
             return True
     return False
@@ -55,18 +55,18 @@ def _after_bundle(rest: list[str]) -> bool:
 
 
 def _switches(words: list[str]) -> bool:
+    """chock switching a member or trusting code; fed by `xargs`, or with its action not spelled, it may."""
     start = next((i for i, w in enumerate(words) if _is_chock(w)), None)
     if start is None:
         return False
-    for at in range(start + 1, len(words)):
-        if "bundle" in braces(words[at].lower()):
-            return any(basename(w) == "xargs" for w in words[:start]) or _after_bundle(words[at + 1 :])
-    return False
-
-
-def _trusts(words: list[str]) -> bool:
-    start = next((i for i, w in enumerate(words) if _is_chock(w)), None)
-    return start is not None and any(w.lower().startswith("--trust") for w in words[start + 1 :])
+    rest = words[start + 1 :]
+    named = [w for i, w in enumerate(rest) if not w.startswith("-") and (i == 0 or rest[i - 1].lower() not in _VALUED)]
+    if any(basename(w) == "xargs" for w in words[:start]) or (named and UNRESOLVED.search(named[0])):
+        return True
+    if any(w.lower().startswith("--trust") for w in rest):
+        return True
+    at = next((i for i, w in enumerate(rest) if "bundle" in braces(w.lower())), None)
+    return at is not None and _after_bundle(rest[at + 1 :])
 
 
 def switches(found: list[tuple[list[str], list[str]]], command: str, depth: int = 0) -> bool:
@@ -86,7 +86,3 @@ def switches(found: list[tuple[list[str], list[str]]], command: str, depth: int 
         words = [w for s in found for w in s[0]]
         return any(w == "bundle" and _after_bundle(words[i + 1 : i + 3]) for i, w in enumerate(words))
     return False
-
-
-def trusts(found: list[tuple[list[str], list[str]]]) -> bool:
-    return any(_trusts(words) for words, _ in found)

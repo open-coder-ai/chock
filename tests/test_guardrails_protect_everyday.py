@@ -236,7 +236,6 @@ def test_the_helper_command_the_notice_prints_runs(installed: tuple, tail: str) 
     "change",
     [
         lambda c, p: c + " --help",
-        lambda c, p: c + " --scope user",
         lambda c, p: c + " x > out",
         lambda c, p: c + "\nchock bundle off x",
         lambda c, p: c.replace("chock_on.py", "chock_bundle.py"),
@@ -245,7 +244,7 @@ def test_the_helper_command_the_notice_prints_runs(installed: tuple, tail: str) 
         lambda c, p: c.replace(str(p / "scripts" / "chock_on.py"), str(p.parent / "helper.py")),
         lambda c, p: c.replace(str(p), str(p.parent / "plugin-link")),
     ],
-    ids=["help", "scope-user", "redirect", "second-line", "other-script", "other-python", "variable", "link", "folder"],
+    ids=["help", "redirect", "second-line", "other-script", "other-python", "variable", "link", "folder"],
 )
 def test_any_other_run_under_the_plugin_is_refused(installed: tuple, change) -> None:
     plugin, _, _, printed = installed

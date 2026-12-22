@@ -11,21 +11,26 @@ description: >
   settings (.chock/chock-log.json, ~/.chock/chock-log.json), raising or lowering. Also refuses deleting, moving,
   replacing or changing the permissions of a .chock folder, its guardrails.json or anything under its state folder, in
   the repository and the home folder (other content of a .chock folder is not guarded); a file put at such a folder's
-  place; a recursive delete of a parent holding one; `git clean -x` or `git stash --all` where a .chock/state folder
+  place; a recursive delete of a parent holding one, and any delete or move with a bracket glob where a settings
+  folder is in reach; `git clean -x` or `git stash --all` where a .chock/state folder
   exists and is not excluded (`git clean -X` even when excluded); `git clean` or `git stash -u` only where
   .chock/guardrails.json exists and is not tracked, decided by looking for its path in .git/index (a .git file, or an
-  index over 4 MB or unreadable, counts as not tracked); `chock bundle` with any action but status or help; and,
-  run from an installed plugin, a change to or a run of anything under that plugin's folder, except a single plain
-  `python3 <plugin>/scripts/chock_on.py ...`, which can only turn a guardrail on. A person makes the other changes
+  index over 4 MB or unreadable, or one changed earlier on the line, counts as not tracked; an option or variable
+  that points git at another index or folder refuses any such clean); `chock bundle` with any action but status or
+  help, or with its action not spelled out; and, run from an installed plugin, a change to or a run of anything under
+  that plugin's folder, except a single plain `python3 <plugin>/scripts/chock_on.py ...`, which can only turn a
+  guardrail on. A person makes the other changes
   in their own shell. It reads command text and what exists on disk, runs nothing, and is not a boundary.
-  A line over 50,000 characters or 2,000 commands, or with a brace list in a word over 4,096 characters, is refused
-  unread.
+  A line over 50,000 characters or 2,000 commands, with a brace list in a word over 4,096 characters, or holding a
+  NUL byte, is refused unread. It is given the command only and runs in the folder the client starts hooks in, so a
+  folder the agent changed to on an earlier call is not known to it.
   Known wrong refusals, accepted: on a line that names a settings file or .chock folder, almost any program that is
   not a plain reader, and any read behind a variable, redirection, loop, shell or interpreter; a name that is only
   text in a message the first rule reads as a command; a clean or stash limited to other paths on a line that is not
   simple; a glob delete where the folder holds .chock; and copying the plugin's folder out. A plain read, a filter fed
-  by a pipe, or a delete or move with literal folders that lie elsewhere, on a line with no variable, redirection,
-  grouping, comment or shell option, passes.
+  by a pipe, or an `rm`, `rmdir` or `mv` with plain options and literal folders that lie elsewhere (a glob is judged
+  by what it matches on disk then), on a line with no variable, redirection, grouping, comment, backslash or shell
+  option, passes.
   It misses: `git reset --hard`, plain `git stash`, `git checkout .` and `git restore .` on a tracked settings file
   (the turn-end check on a settings file changed during the session is the backstop) and other git commands that move
   HEAD; a tree copied or unpacked over the repository (`cp -r other/. .`, `tar -x`); a recursive permission change on

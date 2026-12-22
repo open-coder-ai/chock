@@ -60,6 +60,8 @@ WRONG = [
     ),
     ("gh pr create --title x --body-file - <<'EOF'\nAbout .chock/guardrails.json\nEOF", PROSE),
     ("grep -r off .chock | xargs wc -l", IN_FOLDER),
+    ("tar czf /tmp/b.tgz --exclude=.chock .", NOT_A_READER),
+    ("cat <<'EOF' > docs/guide.md\nRun chock bundle off x yourself.\nEOF", PROSE),
 ]
 #: `__PLUGIN__` is where the plugin is installed.
 WRONG_INSTALLED = [("cp -r __PLUGIN__ /tmp/copy", PLUGIN_COPY)]

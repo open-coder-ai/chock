@@ -18,6 +18,7 @@ from .words import (
     GLOB,
     PLUGIN,
     UNRESOLVED,
+    anchors,
     basename,
     expanded,
     holds,
@@ -60,10 +61,13 @@ _NOTE = "guardrails-session-on-x.seen"
 _OPTIONS = frozenset({"shopt", "set", "setopt", "unsetopt"})
 #: After one of these the text cannot tell which folder the next command runs in.
 _ELSEWHERE = frozenset({"popd", "eval", "source", "."})
+#: Folders one line is followed into; past them it is unknown.
+_MOST_FOLDERS = 8
+_DEPTH = 2
 
 
-def _speech(words: list[str], text: str) -> set[int]:
-    """Where a commit's, tag's or `gh` message stands: prose, unless the shell would run something inside it."""
+def _speech(words: list[str]) -> set[int]:
+    """Where a commit's, tag's or `gh` message stands, unless the shell would run something inside it."""
     git = gitclean.call(words)
     committing = git is not None and git[0] in ("commit", "tag")
     if committing:
@@ -81,22 +85,30 @@ def _speech(words: list[str], text: str) -> set[int]:
             value = word.partition("=")[2]
         elif committing and word.startswith("-m"):
             value = word[2:]
-        runs = "$(" in value or "`" in value
-        if value and (not runs or f"'{value}'" in text):
+        if value and "$(" not in value and "`" not in value:
             found.add(at)
     return found
 
 
-def _without_speech(found: list[tuple[list[str], list[str]]], text: str) -> list[tuple[list[str], list[str]]]:
-    """The segments the additions judge: message texts dropped, unless a pipe may carry them into a shell."""
-    names = [basename(w) for words, _ in found for w in words]
-    if "|" in text and any(n in switch.SHELLS or switch.INTERPRETERS.fullmatch(n) for n in names):
+def _without_speech(found: list[tuple[list[str], list[str]]]) -> list[tuple[list[str], list[str]]]:
+    """The segments the additions judge: message texts dropped, on a line of `git` and `gh` alone."""
+    if any(program(w)[0] not in ("git", "gh") or any("alias." in a for a in w) for w, _ in found):
         return found
-    kept = []
-    for words, targets in found:
-        prose = _speech(words, text)
-        kept.append(([w for i, w in enumerate(words) if i not in prose], targets))
-    return kept
+    return [([w for i, w in enumerate(words) if i not in _speech(words)], targets) for words, targets in found]
+
+
+def _run_text(found: list[tuple[list[str], list[str]]]) -> list[str]:
+    """Texts the line hands to a shell to run: `-c` and the like, and an alias made with `!`."""
+    texts = []
+    for words, _ in found:
+        name, args = program(words)
+        if name == "gh" and args[:2] == ["alias", "set"]:
+            texts += args[3:]
+        elif any(basename(w) in switch.SHELLS for w in words):
+            texts += [w for w in args if any(c.isspace() for c in w)]
+        else:
+            texts += [w.partition("=")[2] for w in words if w.startswith("alias.")]
+    return [t.lstrip("!") for t in texts]
 
 
 def _git_reads(words: list[str]) -> bool:
@@ -131,10 +143,18 @@ def _targets(name: str, args: list[str]) -> list[str]:
     return plain
 
 
-def _finds_held(args: list[str]) -> bool:
-    """Whether a `find` filter can pick a settings folder or what it holds."""
+def _finds(args: list[str], cwd: Path, bases: list[Path], *, fed: bool) -> bool:
+    """A `find` that deletes, or runs a command on, what is protected or what holds it."""
     values = [args[i + 1].lower() for i, a in enumerate(args[:-1]) if a in _FILTERS]
-    return any(_HELD.search(v) or glob_is(v, FOLDER) or glob_is(v, _NOTE) for v in values)
+    held = any(_HELD.search(v) or glob_is(v, FOLDER) or glob_is(v, _NOTE) for v in values)
+    runs = any(a.startswith(("-exec", "-ok")) for a in args)
+    deletes = "-delete" in args or any(basename(a) in _DELETERS for a in args)
+    first = next((i for i, a in enumerate(args) if a.startswith("-")), len(args))
+    starts = [place(a, b) for a in args[:first] for b in bases]
+    if PLUGIN and (deletes or runs) and any(PLUGIN.startswith(s.rstrip("/") + "/") for s in starts):
+        return True
+    acts = deletes or (held and (fed or runs))
+    return acts and (held or not _FILTERS & set(args)) and any(holds(s, cwd) for s in starts)
 
 
 def _removes_parent(words: list[str], cwd: Path, bases: list[Path], marks: set[str]) -> bool:
@@ -144,20 +164,19 @@ def _removes_parent(words: list[str], cwd: Path, bases: list[Path], marks: set[s
         return False
     name, args = basename(words[start]), words[start + 1 :]
     if name == "find":
-        held = _finds_held(args)
-        acts = "-delete" in args or any(basename(a) in _DELETERS for a in args)
-        acts = acts or (held and ("fed" in marks or any(a.startswith(("-exec", "-ok")) for a in args)))
-        first = next((i for i, a in enumerate(args) if a.startswith("-")), len(args))
-        reached = held or not _FILTERS & set(args)
-        return acts and reached and any(holds(place(a, b), cwd) for a in args[:first] for b in bases)
-    if name not in ("mv", "move-item") and not any(_RECURSIVE.match(a) for a in args):
+        return _finds(args, cwd, bases, fed="fed" in marks)
+    targets = [p for t in _targets(name, args) for p in t.split(",") if p]  # PowerShell reads a comma as a list
+    # a bracket glob can spell any name, so none is allowed where a settings folder is in reach
+    spelled = any("[" in t for t in targets) and any(map(anchors, bases))
+    if not spelled and name not in ("mv", "move-item") and not any(_RECURSIVE.match(a) for a in args):
         return False
-    targets = _targets(name, args)
+    if spelled or ("lost" in marks and any(not t.startswith(("/", "~")) for t in targets)):
+        return True
     literal = [t for t in targets if t != "{}" and not t.startswith("$")]
     if not literal and "hidden" in marks and holds(str(cwd), cwd):
         return True
     every = "options" in marks
-    return any(_reaches(place(target, base), cwd, every=every) for target in targets for base in bases)
+    return any(_reaches(place(t, b), cwd, every=every) for t in targets for b in bases)
 
 
 def _reaches(path: str, cwd: Path, *, every: bool) -> bool:
@@ -169,16 +188,25 @@ def _reaches(path: str, cwd: Path, *, every: bool) -> bool:
     return not UNRESOLVED.search(path) and holds(path, cwd)
 
 
-def _folders(found: list[tuple[list[str], list[str]]]) -> list[str]:
-    """What the line changes folder to; `-` where the text cannot tell."""
-    changed = []
+def _folders(found: list[tuple[list[str], list[str]]], cwd: Path) -> tuple[list[str], bool, bool]:
+    """(folders the line's commands may run in, whether one cannot be told, whether there are too many to follow)."""
+    current = str(cwd)
+    visited, unresolved = {current: None}, False
     for words, _ in found:
         name, args = program(words)
-        if name in ("cd", "pushd"):
-            changed += [a for a in args if a == "-" or not a.startswith("-")] or ["~"]
-        elif name in _ELSEWHERE:
-            changed.append("-")
-    return changed
+        if name in _ELSEWHERE:
+            unresolved = True
+        if name not in ("cd", "pushd"):
+            continue
+        target = next((a for a in args if a == "-" or not a.startswith("-")), "~")
+        if target == "-" or UNRESOLVED.search(target):
+            unresolved = True
+            continue
+        current = place(target, Path(current))
+        visited[current] = None
+        if len(visited) > _MOST_FOLDERS:
+            return list(visited), True, True
+    return list(visited), unresolved, False
 
 
 def _marks(found: list[tuple[list[str], list[str]]], text: str) -> set[str]:
@@ -194,42 +222,35 @@ def _marks(found: list[tuple[list[str], list[str]]], text: str) -> set[str]:
     return marks
 
 
-def _refused_view(command: str, text: str, cwd: Path) -> bool:
+def _refused_view(command: str, text: str, cwd: Path, depth: int = 0) -> bool:
     found = segments(lex(switch.reworded(text)))
     words = expanded([w for s in found for w in s[0]], len(command))
     flat = iter(words)
-    found = _without_speech([([next(flat) for _ in s[0]], s[1]) for s in found], text)
+    found = _without_speech([([next(flat) for _ in s[0]], s[1]) for s in found])
     heredoc = any(w.startswith("<<") for s, _ in found for w in s)
     if (heredoc and "guardrails" in text.lower()) or switch.switches(found, text):
         return True
-    changed = _folders(found)
-    bases = [cwd, *(Path(place(c, cwd)) for c in changed[:4])]
-    marks = _marks(found, text)
+    bases, unresolved, lost = _folders(found, cwd)
+    marks = _marks(found, text) | ({"lost"} if lost else set())
+    unknown = unresolved or any(w.startswith("GIT_") and "=" in w for w in words)
     simple = not NOT_SIMPLE.search(command)
-    named = False
+    folders = [Path(b) for b in bases]
+    stale, said = False, {}
     for segment, targets in found:
-        if gitclean.removes(segment, cwd, changed, simple=simple) or _removes_parent(segment, cwd, bases, marks):
+        cleans = gitclean.removes(segment, bases, unknown=unknown, simple=simple, stale=stale)
+        if cleans or _removes_parent(segment, cwd, folders, marks):
             return True
-        git = gitclean.call(segment)
-        skipped = set(gitclean.excluded_at(git[1])) if git and git[0] in ("clean", "stash") else set()
-        offset = len(segment) - len(git[1]) if git else 0
-        kept = [w for i, w in enumerate(segment) if i - offset not in skipped]
-        named = named or any(mentions(w, cwd) for w in dict.fromkeys([*kept, *targets]))
+        stale = stale or gitclean.stales(segment)
+        name = program(segment)[0]
+        # a session's note, written after a change to a folder the text cannot tell
+        if unresolved and name not in HARMLESS and any(w.lower().endswith(".seen") for w in [*segment, *targets]):
+            return True
+        if name != "mkdir":  # a folder made puts no file at a protected place
+            said.update(dict.fromkeys([*gitclean.without_excludes(segment), *targets]))
+    named = any(mentions(w, b) for w in said for b in folders)
     if named and not all(_harmless(segment, targets, cwd, text) for segment, targets in found):
         return True
-    return _unknown_folder_notes(found)
-
-
-def _unknown_folder_notes(found: list[tuple[list[str], list[str]]]) -> bool:
-    """A session note written after a change to a folder the text cannot tell."""
-    unknown = False
-    for segment, targets in found:
-        name, args = program(segment)
-        if name in ("cd", "pushd"):
-            unknown = unknown or any(UNRESOLVED.search(a) for a in args)
-        elif unknown and any(w.lower().endswith(".seen") for w in [*args, *targets]) and name not in HARMLESS:
-            return True
-    return False
+    return depth < _DEPTH and any(_refused_view(command, inner, cwd, depth + 1) for inner in _run_text(found))
 
 
 def _roots() -> list[str]:
@@ -246,16 +267,12 @@ def refused(command: str, cwd: Path) -> bool:
     return any(_refused_view(command, text, cwd) for text in views(command))
 
 
-def trust_refused(command: str) -> bool:
-    return any(switch.trusts(segments(lex(switch.reworded(text)))) for text in views(command))
-
-
 def is_protected_path(path: str, root: Path) -> bool:
     """A written path that is a settings folder, a Windows alias of a settings file, a note, or the plugin's own."""
     for base in (root, Path.cwd()):
         for form in (fold(path), real_path(path, base)):
             parts = [_canonical(p) for p in real_path(form, base).split("/")]
-            if in_plugin("/".join(parts), base) or parts[-1] == FOLDER or parts[-2:] == [FOLDER, "state"]:
+            if in_plugin("/".join(parts)) or parts[-1] == FOLDER or parts[-2:] == [FOLDER, "state"]:
                 return True
             if parts[-2:] == [FOLDER, "guardrails.json"] or parts[-3:] == [FOLDER, "state", "guardrails.sha256"]:
                 return True

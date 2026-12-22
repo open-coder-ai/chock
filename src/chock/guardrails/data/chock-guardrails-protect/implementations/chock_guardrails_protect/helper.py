@@ -5,11 +5,11 @@ from __future__ import annotations
 import os
 import re
 
-#: An interpreter, the helper, `--recommended` or ids, and optionally `--scope repo`. Nothing else, on one line.
+#: An interpreter, the helper, `--recommended` or ids, and optionally `--scope user|repo`. Nothing else, on one line.
 _LINE = re.compile(
     r'[ \t]*(?:&[ \t]+)?(?:python3?|py|"(?P<python>[^"$`\r\n]+)")[ \t]+'
     r"""(?:"(?P<quoted>[^"$`\r\n]+)"|(?P<plain>[^\s"'$`;&|<>()]+))"""
-    r"(?:[ \t]+--recommended|(?:[ \t]+[a-z0-9][a-z0-9_-]*)+)(?:[ \t]+--scope[ \t]+repo)?\s*"
+    r"(?:[ \t]+--recommended|(?:[ \t]+[a-z0-9][a-z0-9_-]*)+)(?:[ \t]+--scope[ \t]+(?:user|repo))?\s*"
 )
 _DRIVE = re.compile(r"[A-Za-z]:[\\/]")
 

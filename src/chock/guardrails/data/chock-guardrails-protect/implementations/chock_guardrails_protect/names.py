@@ -38,10 +38,13 @@ def braces(text: str) -> list[str]:
 
 
 _BRACKET = re.compile(r"\[!?\]?[^\]]*\]")
+_CLASS = re.compile(r"\[\[:[a-z]+:\]\]")
 
 
 def glob_is(pattern: str, wanted: str) -> bool:
     """Whether a glob can name `wanted`; one that needs more characters than it has is not compiled."""
+    if "[" in pattern:  # a shell's `[^x]` and `[[:alpha:]]`, which fnmatch reads otherwise
+        pattern = _CLASS.sub("?", pattern).replace("[^", "[!")
     if not _GLOB.search(pattern) or len(_BRACKET.sub("?", pattern).replace("*", "")) > len(wanted):
         return False
     return fnmatch.fnmatchcase(wanted, pattern)

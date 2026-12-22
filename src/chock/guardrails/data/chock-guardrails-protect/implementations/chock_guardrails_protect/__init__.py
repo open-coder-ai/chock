@@ -11,15 +11,14 @@ from __future__ import annotations
 import functools
 import itertools
 import re
-import shlex
 from collections.abc import Callable
 from pathlib import Path
 
 from . import more, simple
-from .bounds import TOO_LONG, too_long
+from .bounds import unread
 from .messages import INSTALL_REFUSED, LOG_REFUSED, REFUSED
 from .names import base_is, fold, real_path
-from .words import lex
+from .words import lex, tokens
 
 NAME = "guardrails.json"
 #: The sha256 `chock bundle` records of the file it wrote, under `.chock/state/`: protected as the file is.
@@ -125,9 +124,7 @@ def _shell_tokens(command: str) -> list[str]:
     """Shell words and operators; a newline separates commands. Unbalanced quotes fall back to a plain split."""
     text = command.replace("\r", "\n").replace("\n", " ; ")
     try:
-        lexer = shlex.shlex(text, posix=True, punctuation_chars=True)
-        lexer.whitespace_split = True
-        return list(lexer)
+        return tokens(text, comments="#")
     except ValueError:
         return text.split()
 
@@ -286,11 +283,10 @@ def _floor(command: str, cwd: Path) -> str | None:
 
 def refusal(command: str, cwd: Path) -> str | None:
     """The refusal an agent's shell command gets, or None when it may run."""
-    if too_long(command):
-        return REFUSED + TOO_LONG
+    why = unread(command)
+    if why:
+        return REFUSED + why
     found = _floor(command, cwd)
     if found and not simple.allows(command, cwd, deletes=found == REFUSED):
         return found
-    if more.refused(command, cwd):
-        return REFUSED
-    return INSTALL_REFUSED if more.trust_refused(command) else None
+    return REFUSED if more.refused(command, cwd) else None

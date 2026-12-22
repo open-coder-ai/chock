@@ -25,6 +25,9 @@ _REFERENCE = re.compile(r"\$\{?([A-Za-z_]\w*)\}?")
 _ANSI = re.compile(r"\$'([^'\n]*)'")
 _HOME = re.compile(r"^(?:~|\$HOME\b|\$\{HOME\}|\$env:USERPROFILE\b)", re.IGNORECASE)
 _PWD = re.compile(r"^(?:\$PWD\b|\$\{PWD\})")
+#: What stands between two pieces of a joined name: `'.ch' + 'ock'`, `['.ch','ock']`.
+_JOINED = re.compile(r"""['"]\s*[+,]\s*['"]""")
+_LITERAL = re.compile(r"""'([^'\n]*)'|"([^"\n]*)\"""")
 _FALLBACK = re.compile(r"[;&|()<>]+|[^\s;&|()<>'\"]+")
 _PLUGIN_VARIABLE = re.compile(r"\$(?:env:)?\{?\w*PLUGIN_ROOT", re.IGNORECASE)
 _KEYWORDS = frozenset({"do", "then", "else", "elif", "if", "while", "until", "!", "{", "}", "time"})
@@ -41,14 +44,19 @@ def _installed(file: str) -> str:
 PLUGIN = _installed(__file__)
 
 
+def tokens(text: str, *, comments: str = "") -> list[str]:
+    """Shell words and operators, `#` kept as text unless it is the `comments` character. ValueError: unbalanced."""
+    lexer = shlex.shlex(text, posix=True, punctuation_chars=True)
+    lexer.whitespace_split, lexer.commenters = True, comments
+    return list(lexer)
+
+
 @functools.lru_cache(maxsize=8)
 def lex(text: str) -> list[str]:
-    """Shell words and operators with `#` kept as text; a newline separates commands."""
+    """`tokens` with a newline separating commands, and a split that keeps operators where quotes do not balance."""
     joined = text.replace("\r", "\n").replace("\n", " ; ")
     try:
-        lexer = shlex.shlex(joined, posix=True, punctuation_chars=True)
-        lexer.whitespace_split, lexer.commenters = True, ""
-        return list(lexer)
+        return tokens(joined)
     except ValueError:
         return _FALLBACK.findall(joined)
 
@@ -139,13 +147,11 @@ def holds(path: str, cwd: Path) -> bool:
     return os.path.isdir(os.path.join(real, FOLDER)) or any(a.startswith(below) for a in anchors(cwd))
 
 
-def in_plugin(path: str, cwd: Path) -> bool:
-    """Whether a path (globs allowed) lies in the plugin; only its scripts when the work itself is inside it."""
+def in_plugin(path: str) -> bool:
+    """Whether a path (globs allowed) lies in the plugin's folder, which is never a place an agent works."""
     if not PLUGIN:
         return False
-    home = Path(os.path.expanduser("~")).as_posix()
-    inside = f"{Path(cwd).as_posix()}/".startswith(f"{PLUGIN}/") or home == PLUGIN
-    wanted = fold(f"{PLUGIN}/scripts" if inside else PLUGIN).split("/")
+    wanted = fold(PLUGIN).split("/")
     parts = fold(path).split("/")
     return len(parts) >= len(wanted) and all(
         w == p or (GLOB.search(p) is not None and fnmatch.fnmatchcase(w, p))
@@ -186,12 +192,23 @@ def mentions(word: str, cwd: Path) -> bool:
     text = word.replace("\\", "/")
     parts = text.lower().split("/")
     spelled = [
-        FOLDER if (p.startswith(".c") or (p.startswith(".") and i + 1 < len(parts))) and glob_is(p, FOLDER) else p
+        FOLDER if (p.startswith((".c", ".[")) or (p[:1] == "." and i + 1 < len(parts))) and glob_is(p, FOLDER) else p
         for i, p in enumerate(parts)
     ]
-    if spelled != parts and _protects("/".join(spelled)):
+    if (spelled != parts and _protects("/".join(spelled))) or _built(word):
         return True
     if not text or any(c.isspace() for c in text):
         return False
     real = real_path(text, cwd)
-    return _protects(real) or in_plugin(real, cwd)
+    return _protects(real) or in_plugin(real)
+
+
+def _built(code: str) -> bool:
+    """Whether quoted code joins a protected name from pieces, or globs for the folder."""
+    if "'" not in code and '"' not in code:
+        return False
+    joined = _JOINED.sub("", code)
+    literals = (a or b for a, b in _LITERAL.findall(joined))
+    return _protects(joined) or any(
+        p.startswith(".") and GLOB.search(p) and glob_is(p.lower(), FOLDER) for t in literals for p in t.split("/")
+    )
