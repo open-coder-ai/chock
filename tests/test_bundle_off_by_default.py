@@ -32,9 +32,9 @@ def choice(*ids: str, off: tuple[str, ...] = ()) -> str:
 class World:
     """A built plugin, a repository and a home folder, driven through the plugin's own hook commands."""
 
-    def __init__(self, tmp_path: Path, client: str = "claude") -> None:
+    def __init__(self, tmp_path: Path, client: str = "claude", recommended: tuple[str, ...] = (GUARD_ID,)) -> None:
         self.client = client
-        self.plugin, self.repo, self.commands = build(tmp_path, client, (GUARD_ID,))
+        self.plugin, self.repo, self.commands = build(tmp_path, client, recommended)
         self.home = tmp_path / "home"
         self.home.mkdir()
 
