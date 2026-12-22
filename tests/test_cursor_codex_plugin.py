@@ -16,7 +16,7 @@ from chock.plugin.codex import POSTURE_ENFORCED_CODEX, build_codex_plugin, codex
 from chock.plugin.cursor import POSTURE_ENFORCED_CURSOR, build_cursor_plugin, cursor_plugin_files
 
 GUARD_MANIFEST = {
-    "id": "block-destructive-commands",
+    "id": "acme-block-destructive-commands",
     "name": "Block Destructive Commands",
     "version": "0.0.1",
     "description": "Block rm -rf and friends before they run.",
@@ -30,7 +30,7 @@ GUARD_MANIFEST = {
 }
 
 RULE_MANIFEST = {
-    "id": "code-safety",
+    "id": "acme-code-safety",
     "name": "Code Safety Rule",
     "version": "0.0.1",
     "description": "Advisory rule with no gate.",
@@ -61,12 +61,12 @@ def test_cursor_guard_policy_layout_and_hook(policy, tmp_path: Path) -> None:
     files = cursor_plugin_files(policy(GUARD_MANIFEST, guard=True), GUARD_MANIFEST, tmp_path)
     assert {rel for rel in files if rel.parts[:2] != ("scripts", "chock_index")} == {
         Path(".cursor-plugin/plugin.json"),
-        Path("skills/block-destructive-commands/SKILL.md"),
+        Path("skills/acme-block-destructive-commands/SKILL.md"),
         Path("hooks/hooks.json"),
         Path("scripts/cursor.py"),
         Path("scripts/launch.sh"),
         Path("scripts/_chock_runtime.py"),
-        Path("scripts/block-destructive-commands.sh"),
+        Path("scripts/acme-block-destructive-commands.sh"),
     }
 
     hooks = json.loads(files[Path("hooks/hooks.json")])
@@ -77,7 +77,7 @@ def test_cursor_guard_policy_layout_and_hook(policy, tmp_path: Path) -> None:
     assert set(entry) == {"command", "timeout", "failClosed"}
     head = guarded_launch("${CURSOR_PLUGIN_ROOT}/scripts/launch.sh") + '"${CURSOR_PLUGIN_ROOT}/scripts/cursor.py"'
     members = folded_members(entry["command"], head, lambda rel: files[Path(rel)])
-    assert argvs(members) == [["--guard", "scripts/block-destructive-commands.sh"]]
+    assert argvs(members) == [["--guard", "scripts/acme-block-destructive-commands.sh"]]
 
 
 def test_cursor_hook_carries_no_matcher(policy, tmp_path: Path) -> None:
@@ -102,7 +102,7 @@ def test_cursor_manifest_rejects_agent_plugins_keys(policy, tmp_path: Path) -> N
 
 def test_cursor_rule_policy_gets_no_hook(policy, tmp_path: Path) -> None:
     files = cursor_plugin_files(policy(RULE_MANIFEST), RULE_MANIFEST, tmp_path)
-    assert set(files) == {Path(".cursor-plugin/plugin.json"), Path("skills/code-safety/SKILL.md")}
+    assert set(files) == {Path(".cursor-plugin/plugin.json"), Path("skills/acme-code-safety/SKILL.md")}
     assert "hooks" not in json.loads(files[Path(".cursor-plugin/plugin.json")])
 
 
@@ -110,12 +110,12 @@ def test_codex_guard_policy_layout_and_hook(policy, tmp_path: Path) -> None:
     files = codex_plugin_files(policy(GUARD_MANIFEST, guard=True), GUARD_MANIFEST, tmp_path)
     assert {rel for rel in files if rel.parts[:2] != ("scripts", "chock_index")} == {
         Path(".codex-plugin/plugin.json"),
-        Path("skills/block-destructive-commands/SKILL.md"),
+        Path("skills/acme-block-destructive-commands/SKILL.md"),
         Path("hooks/hooks.json"),
         Path("scripts/codex_cli.py"),
         Path("scripts/launch.sh"),
         Path("scripts/_chock_runtime.py"),
-        Path("scripts/block-destructive-commands.sh"),
+        Path("scripts/acme-block-destructive-commands.sh"),
         Path("assets/icon.svg"),
     }
 
@@ -128,7 +128,7 @@ def test_codex_guard_policy_layout_and_hook(policy, tmp_path: Path) -> None:
     assert "async" not in inner, "Codex only honours a blocking decision from a sync hook"
     head = guarded_launch("${PLUGIN_ROOT}/scripts/launch.sh") + '"${PLUGIN_ROOT}/scripts/codex_cli.py"'
     members = folded_members(inner["command"], head, lambda rel: files[Path(rel)])
-    assert argvs(members) == [["--guard", "scripts/block-destructive-commands.sh"]]
+    assert argvs(members) == [["--guard", "scripts/acme-block-destructive-commands.sh"]]
 
 
 def test_codex_manifest_is_legacy_format_not_agent_plugins(policy, tmp_path: Path) -> None:
@@ -145,7 +145,7 @@ def test_codex_rule_policy_gets_no_hook(policy, tmp_path: Path) -> None:
     files = codex_plugin_files(policy(RULE_MANIFEST), RULE_MANIFEST, tmp_path)
     assert {rel for rel in files if rel.parts[:2] != ("scripts", "chock_index")} == {
         Path(".codex-plugin/plugin.json"),
-        Path("skills/code-safety/SKILL.md"),
+        Path("skills/acme-code-safety/SKILL.md"),
         Path("assets/icon.svg"),
     }
     assert Path("LICENSE") not in files
@@ -165,7 +165,7 @@ def test_adapter_and_guard_are_verbatim_copies(
     """Byte-identity is the contract: a plugin must not parse payloads differently from"""
     files = files_for(policy(GUARD_MANIFEST, guard=True), GUARD_MANIFEST, tmp_path)
     assert files[Path("scripts") / script_name] == runtime_bundle.render(agent)
-    assert files[Path("scripts/block-destructive-commands.sh")] == GUARD_BODY
+    assert files[Path("scripts/acme-block-destructive-commands.sh")] == GUARD_BODY
     assert manifest_rel in files
 
 
@@ -183,7 +183,7 @@ def test_enforced_package_claims_match_the_package(
     files = files_for(policy(GUARD_MANIFEST, guard=True), GUARD_MANIFEST, tmp_path)
     assert posture in json.loads(files[manifest_rel])["description"]
 
-    skill = files[Path("skills/block-destructive-commands/SKILL.md")]
+    skill = files[Path("skills/acme-block-destructive-commands/SKILL.md")]
     meta = yaml.safe_load(skill.split("---")[1])["metadata"]
     assert meta["chock.hooks"] == hook_path
     assert "chock.coverage_without_chock" not in meta
@@ -200,8 +200,8 @@ def test_cli_builds_both_formats_and_refuses_in_place(policy, tmp_path: Path, ca
         assert plugin_main(["build", "--repo", str(tmp_path), "--format", fmt, "--out-dir", str(out)]) == 0
         capsys.readouterr()
 
-    assert (out / "cursor" / "block-destructive-commands" / ".cursor-plugin" / "plugin.json").exists()
-    assert (out / "codex" / "block-destructive-commands" / ".codex-plugin" / "plugin.json").exists()
+    assert (out / "cursor" / "acme-block-destructive-commands" / ".cursor-plugin" / "plugin.json").exists()
+    assert (out / "codex" / "acme-block-destructive-commands" / ".codex-plugin" / "plugin.json").exists()
     for fmt in ("cursor", "codex"):
         assert plugin_main(["build", "--repo", str(tmp_path), "--format", fmt, "--out-dir", str(out), "--check"]) == 0
         capsys.readouterr()
@@ -217,11 +217,11 @@ def test_cli_builds_both_formats_and_refuses_in_place(policy, tmp_path: Path, ca
 def test_losing_a_guard_removes_the_hook(policy, tmp_path: Path, build, tree, hook_rel) -> None:
     """A package that loses its guard must lose its hook, or it enforces what it no longer claims."""
     pack = policy(GUARD_MANIFEST, guard=True)
-    out = tmp_path / "dist" / tree / "block-destructive-commands"
+    out = tmp_path / "dist" / tree / "acme-block-destructive-commands"
     build(pack, GUARD_MANIFEST, tmp_path, out)
     assert (out / hook_rel).exists()
 
-    (pack / "implementations" / "block-destructive-commands.sh").unlink()
+    (pack / "implementations" / "acme-block-destructive-commands.sh").unlink()
     build(pack, GUARD_MANIFEST, tmp_path, out)
     assert not (out / hook_rel).exists()
     assert not (out / "scripts").exists()

@@ -24,9 +24,9 @@ def test_llms_txt_is_derived_from_the_built_tree(built: Path) -> None:
 
     assert body.startswith("# Chock plugins\n\n> "), "llms.txt opens with an H1 and a summary blockquote"
     assert "2 plugins are published here: 1 enforce in this client, 1 are advisory." in body
-    assert "- [block-destructive-commands](" in body
-    assert "block-destructive-commands/README.md): enforces; Block rm -rf and friends" in body
-    assert "code-safety/README.md): advisory; Advisory rule with no gate" in body
+    assert "- [acme-block-destructive-commands](" in body
+    assert "acme-block-destructive-commands/README.md): enforces; Block rm -rf and friends" in body
+    assert "acme-code-safety/README.md): advisory; Advisory rule with no gate" in body
     assert "(PLUGINS.md)" in body
     assert f"({CATALOG})" in body and f"({FRAMEWORK})" in body
     assert "__" not in body, "every template token is filled"
