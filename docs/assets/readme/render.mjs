@@ -3,6 +3,7 @@
 import { chromium } from 'playwright';
 import { covers, socials } from './covers.mjs';
 import { HORIZON as C } from './horizon.mjs';
+import { DAWN, skyArt, skyCss } from './sky.mjs';
 import { mkdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
@@ -75,7 +76,8 @@ ${term([cmd('chock install --selection &lt;code&gt; --apply'), '<div class="d">f
 <div class="panel" style="padding:20px 28px;font-size:18px;color:${C.soft}"><span class="gold" style="font-weight:600">Or build a selection:</span> the chock.sh builder gives one plugin for your agent from the policies you pick, your own included.</div></div>`);
 
 // bare: no eyebrow or title, for panels that sit under the README's own ## heading (README v2).
-const SECTION = (eyebrow, title, body, { bare = false } = {}) => page(`<div class="frame" style="display:flex;flex-direction:column;gap:30px">
+// sky: 'stars' for a short panel, 'dawn' where there is room for a sunrise; a panel no page shows stays flat.
+const SECTION = (eyebrow, title, body, { bare = false, sky } = {}) => page(`<div class="frame" style="display:flex;flex-direction:column;gap:30px${sky ? `;position:relative;${skyCss}` : ''}${sky === 'dawn' ? `;padding-bottom:${DAWN + 20}px` : ''}">${sky ? skyArt({ dawn: sky === 'dawn' }) : ''}
 ${bare ? '' : `<div style="display:flex;flex-direction:column;gap:12px"><span class="eyebrow">${eyebrow}</span><h2>${title}</h2></div>`}${body}</div>`);
 
 const role = (t, s, lines) => `<div class="panel" style="padding:26px;display:flex;flex-direction:column;gap:12px">
@@ -87,7 +89,7 @@ ${role('Backend developers on the JVM', 'Jakarta · Quarkus · Micronaut · Andr
 ${role('Web &amp; UX designers', 'ADA · Section 508 · WCAG', [['Agent', 'rewrites a form and loses its screen-reader labels'], ['Chock', 'refuses the change and names the element'], ['You get', 'accessibility fixes that can\'t quietly regress']])}
 ${role('Memory files', 'CLAUDE.md · MEMORY.md · per-agent stores', [['Agent', 'saves a pasted diff and a token to its notes'], ['Chock', 'refuses the write'], ['You get', 'notes that stay small and free of credentials']])}
 ${role('Threat modeling', 'MITRE ATLAS', [['Maps', 'techniques to named policies'], ['Weekly', 'each new technique graded by how well a policy answers it'], ['You get', 'from technique ID to the control that answers it']])}
-</div>`, { bare: true });
+</div>`, { bare: true, sky: 'dawn' });
 
 const row = (k, a, b) => `<div style="display:grid;grid-template-columns:130px minmax(0,1fr) minmax(0,1.25fr);gap:16px;padding:16px 20px;border-top:1px solid ${C.line};font-size:17px;line-height:1.5"><span style="font-weight:600;color:${C.soft}">${k}</span><span style="color:${C.quiet}">${a}</span><span>${b}</span></div>`;
 const COMPARE = page(`<div class="frame" style="display:flex;flex-direction:column;gap:30px">
@@ -124,7 +126,7 @@ ${grid(1, 16, [
   refusal('Dynamic execution primitive detected. Replace it with a parameterized API (a subprocess argument vector without a shell, yaml.safe_load, a real parser&hellip;)'),
   refusal('Unpinned agent component detected. Pin an exact version or digest (name@1.2.3, image:1.27.1&hellip;) so what runs tomorrow is what was reviewed today'),
   refusal('Broad privilege grant detected. Name the actions and resources the task needs (no wildcard action, resource or principal&hellip;)'),
-])}`, { bare: true });
+])}`, { bare: true, sky: 'stars' });
 
 const layer = (name, line, hot) => `<div class="panel" style="padding:18px 22px;display:grid;grid-template-columns:170px minmax(0,1fr);gap:20px;align-items:center;${hot ? `border-color:${C.gold}` : ''}"><span class="mono${hot ? ' gold' : ''}" style="font-size:19px;font-weight:600">${name}</span><span style="font-size:17.5px;line-height:1.5;color:${C.soft}">${line}</span></div>`;
 const LAYERS = SECTION('The stack', 'One layer underneath. Governance on top. <span class="gold">Evidence all the way through.</span>', `
@@ -159,10 +161,10 @@ ${grid(1, 14, CATEGORIES.map(([t, p]) => `<div class="panel" style="padding:22px
 ${note(`${D.policies} policies, from registry.yaml in chock-catalog at ${D.source.commit.slice(0, 7)}. ${fmt(D.eval_executed)} of ${fmt(D.eval_cases)} eval cases replay automatically.`)}`);
 
 const FAMILY = SECTION('Everything we ship', `${D.repos.length} public repositories.`, `
-${grid(2, 14, D.repos.map((r) => `<div class="panel" style="padding:18px 20px;display:flex;flex-direction:column;gap:7px"><span class="mono gold" style="font-size:13px;letter-spacing:.1em;text-transform:uppercase">${r.kind}</span><span class="mono" style="font-size:17px;font-weight:600">${r.name}</span><span style="font-size:16px;line-height:1.45;color:${C.quiet}">${r.line}</span></div>`))}`);
+${grid(2, 14, D.repos.map((r) => (r.name === 'chock' ? { ...r, line: 'Write a policy once, compile it for every agent.' } : r)).map((r) => `<div class="panel" style="padding:18px 20px;display:flex;flex-direction:column;gap:7px"><span class="mono gold" style="font-size:13px;letter-spacing:.1em;text-transform:uppercase">${r.kind}</span><span class="mono" style="font-size:17px;font-weight:600">${r.name}</span><span style="font-size:16px;line-height:1.45;color:${C.quiet}">${r.line}</span></div>`))}`);
 
 const CONTRIBUTE = SECTION('Contribute', 'New guardrails are <span class="gold">content, not code.</span>', `
-${grid(3, 16, [['01', 'Report a bypass', 'Found one? Write the case that should have blocked it.'], ['02', 'Verify an agent row', 'Run your agent, capture real payloads, and turn a vendor-docs row into a live-run one.'], ['03', 'Add an agent adapter', 'Teach the framework one more agent. The honesty rule overrides preference.']].map(([n, t, p]) => `<div class="panel" style="padding:24px;display:flex;flex-direction:column;gap:10px"><div style="display:flex;gap:12px;align-items:baseline"><span class="mono gold" style="font-size:14px">${n}</span><span style="font-size:22px;font-weight:600">${t}</span></div><span style="font-size:17px;line-height:1.5;color:${C.quiet}">${p}</span></div>`))}`, { bare: true });
+${grid(3, 16, [['01', 'Report a bypass', 'Found one? Write the case that should have blocked it.'], ['02', 'Verify an agent row', 'Run your agent, capture real payloads, and turn a vendor-docs row into a live-run one.'], ['03', 'Add an agent adapter', 'Teach the framework one more agent. The honesty rule overrides preference.']].map(([n, t, p]) => `<div class="panel" style="padding:24px;display:flex;flex-direction:column;gap:10px"><div style="display:flex;gap:12px;align-items:baseline"><span class="mono gold" style="font-size:14px">${n}</span><span style="font-size:22px;font-weight:600">${t}</span></div><span style="font-size:17px;line-height:1.5;color:${C.quiet}">${p}</span></div>`))}`, { bare: true, sky: 'stars' });
 
 const HONEST = SECTION('Guardrails, not guarantees', 'And we tell you <span class="gold">which is which.</span>', `
 ${grid(3, 16, [['commit', 'A git hook or CI gate that exits non-zero.'], ['in-agent', 'The agent\'s own pre-tool hook. Best-effort, and it fails open.'], ['advisory', 'Rule text the agent reads. Nothing makes the agent follow it.']].map(([t, p]) => `<div class="panel" style="padding:24px;display:flex;flex-direction:column;gap:12px">${tag(t)}<span style="font-size:17px;line-height:1.5;color:${C.soft}">${p}</span></div>`))}

@@ -1,5 +1,6 @@
 // The README "where can each agent be stopped" picture: one card per agent in dashed group boxes, one diamond chip per place a check can run. Every word and count comes from agents.json (agents_data.py); positions are computed here, and `layout` reports every shape so a test can check nothing overlaps.
 import { DEFAULT_PALETTE } from './where-chock-sits.mjs';
+import { DAWN, skyArt, skyAt, skyCss } from './sky.mjs';
 
 const BW = 840, BP = 10, CG = 8, PER = 6.0, CHIP_H = 20, CHIP_G = 4, COLS = 2;
 const CW = (BW - 2 * BP - (COLS - 1) * CG) / COLS;
@@ -53,12 +54,13 @@ export const where = (page, W, palette = DEFAULT_PALETTE) => {
   const diamond = (hard, s = 10) => `<span style="position:relative;flex:none;width:10px;height:10px;display:inline-block"><span style="position:absolute;left:${5 - s / 2}px;top:${5 - s / 2}px;width:${s}px;height:${s}px;transform:rotate(45deg);box-sizing:border-box;border:2px solid ${hard ? ON : GREY};background:${hard ? ON : PAPER}"></span></span>`;
   const kinds = [...new Set(W.rows.map((r) => r.plugin))];
   const fill = Object.fromEntries(kinds.map((k, i) => [k, TONES[i]]));
-  const boxes = L.boxes.map((b) => abs(b.x, b.y, b.w, b.h, `border:2px dashed ${LINE};border-radius:18px;box-sizing:border-box`, `<div style="position:absolute;left:16px;top:-13px;padding:0 8px;background:${PAPER};font-size:14px;font-weight:700;color:${INK};white-space:nowrap">${esc(b.label)}</div>`)).join('');
+  const height = L.Ht + 110 + DAWN - 24;
+  const boxes = L.boxes.map((b) => abs(b.x, b.y, b.w, b.h, `border:2px dashed ${LINE};border-radius:18px;box-sizing:border-box`, `<div style="position:absolute;left:16px;top:-13px;padding:0 8px;background:${skyAt(78 + b.y, height)};font-size:14px;font-weight:700;color:${INK};white-space:nowrap">${esc(b.label)}</div>`)).join('');
   const cards = L.cards.map((c) => abs(c.x, c.y, c.w, c.h, `box-sizing:border-box;background:${fill[c.r.plugin]};border:1.5px solid ${LINE};border-radius:12px;padding:10px 8px`, `<div style="font-size:14px;font-weight:700;line-height:18px;color:${INK}">${esc(c.r.name)}</div>`)).join('');
   const chip = (k) => `<span style="display:inline-flex;align-items:center;gap:4px;height:${CHIP_H}px;padding:0 6px;border-radius:999px;background:${CHIP};white-space:nowrap;font-size:12px;line-height:14px;font-weight:600;color:${k.c.hard ? ON : HOLLOW}">${diamond(k.c.hard)}<span>${esc(k.text)}</span></span>`;
   const row = (c) => abs(c.x + 10, c.y + 36, c.w - 20, CHIP_H, `display:flex;gap:${CHIP_G}px`, c.chips.map(chip).join(''));
   const key = W.legend.map((l, i) => abs(0, L.legendTop + i * 26, BW, 20, `font-size:13px;font-weight:600;color:${SOFT};display:flex;align-items:center;gap:12px;white-space:nowrap`, `${l.hard === null ? '<span style="width:10px;display:inline-block"></span>' : diamond(l.hard)}${esc(l.text)}`)).join('');
-  return page(`<div class="frame" style="width:880px;padding:20px;background:${PAPER};color:${INK};position:relative;height:${L.Ht + 110}px">
+  return page(`<div class="frame" style="width:880px;padding:20px;background:${PAPER};color:${INK};position:relative;height:${height}px;${skyCss}">${skyArt()}
 <div style="position:absolute;left:20px;top:20px;width:840px;font-size:20px;line-height:1.35;font-weight:600">${esc(W.title)}</div>
 <div style="position:absolute;left:20px;top:78px;width:840px;height:${L.Ht}px">
 ${boxes}${cards}${L.cards.map(row).join('')}${key}

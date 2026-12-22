@@ -6,7 +6,7 @@ const W = 1280;
 const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const logo = (rel) => readFileSync(new URL(rel, import.meta.url), 'utf8').replace(/<!--[\s\S]*?-->/g, '').replace(/<rect width="512" height="512"[^>]*\/>/, '').replace(/#D9B45C/g, H.gold);
 
-// Each repository's own logo, redrawn in the accent; context-report and the organization have none, so a check and the chock mark.
+// Each repository's own logo, redrawn in the accent; context-report has none, so a check; the other chock repositories carry the chock mark.
 const art = (body) => `<svg viewBox="0 0 512 512" aria-hidden="true">${body}</svg>`;
 const CHECK = art(`<path d="M128 268l82 82 174-182" fill="none" stroke="${H.gold}" stroke-width="46" stroke-linecap="round" stroke-linejoin="round"/>`);
 const SIGNS = {
@@ -14,6 +14,7 @@ const SIGNS = {
   'context-report': CHECK,
   agentseam: logo('./signs/agentseam.svg'),
   'chock-catalog': logo('./signs/chock-catalog.svg'),
+  'open-coder-ai': logo('./signs/open-coder-ai.svg'),
 };
 const sign = (repo) => `<span style="flex:none;width:52px;height:52px;border-radius:13px;background:${C.ink};border:1.5px solid ${H.gold};display:flex;overflow:hidden">${(SIGNS[repo] || SIGNS.chock).replace('<svg ', '<svg width="100%" height="100%" ')}</span>`;
 
@@ -61,7 +62,7 @@ const BIG = {
 const SMALL = {
   'chock-example': 'A repository with Chock already adopted, one policy per layer, ready to read.',
   'chock-quickstart': 'What chock init writes into an empty repository, with no policies installed yet.',
-  'chock-threat-intel': 'A weekly, human-reviewed ledger of agentic-AI threats, scored against the Chock catalog.',
+  'chock-threat-intel': 'A weekly, human-reviewed ledger of agentic\u2011AI threats, scored against the Chock catalog.',
   'open-coder-ai': 'Open-source tools for working safely with AI coding agents.',
 };
 
@@ -76,7 +77,7 @@ const big = (repo, h) => {
 <div style="font-size:23px;font-weight:700;color:${C.ink}">${esc(s.card.title)}</div>${s.card.html}</div>`;
 };
 const small = (repo, h) => `<div style="position:absolute;left:64px;right:64px;top:${(h - 440) / 2 + 96}px;display:flex;flex-direction:column;align-items:center;gap:30px;text-align:center">${name(repo, 48)}
-<p style="margin:0;max-width:900px;font-size:27px;line-height:1.45;color:${H.soft}">${esc(SMALL[repo])}</p></div>`;
+<p style="margin:0;max-width:900px;text-wrap:balance;font-size:27px;line-height:1.45;color:${H.soft}">${esc(SMALL[repo])}</p></div>`;
 
 const draw = (repo, h) => `<div class="cover" style="position:relative;width:${W}px;height:${h}px;overflow:hidden">${sky(h)}${BIG[repo] ? big(repo, h) : small(repo, h)}</div>`;
 const file = (repo) => (repo === 'open-coder-ai' ? 'org' : repo);

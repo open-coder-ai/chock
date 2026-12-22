@@ -47,7 +47,7 @@ export const incident = (page, W, spec, palette = DEFAULT_PALETTE) => {
   const nR = spec.rings.length, nD = spec.dashed.length;
   const rings = spec.rings.map((r, i) => ringed(r, i, 'solid')).join('') + spec.dashed.map((r, i) => ringed(r, nR + i, 'dashed')).join('') + backstop.map((r, i) => ringed(r, nR + nD + i, 'backstop')).join('');
   const cropH = T + L.Ht + 20 + (D ? 44 : 56);
-  const frame = where((body) => body, base, palette);
+  const frame = where((body) => body, base, palette, { flat: true });
   const overlay = `<div style="position:absolute;left:20px;top:${T}px;width:840px;height:${L.Ht}px">${dim}<svg width="840" height="${L.Ht}" style="position:absolute;left:0;top:0" xmlns="http://www.w3.org/2000/svg"><defs>${marker}</defs>${lines}</svg>${steps}${rings}</div>`;
   const row = (mark, text, round, bg = RED) => `<div style="display:flex;gap:10px;align-items:flex-start;margin-top:8px"><span style="flex:none;width:20px;height:20px;line-height:20px;text-align:center;font-size:12px;font-weight:700;color:${PAPER};background:${bg};border-radius:${round ? '50%' : '4px'}">${mark}</span><span style="font-size:14px;line-height:20px;color:${INK}">${esc(text)}</span></div>`;
   const key = spec.steps.map((s, i) => row(i + 1, s.text, true)).join('') + spec.rings.map((r, i) => row(String.fromCharCode(65 + i), r.label, false)).join('') + spec.dashed.map((r, i) => row(String.fromCharCode(65 + nR + i), r.label, false)).join('') + backstop.map((r, i) => row(String.fromCharCode(65 + nR + nD + i), r.label, false, SOFT)).join('') + (spec.dashed.length ? `<div style="margin-top:10px;font-size:13px;color:${SOFT}">solid ring: a check the proof ran and recorded. dashed ring: a place a rule can be added.</div>` : '');

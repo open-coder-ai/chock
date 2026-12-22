@@ -1,5 +1,6 @@
 // The README figure: a coding agent's harness as component cards in layers, with the hooks drawn ON the card they belong to. Every word comes from where-chock-sits.json; positions are computed here, and `layout` reports every shape so a test can check nothing overlaps.
 import { HORIZON, PALETTE } from './horizon.mjs';
+import { DAWN, skyArt, skyAt, skyCss } from './sky.mjs';
 
 const HW = 680, PAD = 16, COLS = 4, G = 62, CW = (HW - 2 * PAD - (COLS - 1) * G) / COLS, VG = 56, GAP = 12;
 const RX = 704, RW = 136, RCW = RW - 32;
@@ -77,14 +78,14 @@ export const DEFAULT_PALETTE = PALETTE;
 // chock.sh's copy: the same Horizon colours, with the badges on a raised chip so they stand off the page's own sky.
 export const SITE_PALETTE = { ...PALETTE, chip: HORIZON.raised };
 
-export const where = (page, W, palette = DEFAULT_PALETTE) => {
+export const where = (page, W, palette = DEFAULT_PALETTE, { flat = false } = {}) => {
   const L = layout(W), bad = crowded(L), H = W.harness, D = !!H.dense, fs = (n) => `${D ? +(n * 0.9).toFixed(1) : n}px`;
   if (bad.length) throw new Error(`figure shapes too close: ${JSON.stringify(bad)}`);
   const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
   const { ink: INK, soft: SOFT, line: LINE, paper: PAPER, accent: ACCENT, on: ON, grey: GREY, chip: CHIP, hollow: HOLLOW, fill: FILL } = palette;
   const abs = (x, y, w, h, css, inner) => `<div style="position:absolute;left:${x}px;top:${y}px;width:${w}px;height:${h}px;${css}">${inner}</div>`;
   const diamond = (x, y, acts, s = 10) => abs(x - s / 2, y - s / 2, s, s, `transform:rotate(45deg);box-sizing:border-box;border:2px solid ${acts ? ON : GREY};background:${acts ? ON : PAPER}`, '');
-  const frame = (x, y, w, h, title, inside = false) => abs(x, y, w, h, `border:2px dashed ${LINE};border-radius:18px;box-sizing:border-box`, inside ? `<div style="position:absolute;left:14px;top:10px;width:${w - 28}px;font-size:${fs(14)};font-weight:700;line-height:18px;color:${INK}">${esc(title)}</div>` : `<div style="position:absolute;left:16px;top:-13px;padding:0 8px;background:${PAPER};font-size:${fs(14)};font-weight:700;color:${INK};white-space:nowrap">${esc(title)}</div>`);
+  const frame = (x, y, w, h, title, inside = false) => abs(x, y, w, h, `border:2px dashed ${LINE};border-radius:18px;box-sizing:border-box`, inside ? `<div style="position:absolute;left:14px;top:10px;width:${w - 28}px;font-size:${fs(14)};font-weight:700;line-height:18px;color:${INK}">${esc(title)}</div>` : `<div style="position:absolute;left:16px;top:-13px;padding:0 8px;background:${under};font-size:${fs(14)};font-weight:700;color:${INK};white-space:nowrap">${esc(title)}</div>`);
   const card = (c) => abs(c.x, c.y, c.w, c.h, `box-sizing:border-box;background:${FILL[c.id]};border:1.5px solid ${LINE};border-radius:12px;padding:${D ? 6 : 10}px 8px`, `<div style="font-size:${fs(14)};font-weight:700;line-height:18px;color:${INK}">${esc(c.name)}</div><div style="font-size:${fs(12.5)};line-height:16px;color:${SOFT};margin-top:4px">${esc(c.line)}</div>`);
   const badge = (b) => abs(b.x, b.y, b.w, b.h, `box-sizing:border-box;display:flex;align-items:center;gap:4px;padding:0 5px;border-radius:999px;background:${CHIP};white-space:nowrap;font-size:${fs(12)};line-height:14px;font-weight:600;color:${b.p.acts ? ON : HOLLOW}`, `<span style="position:relative;flex:none;width:10px;height:10px">${diamond(5, 5, b.p.acts)}</span><span>${esc(b.p.label)}</span>`);
   const arrow = `<marker id="g" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto"><path d="M1 1 L9 5 L1 9" fill="none" stroke="${LINE}" stroke-width="1.7"/></marker><marker id="s" markerWidth="10" markerHeight="10" refX="2" refY="5" orient="auto"><path d="M9 1 L1 5 L9 9" fill="none" stroke="${LINE}" stroke-width="1.7"/></marker>`;
@@ -96,7 +97,9 @@ export const where = (page, W, palette = DEFAULT_PALETTE) => {
   const own = `<span style="display:inline-flex;flex-direction:column;align-items:center;gap:1px;padding:3px 8px;border:1.5px dashed ${ACCENT};border-radius:14px;color:${ACCENT};font-size:12.5px;font-weight:700;white-space:nowrap">${esc(W.own.label)}<span class="mono" style="font-size:12px;font-weight:500;color:${INK}">${esc(W.own.command)}</span></span>`;
   const stops = W.stops.map((s) => `<span style="${stop}">${esc(s)}</span>`).join('') + own;
   const base = L.Ht + 20, total = base + 196;
-  return page(`<div class="frame" style="width:880px;padding:20px;background:${PAPER};color:${INK};position:relative;height:${total + 110}px">
+  // The sunrise needs its own strip under the footer.
+  const height = total + 110 + (flat ? 0 : DAWN - 24), under = flat ? PAPER : skyAt(D ? 64 : 78, height);
+  return page(`<div class="frame" style="width:880px;padding:20px;background:${PAPER};color:${INK};position:relative;height:${height}px${flat ? '' : `;${skyCss}`}">${flat ? '' : skyArt()}
 <div style="position:absolute;left:20px;top:20px;width:840px;font-size:${fs(20)};line-height:1.35;font-weight:600">${esc(H.title)}</div>
 <div style="position:absolute;left:20px;top:${D ? 64 : 78}px;width:840px;height:${total}px">
 ${frame(0, 0, HW, L.Ht, H.frame)}${frame(RX, 0, RW, L.Ht, H.repo_frame, true)}

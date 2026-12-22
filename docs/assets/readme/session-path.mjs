@@ -1,5 +1,6 @@
 // The README "How it works" figure: a session as an ordered path with checkpoints. Every word comes from where-chock-sits.json; positions are computed here by a flow layout, and `layout` also reports every shape so a test can check nothing overlaps.
 import { PALETTE } from './horizon.mjs';
+import { DAWN, skyArt, skyCss } from './sky.mjs';
 
 const R = 14, TEXT_W = 84, DIAMOND = 20, GAP = 12, T1 = 56, YA = 244, H1 = 414, T2 = T1 + H1 + 40, YR = T2 + 104, H2 = 210, TEXT_TOP = 52;
 const LINES = (text, perLine = 11) => Math.ceil(text.length / perLine);
@@ -104,7 +105,7 @@ export const where = (page, W) => {
   const own = `<span style="display:inline-flex;flex-direction:column;align-items:center;gap:1px;padding:3px 8px;border:1.5px dashed ${ACCENT};border-radius:14px;color:${ACCENT};font-size:12.5px;font-weight:700;white-space:nowrap">${esc(W.own.label)}<span class="mono" style="font-size:12px;font-weight:500;color:${INK}">${esc(W.own.command)}</span></span>`;
   const stops = W.stops.map((s) => `<span style="${stop}">${esc(s)}</span>`).join('') + own;
   const base = T2 + H2 + 22;
-  return page(`<div class="frame" style="width:880px;padding:20px;background:${PAPER};color:${INK};position:relative;height:${base + 346}px">
+  return page(`<div class="frame" style="width:880px;padding:20px;background:${PAPER};color:${INK};position:relative;height:${base + 346 + DAWN - 30}px;${skyCss}">${skyArt()}
 <div style="position:absolute;left:20px;top:20px;width:840px;font-size:20px;line-height:1.35;font-weight:600">${esc(W.path.title)}</div>
 <div style="position:absolute;left:20px;top:30px;width:840px;height:${base + 300}px">
 ${frame(T1, H1, W.path.paths.agent.name)}${frame(T2, H2, W.path.paths.repo.name)}
