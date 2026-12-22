@@ -12,8 +12,9 @@ description: >
   replacing or changing the permissions of a .chock folder and what is in it, in the repository and the home folder;
   a file put at such a folder's place; a recursive delete or clean of a parent holding one, `git clean -x` and a clean
   or stash of untracked files that does not exclude .chock; `chock bundle` with any action but status or help; and,
-  run from an installed plugin, a change to or a run of anything under that plugin's folder. A person makes these
-  changes in their own shell. It reads command text and what exists on disk, runs nothing, and is not a boundary.
+  run from an installed plugin, a change to or a run of anything under that plugin's folder, except a single plain
+  `python3 <plugin>/scripts/chock_on.py ...`, which can only turn a guardrail on. A person makes the other changes
+  in their own shell. It reads command text and what exists on disk, runs nothing, and is not a boundary.
   A line over 50,000 characters or 2,000 commands, or with a brace list in a word over 4,096 characters, is refused
   unread.
   Known wrong refusals, accepted: on a line that names a settings file or .chock folder, almost any program that is

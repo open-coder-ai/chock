@@ -11,7 +11,7 @@ from pathlib import Path
 from .words import FOLDER, GLOB, MENTION, holds, in_plugin
 
 #: A line with any of these is not simple: expansion, redirection, grouping, comments, a second line, `=word`.
-_NOT_SIMPLE = re.compile(r"[$`<>(){}\n\r#]|(?:^|\s)=")
+NOT_SIMPLE = re.compile(r"[$`<>(){}\n\r#]|(?:^|\s)=")
 _READERS = frozenset(
     {"cat", "head", "tail", "less", "wc", "grep", "egrep", "fgrep", "ls", "stat", "file", "diff", "cmp", "jq",
      "sed", "md5sum", "sha1sum", "sha256sum", "shasum", "b2sum", "git"}
@@ -93,7 +93,7 @@ def _deletes(name: str, args: list[str], cwd: Path, *, backslashed: bool) -> boo
 
 def allows(command: str, cwd: Path, *, deletes: bool) -> bool:
     """Whether the floor's refusal is lifted: every command reads, or (`deletes`) deletes or moves elsewhere."""
-    if _NOT_SIMPLE.search(command):
+    if NOT_SIMPLE.search(command):
         return False
     backslashed = "\\" in command
     lines = _segments(command.replace("\\", "/"))

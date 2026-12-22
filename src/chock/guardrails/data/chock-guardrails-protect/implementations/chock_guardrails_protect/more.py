@@ -9,11 +9,13 @@ from pathlib import Path
 
 from . import switch
 from .names import fold, glob_is, real_path
+from .simple import NOT_SIMPLE
 from .words import (
     ASSIGNMENT,
     FOLDER,
     GLOB,
     MENTION,
+    PLUGIN,
     UNRESOLVED,
     anchors,
     basename,
@@ -55,6 +57,9 @@ _FILTERS = frozenset({"-name", "-iname", "-path", "-ipath", "-regex", "-empty", 
 _DRY_RUN = re.compile(r"-(?=[^n]*n)[dfinqxX]*|--dry-run")
 _EXCLUDES = re.compile(r"(?:-e|--exclude=?|:!|:\^|:\(exclude[^)]*\))\.?/?\*{0,2}/?\.chock", re.IGNORECASE)
 _NAMED = re.compile(r"guardrails|\.chock", re.IGNORECASE)
+#: A `find` filter that can reach what a settings folder holds, a session's note among it.
+_HELD = re.compile(r"\.chock|guardrails|\.seen|state")
+_NOTE = "guardrails-session-on-x.seen"
 
 
 def _git(words: list[str]) -> tuple[str, list[str]] | None:
@@ -124,24 +129,25 @@ def _targets(name: str, args: list[str]) -> list[str]:
     return plain
 
 
-def _narrowed(args: list[str]) -> bool:
-    """Whether a `find` is filtered to names that cannot be a settings folder."""
-    values = [args[i + 1].lower() for i, a in enumerate(args[:-1]) if a in _FILTERS and a.endswith("name")]
-    if any(FOLDER in v or glob_is(v, FOLDER) for v in values):
-        return False
-    return bool(_FILTERS & set(args))
+def _finds_held(args: list[str]) -> bool:
+    """Whether a `find` filter can pick a settings folder or what it holds."""
+    values = [args[i + 1].lower() for i, a in enumerate(args[:-1]) if a in _FILTERS]
+    return any(_HELD.search(v) or glob_is(v, FOLDER) or glob_is(v, _NOTE) for v in values)
 
 
-def _removes_parent(words: list[str], cwd: Path, bases: list[Path], *, hidden: bool) -> bool:
+def _removes_parent(words: list[str], cwd: Path, bases: list[Path], *, hidden: bool, fed: bool) -> bool:
     """A recursive delete, move or mirror of a folder that holds a settings folder or the plugin."""
     start = next((i for i, w in enumerate(words) if basename(w) in _DELETERS or basename(w) == "find"), None)
     if start is None:
         return False
     name, args = basename(words[start]), words[start + 1 :]
     if name == "find":
+        held = _finds_held(args)
         acts = "-delete" in args or any(basename(a) in _DELETERS for a in args)
+        acts = acts or (held and (fed or any(a.startswith(("-exec", "-ok")) for a in args)))
         first = next((i for i, a in enumerate(args) if a.startswith("-")), len(args))
-        return acts and not _narrowed(args) and any(holds(place(a, b), cwd) for a in args[:first] for b in bases)
+        reached = held or not _FILTERS & set(args)
+        return acts and reached and any(holds(place(a, b), cwd) for a in args[:first] for b in bases)
     if name not in ("mv", "move-item") and not any(_RECURSIVE.match(a) for a in args):
         return False
     targets = _targets(name, args)
@@ -171,9 +177,10 @@ def _refused_view(command: str, text: str, cwd: Path) -> bool:
     hidden = "dotglob" in text or any(
         program(s)[0] in _LISTERS and any(_HIDDEN.fullmatch(w) for w in s) for s, _ in found
     )
+    fed = any(basename(w) in ("xargs", "read") for w in words)
     named = False
     for segment, targets in found:
-        if _git_removes(segment, cwd) or _removes_parent(segment, cwd, bases, hidden=hidden):
+        if _git_removes(segment, cwd) or _removes_parent(segment, cwd, bases, hidden=hidden, fed=fed):
             return True
         git = _git(segment)
         skipped = set(_excluded(git[1])) if git and git[0] in ("clean", "stash") else set()
@@ -197,8 +204,20 @@ def _unknown_folder_notes(found: list[tuple[list[str], list[str]]]) -> bool:
     return False
 
 
+def _adds_only(command: str, cwd: Path) -> bool:
+    """A simple line that only runs this plugin's `chock_on.py`, which can turn a guardrail on and nothing else."""
+    if not PLUGIN or NOT_SIMPLE.search(command):
+        return False
+    found = segments(lex(command.replace("\\", "/") if os.name == "nt" else command))
+    if len(found) != 1 or found[0][1] or found[0][0][0] not in ("python", "python3", "py") or len(found[0][0]) < 2:  # noqa: PLR2004
+        return False
+    return os.path.realpath(place(found[0][0][1], cwd)) == os.path.realpath(f"{PLUGIN}/scripts/chock_on.py")
+
+
 def refused(command: str, cwd: Path) -> bool:
     """Whether a line deletes, moves or writes what the floor does not see, or switches a member."""
+    if _adds_only(command, cwd):
+        return False
     if "<<" in command and _NAMED.search(command):
         return True
     return any(_refused_view(command, text, cwd) for text in views(command))
