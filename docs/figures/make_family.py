@@ -74,13 +74,11 @@ def _block(rect, name, role, t, chars, *, filled=False):
     """A repository: monospace identifier, wrapped role beneath it."""
     x, y, w, h = rect
     accent = t["enforcement"][1]
-    fill = accent if filled else t["surface"]
-    out = p.box(x, y, w, h, fill, None if filled else accent)
-    label = t["surface"] if filled else t["text"]
-    body = t["surface"] if filled else t["secondary"]
-    out += p.text(x + 12, y + 22, name, label, NAME, p.MONO, "600")
+    fill = t["raised"] if filled else t["panel"]
+    out = p.box(x, y, w, h, fill, accent)
+    out += p.text(x + 12, y + 22, name, t["text"], NAME, p.MONO, "600")
     for i, line in enumerate(p.wrap(role, chars)):
-        out += p.text(x + 12, y + 40 + i * 15, line, body, ROLE)
+        out += p.text(x + 12, y + 40 + i * 15, line, t["secondary"], ROLE)
     return out
 
 
@@ -100,7 +98,7 @@ def render(t, _name):
     intel = role("chock-threat-intel")
     svg += _block((24, 24, 262, 72), "chock-threat-intel", intel, t, NARROW)
 
-    svg += p.box(314, 24, 262, 72, t["surface"], t["neutral"])
+    svg += p.box(314, 24, 262, 72, t["panel"], t["neutral_ink"])
     svg += p.text(326, 44, "plugin repositories", t["text"], NAME, p.MONO, "600")
     for i, line in enumerate(p.wrap(role("plugins"), NARROW)):
         svg += p.text(326, 62 + i * 15, line, t["secondary"], ROLE)
@@ -116,7 +114,7 @@ def render(t, _name):
     seam = role("agentseam")
     svg += _block((24, 330, 552, 74), "agentseam", seam, t, WIDE, filled=True)
 
-    svg += p.box(596, 24, 180, 380, t["surface"], a)
+    svg += p.box(596, 24, 180, 380, t["panel"], a)
     svg += p.text(608, 46, "context-report", t["text"], NAME, p.MONO, "600")
     for i, line in enumerate(p.wrap(role("context-report"), ARM)):
         svg += p.text(608, 68 + i * 15, line, t["secondary"], ROLE)
