@@ -13,6 +13,8 @@ from pathlib import Path
 from .chain import (
     LOG_CHAIN_KEYS,
     LOG_CHAIN_UNCHAINED,
+    LOG_MODE_DIR,
+    LOG_MODE_MASK,
     LOG_OPEN_FLAGS,
     log_chain_after,
     log_last_line,
@@ -62,6 +64,25 @@ _LOG_BYTES_RANGE = "a whole number from 65536 (64 KiB) to 1073741824 (1 GiB)"
 #: How long a writer waits for the chain's lock before it writes its line unchained; held for one read and one write.
 LOG_CHAIN_WAIT = 1.0
 _LOG_CHAIN_POLL = 0.0002
+#: The folders under `.chock/` that hold the runtime's own files: each ignores itself, whatever the repo ignores.
+LOG_SELF_IGNORED = ("state", "log")
+
+
+def log_self_ignore(folder):
+    """Give `.chock/state` or `.chock/log` a `.gitignore` of `*` unless something is there. Never raises."""
+    folder = Path(folder)
+    if folder.name not in LOG_SELF_IGNORED or folder.parent.name != ".chock":
+        return
+    try:
+        if any(os.lstat(part).st_mode & LOG_MODE_MASK != LOG_MODE_DIR for part in (folder, folder.parent)):
+            return
+        fd = os.open(str(folder / ".gitignore"), os.O_WRONLY | os.O_CREAT | os.O_EXCL | LOG_OPEN_FLAGS, 0o644)
+        try:
+            os.write(fd, b"*\n")
+        finally:
+            os.close(fd)
+    except OSError:
+        return
 
 
 def log_settings_read(path):
@@ -145,6 +166,7 @@ def log_claim(path, record, call):
     folder = Path(path).parent / LOG_CLAIMS
     try:
         folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+        log_self_ignore(folder.parent)
         os.close(os.open(str(folder / name), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600))
     except FileExistsError:
         return False
@@ -255,6 +277,7 @@ def log_append(path, record, max_bytes=LOG_DEFAULT_MAX_BYTES):
     path = Path(path)
     log_require_safe(path)
     path.parent.mkdir(parents=True, exist_ok=True)
+    log_self_ignore(path.parent)
     stamped = {"ts": log_now(), **{k: v for k, v in record.items() if k not in LOG_CHAIN_KEYS}}
     lock = os.open(str(path) + ".lock", os.O_RDWR | os.O_CREAT | LOG_OPEN_FLAGS, 0o600)
     try:
