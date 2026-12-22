@@ -1,9 +1,13 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1280" height="640" viewBox="0 0 1280 640" role="img" aria-labelledby="t d">
   <title id="t">chock</title>
   <desc id="d">chock: one policy, compiled to every supported coding agent. 20 agents supported.</desc>
-  <rect width="1280" height="640" fill="#fcfcfb"/>
-  <text x="80" y="260" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="96" font-weight="700" fill="#0b0b0b" text-anchor="start">chock</text>
-  <text x="80" y="330" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="28" font-weight="400" fill="#52514e" text-anchor="start">one policy, compiled to every coding agent</text>
-  <text x="80" y="470" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="120" font-weight="700" fill="#2a78d6" text-anchor="start">20</text>
-  <text x="266" y="470" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="28" font-weight="400" fill="#52514e" text-anchor="start">agents supported</text>
+  <rect width="1280" height="640" fill="#0B1220"/>
+  <defs><radialGradient id="night" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="1" gradientTransform="translate(640 640) scale(1050 640)"><stop offset="0" stop-color="#2C4A84"/><stop offset="0.66" stop-color="#101C40"/><stop offset="1" stop-color="#020417"/></radialGradient><radialGradient id="sun" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="1" gradientTransform="translate(640 586) scale(460 80)"><stop offset="0" stop-color="#FFF9DB" stop-opacity="1"/><stop offset="0.25" stop-color="#FFCD83" stop-opacity="0.8"/><stop offset="1" stop-color="#B77150" stop-opacity="0"/></radialGradient></defs>
+  <rect width="1280" height="640" fill="url(#night)"/>
+  <rect width="1280" height="640" fill="url(#sun)"/>
+  <ellipse cx="640" cy="690" rx="1100" ry="104" fill="#0B1220" stroke="#7AB4FF" stroke-width="3"/>
+  <text x="80" y="260" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="96" font-weight="700" fill="#FFFFFF" text-anchor="start">chock</text>
+  <text x="80" y="330" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="28" font-weight="400" fill="#B3C0DA" text-anchor="start">one policy, compiled to every coding agent</text>
+  <text x="80" y="470" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="120" font-weight="700" fill="#FFDF99" text-anchor="start">20</text>
+  <text x="266" y="470" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="28" font-weight="400" fill="#B3C0DA" text-anchor="start">agents supported</text>
 </svg>

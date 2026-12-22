@@ -12,6 +12,7 @@ run into the footer rule, raises rather than rendering something subtly broken.
 
 import pathlib
 import re
+import sys
 
 import cairosvg
 
@@ -21,13 +22,17 @@ import cairosvg
 #: root invocation quietly writes a second copy of the card somewhere nothing reads it.
 ASSETS = pathlib.Path(__file__).resolve().parent
 
-NAVY = "#0D1626"
-PANEL = "#111E33"
-GOLD = "#D9B45C"
-DIM = "#8A7340"
-COOL = "#9FB0C4"
-FAINT = "#5A6B80"
-WHITE = "#E8EEF6"
+sys.path.insert(0, str(ASSETS.parent / "figures"))
+
+import palette as p  # noqa: E402
+
+NAVY = p.GROUND
+PANEL = p.PANEL
+GOLD = p.GOLD
+DIM = p.GOLD
+COOL = p.QUIET
+FAINT = p.QUIET
+WHITE = p.INK
 FONT = "Geist Mono"
 W, H = 1280, 640
 LOGO_SIZE = 512
@@ -142,7 +147,9 @@ def card(
     cx = [506 + i * (cw + gap) for i in range(n)]
     cy, ch = 118, 378
     body = [
-        f'<rect width="{W}" height="{H}" fill="{NAVY}"/>',
+        f'<linearGradient id="night" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="{p.SKY["top"]}"/>'
+        f'<stop offset="1" stop-color="{p.SKY["middle"]}"/></linearGradient>',
+        f'<rect width="{W}" height="{H}" fill="url(#night)"/>',
         badge(64, 58, 38, badge_art),
         text(90, 64, 19, GOLD, name, weight=700, tracking=-0.4),
         text(int(90 + len(name) * 12.2), 64, 12, FAINT, repo),

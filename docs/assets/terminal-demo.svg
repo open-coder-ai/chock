@@ -4,11 +4,11 @@
        verbatim console block; paths elided as …). Regenerate by editing the
        <text> lines and keeping the keyframe stagger. Loops every 22s. -->
   <style>
-    .t { font: 15px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; fill: #cdd6f4; }
-    .dim { fill: #7f849c; }
-    .grn { fill: #a6e3a1; }
-    .red { fill: #f38ba8; }
-    .gld { fill: #f9e2af; }
+    .t { font: 15px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; fill: #D0DCF2; }
+    .dim { fill: #B3C0DA; }
+    .grn { fill: #9FE3C4; }
+    .red { fill: #F4B9B2; }
+    .gld { fill: #FFDF99; }
     .l { opacity: 0; animation: 22s linear infinite; }
     @keyframes k1  { 0%,3%   {opacity:0} 4%,93%  {opacity:1} 97%,100% {opacity:0} }
     @keyframes k2  { 0%,8%   {opacity:0} 9%,93%  {opacity:1} 97%,100% {opacity:0} }
@@ -30,12 +30,12 @@
   </style>
 
   <!-- terminal chrome -->
-  <rect x="4" y="4" width="792" height="562" rx="14" fill="#1e1e2e" stroke="#313244" stroke-width="2"/>
-  <rect x="4" y="4" width="792" height="40" rx="14" fill="#181825"/>
-  <rect x="4" y="30" width="792" height="14" fill="#181825"/>
-  <circle cx="30" cy="24" r="6" fill="#f38ba8"/>
-  <circle cx="52" cy="24" r="6" fill="#f9e2af"/>
-  <circle cx="74" cy="24" r="6" fill="#a6e3a1"/>
+  <rect x="4" y="4" width="792" height="562" rx="14" fill="#0B1220" stroke="#2C3A57" stroke-width="2"/>
+  <rect x="4" y="4" width="792" height="40" rx="14" fill="#141E33"/>
+  <rect x="4" y="30" width="792" height="14" fill="#141E33"/>
+  <circle cx="30" cy="24" r="6" fill="#F4B9B2"/>
+  <circle cx="52" cy="24" r="6" fill="#FFDF99"/>
+  <circle cx="74" cy="24" r="6" fill="#9FE3C4"/>
   <text x="400" y="29" text-anchor="middle" class="t dim" style="font-size:13px">your-repo — chock</text>
 
   <g transform="translate(32, 78)">
