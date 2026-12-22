@@ -7,6 +7,8 @@
     "scripts/chock-guardrails-protect/chock-guardrails-protect-gate.py",
     "scripts/chock-guardrails-protect/chock-guardrails-protect.py",
     "scripts/chock-guardrails-protect/chock_guardrails_protect/__init__.py",
+    "scripts/chock-guardrails-protect/chock_guardrails_protect/bounds.py",
+    "scripts/chock-guardrails-protect/chock_guardrails_protect/messages.py",
     "scripts/chock-guardrails-protect/chock_guardrails_protect/more.py",
     "scripts/chock-guardrails-protect/chock_guardrails_protect/names.py",
     "scripts/chock-guardrails-protect/chock_guardrails_protect/simple.py",
@@ -17,6 +19,8 @@
     "scripts/chock-guardrails-protect/implementations/chock-guardrails-protect-gate.py",
     "scripts/chock-guardrails-protect/implementations/chock-guardrails-protect.py",
     "scripts/chock-guardrails-protect/implementations/chock_guardrails_protect/__init__.py",
+    "scripts/chock-guardrails-protect/implementations/chock_guardrails_protect/bounds.py",
+    "scripts/chock-guardrails-protect/implementations/chock_guardrails_protect/messages.py",
     "scripts/chock-guardrails-protect/implementations/chock_guardrails_protect/more.py",
     "scripts/chock-guardrails-protect/implementations/chock_guardrails_protect/names.py",
     "scripts/chock-guardrails-protect/implementations/chock_guardrails_protect/simple.py",
@@ -63,7 +67,7 @@
           "hooks": [
             {
               "type": "command",
-              "command": "git -c 'alias.chock-sh=!set -f; IFS=; test -f $1 || { echo chock: the plugin launcher is missing, so this call cannot be checked. Refusing. >&2; exit 2; }; sh' chock-sh \"__CHOCK_PLUGIN_ROOT__/scripts/launch.sh\" \"__CHOCK_PLUGIN_ROOT__/scripts/chock_bundle.py\" --bundle demo-bundle --members \"__CHOCK_PLUGIN_ROOT__/scripts/antigravity.py\" --multi \"__CHOCK_PLUGIN_ROOT__/scripts/chock_index/PreToolUse-b4ab2f9e.json\" --index-sha256 c56b172675bf0c2c90cbe8f283e57286d90f3111ab8332791665bc9dc81a2274 --root \"__CHOCK_PLUGIN_ROOT__\" --stop-check",
+              "command": "git -c 'alias.chock-sh=!set -f; IFS=; test -f $1 || { echo chock: the plugin launcher is missing, so this call cannot be checked. Refusing. >&2; exit 2; }; sh' chock-sh \"__CHOCK_PLUGIN_ROOT__/scripts/launch.sh\" \"__CHOCK_PLUGIN_ROOT__/scripts/chock_bundle.py\" --bundle demo-bundle --members \"__CHOCK_PLUGIN_ROOT__/scripts/antigravity.py\" --multi \"__CHOCK_PLUGIN_ROOT__/scripts/chock_index/PreToolUse-b4ab2f9e.json\" --index-sha256 0a136310f230b7cd9d21776ce966cf3c9f69b0384d84f263c3d26ad7e9468735 --root \"__CHOCK_PLUGIN_ROOT__\" --stop-check",
               "timeout": 45
             }
           ],
