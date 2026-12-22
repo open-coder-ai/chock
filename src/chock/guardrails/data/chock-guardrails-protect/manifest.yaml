@@ -16,10 +16,13 @@ description: >
   `git reset --hard`, plain `git stash`, `git checkout .` and `git restore .` discarding an uncommitted change to a
   tracked settings file (the turn-end check on a settings file changed during the session is the backstop); a change
   to the committed settings themselves by `git reset --hard <commit>`, `git switch --orphan`, `git symbolic-ref HEAD`
-  or `git replace`, which this guard does not judge; a name that
+  or `git replace`, which this guard does not judge; `git apply <file>` or `patch < file` where the line names nothing;
+  `make` or `npm run` targets; `at` and `crontab`; the client's own plugin uninstall and `pip uninstall chock` (a person
+  does these); a name that
   code builds (character codes, base64, reversing, replacing) or reads from a file or the environment; a script written
   first and run later; a recursive delete of the filesystem root; and a settings folder deeper than the deleted folder
-  itself that is neither above where the command runs nor in the home folder.
+  itself that is neither above where the command runs nor in the home folder. A line over 50,000 characters or 2,000
+  commands, not counting quoted here-document text, is refused unread.
 artifact: hook
 enforcement: block
 hook:

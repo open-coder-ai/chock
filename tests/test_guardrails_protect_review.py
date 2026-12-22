@@ -175,7 +175,7 @@ GATE_REFUSED = [
     ".chock/state/",
 ]
 GATE_ALLOWED = ["docs/guardrails.json", ".chock/config.yaml", "src/state", "C:/x/notes.md", "docs/notes.md."]
-LONG_LINE_SEGMENTS = 20000
+LONG_LINE_SEGMENTS = 1900
 LONG_LINE_SECONDS = 6
 
 

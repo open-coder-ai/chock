@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import fnmatch
+import functools
 import os
 import posixpath
 import re
@@ -38,6 +39,10 @@ def braces(text: str) -> list[str]:
     return found
 
 
+def is_glob(text: str) -> bool:
+    return bool(_GLOB.search(text))
+
+
 def base_is(text: str, wanted: str) -> bool:
     """Whether the last segment of a folded path is `wanted`, or a glob or brace list that can name it."""
     for spelling in braces(text):
@@ -47,12 +52,18 @@ def base_is(text: str, wanted: str) -> bool:
     return False
 
 
+@functools.lru_cache(maxsize=4096)
+def resolved(path: str) -> str:
+    """`path` with links followed; itself when it cannot be read."""
+    try:
+        return os.path.realpath(path)
+    except (OSError, ValueError):
+        return path
+
+
 def real_path(token: str, cwd: Path) -> str:
     """The folded path `token` names once `~` is expanded and links are followed, from `cwd`."""
-    try:
-        return fold(os.path.realpath(os.path.join(cwd, os.path.expanduser(token))))
-    except (OSError, ValueError):
-        return ""
+    return fold(resolved(os.path.join(cwd, os.path.expanduser(token))))
 
 
 def names_file(token: str, cwd: Path, wanted: str, *, folder: str = "") -> bool:

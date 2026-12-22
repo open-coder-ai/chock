@@ -1,27 +1,20 @@
-"""Which paths are protected, and which folders hold them (stdlib only)."""
+"""Where a command runs, which folders hold the settings, and the running plugin's own folder (stdlib only)."""
 
 from __future__ import annotations
 
 import dataclasses
-import functools
+import itertools
 import os
 import re
 from pathlib import Path
 
-from .names import braces, can_name
+from .names import braces, can_name, resolved
+from .shell import unwrapped
 
 FOLDER = ".chock"
-NAME = "guardrails.json"
-#: The sha256 `chock bundle` records of the file it wrote, under `.chock/state/`: protected as the file is.
-RECORD = "guardrails.sha256"
-SESSION = "guardrails-session-"  # a session's binding to the toggle files it saw, in `.chock/state/`
-_SESSION_SAMPLE = f"{SESSION}x.json"
-_FOLDERS = ((FOLDER,), (FOLDER, "state"))
-_FILES = ((FOLDER, NAME), (FOLDER, "state", RECORD), (FOLDER, "state", _SESSION_SAMPLE))
-#: Every protected basename, for a search that selects by name.
-BASENAMES = (FOLDER, "state", NAME, RECORD, _SESSION_SAMPLE)
-#: A trailing path part that stands for everything in the folder before it.
-EVERYTHING = frozenset({"*", "**", ".*"})
+_CHANGE = frozenset({"cd", "chdir", "pushd", "set-location", "sl"})
+#: Folder changes followed on one line; past them the folder is unknown.
+_MAX_CHANGES = 4
 #: `.chock` as a path part anywhere in a line.
 MENTION = re.compile(r"\.chock(?![\w.-])", re.IGNORECASE)
 _HOME = re.compile(r"^(?:~|\$HOME\b|\$\{HOME\}|\$env:USERPROFILE\b)", re.IGNORECASE)
@@ -49,13 +42,8 @@ def canonical(part: str) -> str:
     return (part.rstrip(". ") or part).lower()
 
 
-def _ends_in(parts: list[str], pattern: tuple[str, ...]) -> bool:
-    if len(parts) < len(pattern):
-        return False
-    tail = parts[-len(pattern) :]
-    if pattern[-1] == _SESSION_SAMPLE and tail[-1].startswith(SESSION):
-        tail = [*tail[:-1], _SESSION_SAMPLE]
-    return all(can_name(part, wanted) for part, wanted in zip(tail, pattern, strict=True))
+def _parts(path: str) -> list[str]:
+    return [canonical(p) for p in path.replace("\\", "/").split("/") if p]
 
 
 def in_plugin(path: str) -> bool:
@@ -64,47 +52,28 @@ def in_plugin(path: str) -> bool:
         return False
     home, cwd = Path(os.path.expanduser("~")).as_posix(), Path(os.getcwd()).as_posix()
     root = f"{PLUGIN}/scripts" if home == PLUGIN or f"{cwd}/".startswith(f"{PLUGIN}/") else PLUGIN
-    wanted = [canonical(p) for p in root.split("/") if p]
-    return [canonical(p) for p in path.replace("\\", "/").split("/") if p][: len(wanted)] == wanted
+    wanted = _parts(root)
+    return _parts(path)[: len(wanted)] == wanted
 
 
-def protected(path: str) -> str | None:
-    """Whether a path can name a protected one: "file", "folder" or None.
-
-    A glob that would have to stand for `.chock` itself counts only where that folder exists.
-    """
-    if in_plugin(path):
-        return "file"
-    raw = [p for p in path.replace("\\", "/").split("/") if p]
+def settings_folder(path: str) -> bool:
+    """Whether a path can name a `.chock` folder or its `state` folder; a glob for `.chock` needs one there."""
+    raw = [p for p in path.split("/") if p]
     parts = [canonical(p) for p in raw]
-    for kind, patterns in (("file", _FILES), ("folder", _FOLDERS)):
-        for pattern in patterns:
-            if not _ends_in(parts, pattern):
-                continue
-            at = len(parts) - len(pattern)
-            before = "/".join(raw[:at])
-            prefix = f"/{before}" if path.startswith("/") else before or "."
-            if parts[at] == FOLDER or os.path.isdir(os.path.join(prefix, FOLDER)):
-                return kind
-    return None
-
-
-@functools.lru_cache(maxsize=4096)
-def _real(path: str) -> str:
-    try:
-        return os.path.realpath(path)
-    except (OSError, ValueError):
-        return path
+    if parts and can_name(parts[-1], FOLDER):
+        return parts[-1] == FOLDER or os.path.isdir("/" + "/".join([*raw[:-1], FOLDER]))
+    return len(parts) > 1 and can_name(parts[-2], FOLDER) and can_name(parts[-1], "state")
 
 
 @dataclasses.dataclass(frozen=True)
 class Place:
-    """Where a command runs: the hook's folder and the home folder, and `here`, the `cd` made on the line."""
+    """The hook's folder, the home folder, and `here`: the folder changes made on the line."""
 
     cwd: str
     home: str
     #: None once the line changes to a folder that text cannot tell.
     here: str | None = ""
+    changes: int = 0
 
     @classmethod
     def at(cls, cwd: Path) -> Place:
@@ -124,21 +93,30 @@ class Place:
         """The absolute paths a word can name: as written, and with links followed."""
         found = []
         for spelling in braces(self.expand(word)):
-            joined = os.path.normpath(os.path.join(self.folder, spelling))
-            found += [joined, _real(joined)]
+            path = os.path.normpath(os.path.join(self.folder, spelling))
+            found += [path, resolved(path)]
         return found
 
     def moved(self, word: str) -> Place:
-        """This place after `cd word`."""
+        """This place after changing to `word`."""
         target = self.expand(word) if word else self.home
-        if self.here is None or "$" in target or "`" in target or target == "-":
-            return dataclasses.replace(self, here=None)
-        return dataclasses.replace(self, here=os.path.join(self.here, target))
+        unknown = self.here is None or self.changes >= _MAX_CHANGES or "$" in target or "`" in target or target == "-"
+        here = None if unknown else os.path.join(self.here or "", target)
+        return dataclasses.replace(self, here=here, changes=min(self.changes + 1, _MAX_CHANGES))
 
-    def kind(self, word: str) -> str | None:
-        """What protected thing a word names from here: "file", "folder" or None."""
-        kinds = {protected(path) for path in self.paths(word)}
-        return "file" if "file" in kinds else "folder" if "folder" in kinds else None
+    def after(self, words: tuple[str, ...]) -> Place:
+        """The place the next segment runs in."""
+        name, args, _ = unwrapped(words)
+        if name not in _CHANGE:
+            return self
+        return self.moved(next((a for a in args if not a.startswith("-")), ""))
+
+    def within(self, words: tuple[str, ...]) -> Place:
+        """The place this segment itself runs in: `env -C folder` and `git -C folder` move it."""
+        for flag, folder in itertools.pairwise(words):
+            if flag == "-C" and ("env" in words or "git" in words):
+                return self.moved(folder)
+        return self
 
     def holds(self, word: str) -> bool:
         """Whether a folder is a parent of the plugin, or of a `.chock`: its own, one above here, or the home's."""
@@ -153,6 +131,6 @@ class Place:
             base = path.rstrip("/") + "/"
             if os.path.isdir(os.path.join(path, FOLDER)):
                 return True
-            if any(a.startswith(base) or _real(a).startswith(base) for a in anchors):
+            if any(a.startswith(base) or resolved(a).startswith(base) for a in anchors):
                 return True
         return False
