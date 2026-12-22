@@ -190,7 +190,7 @@ def _waiver_pattern(params: dict, event: str) -> str | None:
     return str(pragma) if pragma else None
 
 
-# >>> gate.py 16
+# >>> gate.py 21
 def allowed_ids() -> set[str]:
     """Policy ids a person named in `CHOCK_ALLOW`, comma separated."""
     return {name.strip() for name in os.environ.get(ALLOW_ENV, "").split(",") if name.strip()}

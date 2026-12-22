@@ -1,0 +1,5 @@
+- `test_integrity` no longer counts a removed comment, docstring or import, or a deleted empty file under a test path.
+- `test_integrity` asks instead of blocking, at commit, push and `tool_use`, when tests look merged into `parametrize` rows or a fixture, moved into a helper, or deleted with the code they test, and when a helper file is deleted.
+- `test_integrity` now refuses a `return` added first in a test, a test renamed out of collection, dropped `parametrize` rows, and an assertion turned into a comment.
+- `test_integrity` asks when a test file stops importing a relative module, and an ask now refuses under every event name but the agent hooks and `ci`.
+- New gate parameter `ask_on_changed_expected` (off unless set): asks when only a test's expected value changed. Any product edit in the same change silences it. At `ci` and Stop it blocks.

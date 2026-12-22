@@ -68,6 +68,9 @@ class GateContext:
         self.own = tuple(own)
         self._rename_map: dict[str, str] | None = None
 
+    #: Set where the turn has ended: an ask there has nobody to answer it and nothing left to withhold.
+    turn_end = False
+
     def is_own(self, path: str) -> bool:
         """Whether `path` is in this policy's own source or compiled folder."""
         return bool(self.own) and path.startswith(self.own)
@@ -132,6 +135,10 @@ class GateContext:
     def staged_paths(self, diff_filter: str = "ACMRT", *, judge_own: bool = False) -> list[str]:
         paths = self._listing("diff", *self._range(), "--name-only", f"--diff-filter={diff_filter}")
         return [path for path in paths if self.in_scope(path, judge_own=judge_own)]
+
+    def changed_paths(self) -> list[str]:
+        """Every path the change touches, deletions included, whatever the gate's scope is."""
+        return self._listing("diff", *self._range(), "--name-only")
 
     def _rename_range(self) -> list[str] | None:
         """The git-diff scope whose renames the baseline follows; None when this context has none."""
@@ -198,6 +205,10 @@ class GateContext:
     def head_blob(self, path: str) -> str:
         """Content before the change ("" when new); a renamed path reads its old path."""
         return self._git("show", f"{self.base or 'HEAD'}:{self.renamed_from(path)}")
+
+    def empty_before(self, path: str) -> bool:
+        """Whether git holds `path` as zero bytes before the change; False when git cannot say."""
+        return self._git("cat-file", "-s", f"{self.base or 'HEAD'}:{path}").strip() == "0"
 
     def committed_blob(self, path: str) -> str:
         """The file as HEAD has it, or "" when HEAD does not."""

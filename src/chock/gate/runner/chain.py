@@ -7,7 +7,7 @@ import json
 import os
 from pathlib import Path
 
-# >>> gate.py 23
+# >>> gate.py 28
 #: Each line names the sha256 of the line before it (`prev`, its exact bytes without the newline) and its place (`seq`).
 LOG_CHAIN_PREV, LOG_CHAIN_SEQ = "prev", "seq"
 #: A line written outside the chain names why (`lock`: the lock stayed held; `unreadable`: the last line could not be read).

@@ -200,13 +200,13 @@ Extracted names are lowercased and compared against a lowercased allowlist.
 | `assertion_pattern` | yes | string | regex matched against a line to count it as an assertion |
 | `dummy_assertion_pattern` | no | string | regex for a vacuous assertion (`assert True`, `expect(true)`); matched only on added lines |
 | `allowlist_pragma` | no | string | regex matched on a line; a match on an added line skips that file's counting entirely; on an agent commit and at `tool_use`, only a waiver already in HEAD is honoured |
+| `ask_on_changed_expected` | no | boolean | off unless set; asks (never blocks) when an assertion changes only in its literals and the change holds no non-test, non-doc file |
 
-Blocks three shapes of a change that wins green CI by weakening the tests rather than
-fixing the code: a deleted test file, a **net** loss of assertions across the whole
-change (removed lines matching `assertion_pattern` outnumber added ones, counted only in
-files matching `test_path_regex`), and a vacuous assertion added in place of a real one.
-Only the staged diff is read (`removed_lines`/`added_lines`), so a file that already
-contained fewer assertions before this commit does not block it.
+Blocks a deleted test file, a **net** loss of assertions (matching lines in test files), a vacuous assertion, a `return` put first in a test,
+a test renamed out of collection and dropped `parametrize` rows. Comments, docstrings, imports and a deleted empty file do not count. Tests merged, moved or deleted
+with their code, and helper files, ask at commit, push and `tool_use`; at `ci` and Stop these and expected values block. A file over 200,000 characters, or over 100 test files, is only counted.
+Still misses: a comment-like line in a multi-line string, template literal or YAML block scalar; a block comment closed on a `//` line; code in a docstring without `>>>`; skip markers,
+`if False:`, `or True`, widened `raises`, runner ignore settings, a NUL byte, rewritten snapshots, a test renamed and edited at once, multi-line expected values.
 
 ### `kind: script`
 
