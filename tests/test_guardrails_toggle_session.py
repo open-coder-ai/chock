@@ -95,7 +95,7 @@ def test_a_session_start_says_an_uncommitted_removal_is_still_on(tmp_path: Path,
     assert f"on until the removal is committed: {GUARD_ID}." in out
 
 
-def test_a_compaction_does_not_start_again_and_a_resume_does(tmp_path: Path, home: Path) -> None:
+def test_neither_a_compaction_nor_a_resume_of_the_session_starts_again(tmp_path: Path, home: Path) -> None:
     plugin, repo, commands = build(tmp_path, "claude")
     mine = client_payloads.in_session(shell("claude", repo, RM), "one")
     set_toggles(repo, ON)
@@ -104,7 +104,8 @@ def test_a_compaction_does_not_start_again_and_a_resume_does(tmp_path: Path, hom
     _start(commands, plugin, repo, home, "one", source="compact")
     assert any_refused(commands, plugin, repo, mine, home), "a compaction is not a new session"
     _start(commands, plugin, repo, home, "one", source="resume")
-    assert not any_refused(commands, plugin, repo, mine, home), "a resumed session starts again"
+    assert any_refused(commands, plugin, repo, mine, home), "a resume keeps its id, so it keeps what it saw"
+    assert not any_refused(commands, plugin, repo, client_payloads.in_session(mine, "two"), home)
 
 
 def test_a_client_without_a_session_id_holds_only_what_a_session_start_saw(tmp_path: Path, home: Path) -> None:

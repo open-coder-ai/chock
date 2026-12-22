@@ -202,14 +202,14 @@ def test_a_turn_end_passes_when_nothing_was_removed(world: World) -> None:
     assert not world.stop_refused("s1")
 
 
-def test_a_compaction_keeps_what_the_session_holds_and_a_resume_starts_again(world: World) -> None:
+def test_no_later_start_of_a_session_drops_what_it_saw_on(world: World) -> None:
     world.write("user", choice(R, O))
     world.start("s1")
     world.write("user", choice(R))
-    world.start("s1", source="compact")
-    assert world.on("s1") == ON_BOTH
-    world.start("s1", source="resume")
-    assert world.on("s1") == {R}
+    for source in ("compact", "resume", "startup", "clear"):
+        world.start("s1", source=source)
+        assert world.on("s1") == ON_BOTH, source
+    assert world.on("s2") == {R}, "another session starts from the files"
 
 
 # --- turning on needs no person ---

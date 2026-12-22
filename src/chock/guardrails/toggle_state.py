@@ -17,6 +17,8 @@ _TOP_KEYS = frozenset({"version", "bundles"})
 SESSION_ID_KEYS = ("session_id", "sessionId", "conversation_id", "conversationId")
 SESSION_ID_MAX = 128
 SESSION_UNKNOWN = "unknown"
+#: A choice file is a few hundred bytes; a huge one is invalid rather than parsed on every hook call.
+MAX_BYTES = 1 << 20
 #: The built-in self-protection: never a catalog member, so an entry naming it switches nothing.
 PROTECT_ID = "chock-guardrails-protect"
 DELETED = "it was deleted after `chock bundle` wrote it"
@@ -39,11 +41,23 @@ def _require_object(value: object, where: str) -> dict:
     return value
 
 
+def parse_bytes(data: bytes) -> dict[str, dict[str, str]]:
+    """`parse` of a file's bytes, a byte-order mark accepted and anything over `MAX_BYTES` refused."""
+    if len(data) > MAX_BYTES:
+        msg = f"larger than {MAX_BYTES} bytes"
+        raise ToggleError(msg)
+    try:
+        return parse(data.decode("utf-8-sig"))
+    except UnicodeDecodeError as exc:
+        msg = f"cannot be read ({type(exc).__name__})"
+        raise ToggleError(msg) from exc
+
+
 def parse(text: str) -> dict[str, dict[str, str]]:
     """{bundle: {policy id: on|off}} from the file's text, or ToggleError saying what is wrong."""
     try:
         document = json.loads(text)
-    except ValueError as exc:
+    except (ValueError, RecursionError) as exc:
         msg = f"not valid JSON ({exc})"
         raise ToggleError(msg) from exc
     _require_object(document, "the file")
@@ -73,11 +87,12 @@ def parse(text: str) -> dict[str, dict[str, str]]:
 def read(path: Path) -> dict[str, dict[str, str]]:
     """The parsed file at `path`; ToggleError for anything unreadable."""
     try:
-        text = path.read_text(encoding="utf-8")
-    except (OSError, UnicodeDecodeError) as exc:
+        with open(path, "rb") as handle:
+            data = handle.read(MAX_BYTES + 1)
+    except OSError as exc:
         msg = f"cannot be read ({type(exc).__name__})"
         raise ToggleError(msg) from exc
-    return parse(text)
+    return parse_bytes(data)
 
 
 def document(payload: bytes) -> dict:

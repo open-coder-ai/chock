@@ -58,6 +58,12 @@ def test_what_counts_as_switched_off(base: str | None, head: str | None, found: 
     assert switched_off(base, head) == found
 
 
+def test_a_removed_on_loses_nothing_for_an_older_plugin() -> None:
+    base, head = _file({P: "on"}), _file()
+    assert switched_off(base, head) == [f"{B}/{P}: on -> off"]
+    assert switched_off(base, head, older={B}) == []
+
+
 def test_a_branch_that_switches_a_guardrail_off_fails(tmp_path: Path, capsys: pytest.CaptureFixture) -> None:
     repo = _repo(tmp_path, None)
     (repo / GUARDRAILS.filename).write_text(_file({P: "off"}), encoding="utf-8")

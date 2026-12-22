@@ -11,8 +11,9 @@ import yaml
 
 from chock.gate.runner import chain, journal
 from chock.gate.write_gate import STOP_FLAG
-from chock.guardrails import add, chock_bundle_log, choice, toggle, toggle_state
+from chock.guardrails import add, chock_bundle_log, choice, legacy, toggle, toggle_state
 from chock.plugin.store import SCRIPTS_TEMPLATE
+from chock.resources import package_data_dir
 
 _DATA = Path(__file__).resolve().parent / "data"
 PROTECT_ID = toggle.PROTECT_ID
@@ -24,6 +25,7 @@ WRAPPER_STATE = SCRIPTS_TEMPLATE.format(name="chock_bundle_state.py")
 WRAPPER_JOURNAL = SCRIPTS_TEMPLATE.format(name="chock_journal.py")
 WRAPPER_CHAIN = SCRIPTS_TEMPLATE.format(name="chock_chain.py")
 WRAPPER_CHOICE = SCRIPTS_TEMPLATE.format(name="chock_bundle_choice.py")
+WRAPPER_LEGACY = SCRIPTS_TEMPLATE.format(name="chock_bundle_legacy.py")
 HELPER = SCRIPTS_TEMPLATE.format(name=toggle.HELPER_NAME)
 _CHAIN_IMPORT = "from .chain import "
 MEMBERS = SCRIPTS_TEMPLATE.format(name=choice.MEMBERS_NAME)
@@ -140,6 +142,15 @@ def wrapper_journal() -> str:
     return text.replace(_CHAIN_IMPORT, "from chock_chain import ")
 
 
+def _plugin_folders() -> list[str]:
+    """Where `chock install` puts each client's merged plugins, so the helper can see an older one beside it."""
+    text = package_data_dir("chock.install", "data").joinpath("install.json").read_text(encoding="utf-8")
+    return sorted(
+        f"{c['dest']}/{c['format']}" if c["layout"] == "marketplace" else c["dest"]
+        for c in json.loads(text)["clients"].values()
+    )
+
+
 def files(
     bundle: str, rows: list[tuple[str, str]], skill_template: str, recommended: frozenset[str] = frozenset()
 ) -> dict[Path, str]:
@@ -147,11 +158,13 @@ def files(
     members = {
         "bundle": bundle,
         "default": choice.OFF_BY_DEFAULT,
+        "plugin_folders": _plugin_folders(),
         "members": [{"id": i, "label": label, "recommended": i in recommended} for i, label in rows],
     }
     return {
         Path(WRAPPER): Path(toggle.__file__).read_text(encoding="utf-8"),
         Path(WRAPPER_CHOICE): Path(choice.__file__).read_text(encoding="utf-8"),
+        Path(WRAPPER_LEGACY): Path(legacy.__file__).read_text(encoding="utf-8"),
         Path(HELPER): Path(add.__file__).read_text(encoding="utf-8"),
         Path(WRAPPER_LOG): Path(chock_bundle_log.__file__).read_text(encoding="utf-8"),
         Path(WRAPPER_STATE): Path(toggle_state.__file__).read_text(encoding="utf-8"),

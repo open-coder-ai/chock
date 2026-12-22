@@ -177,7 +177,8 @@ def _two_roots(tmp_path: Path, home: Path):
     plugin, repo, commands = build(tmp_path, "cursor")
     (verify,) = [c for c in commands if f'{WRAPPER}" {toggle.VERIFY}' in c]
     first = tmp_path / "first"
-    (first / ".git").mkdir(parents=True)
+    first.mkdir()
+    init_repo(first)
     payload = {**_stop("cursor", repo), "workspace_roots": [str(first), str(repo)]}
     del payload["cwd"]
     call = {**shell("cursor", repo, "ls"), "workspace_roots": payload["workspace_roots"]}

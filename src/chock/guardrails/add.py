@@ -22,11 +22,28 @@ except ImportError:
     from chock.guardrails import choice
     from chock.guardrails import toggle_state as ts
 
-LOCK = "guardrails-add.lock"
+#: What `chock install` leaves in every plugin folder it builds.
+_MARKER = "chock.selection.json"
 
 
 class RefusedError(Exception):
     """Nothing was written."""
+
+
+def _older_plugin(folders: list[str]) -> Path | None:
+    """A chock-built plugin whose member list does not say `default: off`: it refuses a file it did not record."""
+    for parent in (Path(folder).expanduser() for folder in folders):
+        if not parent.is_dir():
+            continue
+        for found in sorted(p for p in parent.iterdir() if (p / _MARKER).is_file() and not p.name.startswith(".")):
+            try:
+                listed = json.loads((found / "scripts" / choice.MEMBERS_NAME).read_text(encoding="utf-8"))
+                older = listed.get("default") != choice.OFF_BY_DEFAULT
+            except (OSError, ValueError, AttributeError, RecursionError):
+                older = True
+            if older:
+                return found
+    return None
 
 
 def _target(scope: str) -> tuple[Path, Path | None]:
@@ -70,15 +87,7 @@ def add(members: choice.Listing, ids: list[str], scope: str) -> tuple[list[str],
     if os.path.islink(path.parent) or os.path.islink(path):
         msg = f"{path} is or sits behind a link"
         raise RefusedError(msg)
-    lock = path.parent / "state" / LOCK
-    lock.parent.mkdir(parents=True, exist_ok=True)
-    choice.self_ignore(lock.parent)
-    try:
-        handle = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
-    except FileExistsError as exc:
-        msg = f"another add is running (or left {lock} behind)"
-        raise RefusedError(msg) from exc
-    try:
+    with choice.locked(path.parent / "state"):
         bundles = _existing(path, root)
         entries = bundles.get(members.bundle, {})
         new = [i for i in dict.fromkeys(ids) if i not in entries]
@@ -86,9 +95,35 @@ def add(members: choice.Listing, ids: list[str], scope: str) -> tuple[list[str],
             bundles[members.bundle] = {**entries, **dict.fromkeys(new, ts.ON)}
             _write(path, bundles)
         return new, [i for i in dict.fromkeys(ids) if entries.get(i) == ts.OFF]
-    finally:
-        os.close(handle)
-        lock.unlink()
+
+
+def _report(members: choice.Listing, ids: list[str], kept: list[str], target: Path) -> None:
+    """Say what the files together turn on for the ids asked for, where that differs from the file written."""
+    found = choice.chosen([Path.cwd()], members)
+    for name in kept:
+        if name in found.on:
+            sys.stderr.write(f"{name}: {target} says off, but it is on: another choice file or HEAD turns it on\n")
+        else:
+            sys.stderr.write(f"left off, only a person turns this on again (`chock bundle on`): {name}\n")
+    for name in ids:
+        if name in found.offs and name not in kept:
+            sys.stdout.write(
+                f"note: {found.offs[name]} says off for {name}; the files are added together, so it is on\n"
+            )
+
+
+def _listed() -> choice.Listing:
+    """This plugin's members; refused where an older plugin would not take a file this helper wrote."""
+    path = Path(__file__).with_name(choice.MEMBERS_NAME)
+    members = choice.listing(path)
+    older = _older_plugin(json.loads(path.read_text(encoding="utf-8")).get("plugin_folders", []))
+    if older or not members.off_by_default:
+        msg = (
+            f"an older chock plugin ({older or 'this one'}) would refuse a file this helper wrote, so turn it on "
+            "with `chock bundle on <policy-id>` instead"
+        )
+        raise RefusedError(msg)
+    return members
 
 
 def main() -> int:
@@ -98,14 +133,16 @@ def main() -> int:
     parser.add_argument("--scope", choices=("user", "repo"), default="user")
     args = parser.parse_args()
     try:
-        members = choice.listing(Path(__file__).with_name(choice.MEMBERS_NAME))
-        new, kept = add(members, args.ids + list(members.recommended if args.recommended else ()), args.scope)
-    except (RefusedError, OSError, ValueError, KeyError, TypeError) as exc:
+        members = _listed()
+        ids = args.ids + list(members.recommended if args.recommended else ())
+        new, kept = add(members, ids, args.scope)
+        sys.stdout.write(f"turned on: {', '.join(new)}\n" if new else "nothing to add\n")
+        _report(members, list(dict.fromkeys(ids)), kept, _target(args.scope)[0])
+    except (RefusedError, OSError, ValueError, KeyError, TypeError, RecursionError) as exc:
         sys.stderr.write(f"nothing changed: {exc}\n")
         return 1
-    sys.stdout.write(f"turned on: {', '.join(new)}\n" if new else "nothing to add\n")
-    if kept:
-        sys.stderr.write(f"left off, only a person turns these on again (`chock bundle on`): {', '.join(kept)}\n")
+    if args.scope == "repo" and new:
+        sys.stdout.write(f"the team gets this once {choice.FILENAME} is committed\n")
     return 1 if kept else 0
 
 

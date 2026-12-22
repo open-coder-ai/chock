@@ -19,10 +19,11 @@ from pathlib import Path
 
 try:  # beside this wrapper in a merged plugin; inside the chock package everywhere else
     import chock_bundle_choice as choice
+    import chock_bundle_legacy as legacy
     import chock_bundle_state as ts
     from chock_bundle_log import log_off
 except ImportError:
-    from chock.guardrails import choice
+    from chock.guardrails import choice, legacy
     from chock.guardrails import toggle_state as ts
     from chock.guardrails.chock_bundle_log import log_off
 
@@ -44,10 +45,15 @@ _VERDICT_DENY = "deny"
 _BLOCKING_EXIT = 2  # the launcher's refusal too: the wrapper speaks no client's dialect
 _BAD = "a choice file is invalid, so the recommended guardrails and whatever was already chosen are on: "
 _NO_LIST = "the plugin's member list cannot be read, so every guardrail is on"
+_NO_HEAD = "git could not read HEAD's copy, so what was committed may be missing: "
 
 
 def _members() -> choice.Listing:
     return choice.listing(Path(__file__).with_name(choice.MEMBERS_NAME))
+
+
+def _found(wheres: list[Path], members: choice.Listing) -> choice.Choice:
+    return (choice.chosen if members.off_by_default else legacy.chosen)(wheres, members)
 
 
 def _wheres(payload: bytes) -> list[Path]:
@@ -79,7 +85,7 @@ def _removed(wheres: list[Path], session: str) -> list[str]:
         members = _members()
     except Exception:  # noqa: BLE001 -- every member is on then, so nothing was removed
         return []
-    found = choice.chosen(wheres, members)
+    found = _found(wheres, members)
     gone = sorted(choice.held(session, members.bundle) & set(members.ids) - found.on)
     return found.bad + ([f"no longer chosen, off from the next session: {', '.join(gone)}"] if gone else [])
 
@@ -110,6 +116,12 @@ def verify(argv: list[str], payload: bytes) -> None:
 def notice(members: choice.Listing, on: set[str], found: choice.Choice) -> str:
     """The session-start text: always what is on; the offer of the recommended set while nothing is."""
     lines = [f"chock: {_BAD}{'; '.join(found.bad)}."] if found.bad else []
+    if found.failed:
+        lines.append(f"chock: {_NO_HEAD}{'; '.join(found.failed)}.")
+    if found.unknown:
+        lines.append(
+            f"chock: {found.unknown} entries in the choice files name no member of this plugin, so it ignores them."
+        )
     if found.uncommitted:
         lines.append(f"chock: on until the removal is committed: {', '.join(sorted(found.uncommitted))}.")
     total = len(members.ids)
@@ -140,7 +152,8 @@ def start(argv: list[str], payload: bytes) -> None:
             return decision
         try:
             members = _members()
-            on, found = choice.effective(wheres, members, session, fresh=fresh)
+            found = _found(wheres, members)
+            on = choice.effective(found, members, session, fresh=fresh)
         except Exception as exc:  # noqa: BLE001 -- the member checks keep every member on, and this says why
             return adapter.Decision.allow(context=f"chock: {_NO_LIST} ({type(exc).__name__}).")
         return adapter.Decision.allow(context=notice(members, on, found))
@@ -161,10 +174,13 @@ def wrapped(argv: list[str], payload: bytes) -> list[str]:
     offs: dict[str, Path] = {}
     try:
         members = _members()
-        on, found = choice.effective(_wheres(payload), members, session_id(payload), fresh=False)
-        off, offs = set(members.ids) - on, found.offs
+        found = _found(_wheres(payload), members)
+        off = set(members.ids) - choice.effective(found, members, session_id(payload), fresh=False)
+        offs = found.offs
         for line in found.bad:
             sys.stderr.write(f"chock: {_BAD}{line}\n")
+        for line in found.failed:
+            sys.stderr.write(f"chock: {_NO_HEAD}{line}\n")
     except Exception as exc:  # noqa: BLE001 -- a lookup that fails switches nothing off
         sys.stderr.write(f"chock: {_NO_LIST}: {exc}\n")
     if many:

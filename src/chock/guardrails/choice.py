@@ -10,23 +10,33 @@ import contextlib
 import json
 import os
 import time
+from collections.abc import Iterator
 from pathlib import Path
 from typing import NamedTuple
 
 try:  # beside the wrapper in a merged plugin; inside the chock package everywhere else
     import chock_bundle_state as ts
-    from chock_bundle_log import head_text
+    from chock_bundle_log import GitError, head_blob, head_text
 except ImportError:
     from chock.guardrails import toggle_state as ts
-    from chock.guardrails.chock_bundle_log import head_text
+    from chock.guardrails.chock_bundle_log import GitError, head_blob, head_text
 
 FILENAME = ".chock/guardrails.json"
 MEMBERS_NAME = "chock_bundle.json"
 #: The member list's `default` in a plugin whose members are off until chosen; a list without it is an older plugin's.
 OFF_BY_DEFAULT = "off"
-#: Under the name the built-in protection already refuses an agent's write to.
-NOTE = "guardrails-session-on-{bundle}-{session}.json"
-PRUNE_SECONDS = 7 * 24 * 3600
+#: Under the name the built-in protection already refuses an agent's write to; not `.json`, which older plugins prune.
+NOTE = "guardrails-session-on-{bundle}-{session}.seen"
+REFRESH_SECONDS = 24 * 3600
+#: Far longer than any session: a note in use is refreshed daily, so this only clears abandoned ones.
+PRUNE_SECONDS = 90 * 24 * 3600
+LOCK = "guardrails-add.lock"
+#: A writer holds the lock for one read and one write, so an older lock was left behind.
+LOCK_STALE_SECONDS = 60
+
+
+class LockedError(OSError):
+    """Another writer of a choice file holds the lock, or its folder cannot safely hold one."""
 
 
 class Listing(NamedTuple):
@@ -35,6 +45,7 @@ class Listing(NamedTuple):
     bundle: str
     ids: tuple[str, ...]
     recommended: tuple[str, ...]
+    off_by_default: bool = True
 
 
 class Choice(NamedTuple):
@@ -46,6 +57,11 @@ class Choice(NamedTuple):
     offs: dict[str, Path]
     #: On only because HEAD's copy says so: a removal there is not committed yet.
     uncommitted: set[str]
+    #: Entries naming a member or a plugin this one does not have.
+    unknown: int = 0
+    #: Why HEAD could not be read, and the members on for this call only because of it.
+    failed: tuple[str, ...] = ()
+    forced: frozenset[str] = frozenset()
 
 
 def listing(path: Path) -> Listing:
@@ -56,7 +72,8 @@ def listing(path: Path) -> Listing:
     if not ids or not all(isinstance(i, str) for i in ids):
         msg = "the member list names no member"
         raise ValueError(msg)
-    return Listing(str(doc["bundle"]), ids, tuple(m["id"] for m in members if m.get("recommended") is True))
+    marked = tuple(m["id"] for m in members if m.get("recommended") is True)
+    return Listing(str(doc["bundle"]), ids, marked, doc.get("default") == OFF_BY_DEFAULT)
 
 
 def user_path() -> Path:
@@ -84,42 +101,73 @@ def committed(root: Path) -> dict[str, dict[str, str]]:
         return {}
 
 
-def _ids(toggles: dict[str, dict[str, str]], bundle: str, state: str) -> set[str]:
-    return {member for member, found in toggles.get(bundle, {}).items() if found == state}
+class _Found:
+    """What the sources read so far say."""
+
+    def __init__(self, members: Listing) -> None:
+        self.members = members
+        self.on: set[str] = set()
+        self.offs: dict[str, Path] = {}
+        self.unknown: set[tuple[str, str]] = set()
+
+    def read(self, toggles: dict[str, dict[str, str]], path: Path | None) -> set[str]:
+        """The members `toggles` turns on; its `off` entries are kept for `path`, a working file."""
+        for bundle, entries in toggles.items():
+            self.unknown |= {(bundle, m) for m in entries if bundle != self.members.bundle or m not in self.members.ids}
+        entries = toggles.get(self.members.bundle, {})
+        if path is not None:
+            self.offs.update({m: path for m, state in entries.items() if state == ts.OFF})
+        return {m for m, state in entries.items() if state == ts.ON} & set(self.members.ids)
+
+
+def _working(path: Path) -> tuple[dict[str, dict[str, str]] | None, str | None]:
+    """(what the file says, why it says nothing): (None, None) when there is no file."""
+    if not os.path.lexists(path):
+        return None, None
+    if not path.is_file():  # a folder, a broken link or a special file is never opened
+        return None, f"{path}: not a regular file"
+    try:
+        return ts.read(path), None
+    except ts.ToggleError as exc:
+        return None, f"{path}: {exc}"
 
 
 def chosen(starts: list[Path], members: Listing) -> Choice:
     """The members the files of every one of `starts` turn on, and what is wrong with any of them."""
-    on: set[str] = set()
-    held: set[str] = set()
-    bad: list[str] = []
-    offs: dict[str, Path] = {}
+    found, bad, readable = _Found(members), [], set()
     for path in dict.fromkeys(path for start in starts for path in scopes(start)):
-        if not os.path.lexists(path):
-            continue
-        if not path.is_file():  # a folder, a broken link or a special file is never opened
-            bad.append(f"{path}: not a regular file")
-            continue
-        try:
-            toggles = ts.read(path)
-        except ts.ToggleError as exc:
-            bad.append(f"{path}: {exc}")
-            continue
-        on |= _ids(toggles, members.bundle, ts.ON)
-        offs.update(dict.fromkeys(_ids(toggles, members.bundle, ts.OFF), path))
+        toggles, why = _working(path)
+        bad += [why] if why else []
+        if toggles is not None:
+            readable.add(path)
+            found.on |= found.read(toggles, path)
+    held: set[str] = set()
+    failed: list[str] = []
+    everything = False
     for root in dict.fromkeys(filter(None, map(repo_root, starts))):
-        text = head_text(root, FILENAME)
-        if text is None:
-            continue
         try:
-            held |= _ids(ts.parse(text), members.bundle, ts.ON)
+            blob = head_blob(root, FILENAME)
+            held |= set() if blob is None else found.read(ts.parse_bytes(blob), None)
         except ts.ToggleError as exc:
             bad.append(f"HEAD's {FILENAME} in {root}: {exc}")
-    uncommitted = (held - on) & set(members.ids)
-    on |= held
-    if bad:
-        on |= set(members.recommended)
-    return Choice(on & set(members.ids), bad, offs, uncommitted)
+        except GitError as exc:
+            failed.append(f"{root}: {exc}")
+            everything = everything or root / FILENAME not in readable  # nothing left to say what was committed
+    on = found.on | held | (set(members.recommended) & set(members.ids) if bad else set())
+    forced = frozenset(set(members.ids) - on) if everything else frozenset()
+    return Choice(on | forced, bad, found.offs, held - found.on, len(found.unknown), tuple(failed), forced)
+
+
+def _note(bundle: str, session: str) -> Path:
+    return user_path().parent / "state" / NOTE.format(bundle=bundle, session=session)
+
+
+def held(session: str, bundle: str) -> set[str]:
+    """What `session` has seen on; none when its note is absent or unreadable."""
+    try:
+        return set(json.loads(_note(bundle, session).read_text(encoding="utf-8")))
+    except (OSError, ValueError, TypeError, RecursionError):
+        return set()
 
 
 def self_ignore(state: Path) -> None:
@@ -132,16 +180,35 @@ def self_ignore(state: Path) -> None:
         out.write("*\n")
 
 
-def _note(bundle: str, session: str) -> Path:
-    return user_path().parent / "state" / NOTE.format(bundle=bundle, session=session)
-
-
-def held(session: str, bundle: str) -> set[str]:
-    """What `session` has seen on; none when its note is absent or unreadable."""
+def _take(lock: Path) -> int:
+    flags = os.O_CREAT | os.O_EXCL | os.O_WRONLY
     try:
-        return set(json.loads(_note(bundle, session).read_text(encoding="utf-8")))
-    except (OSError, ValueError, TypeError):
-        return set()
+        return os.open(lock, flags, 0o600)
+    except FileExistsError as exc:
+        with contextlib.suppress(OSError):
+            if time.time() - lock.stat().st_mtime > LOCK_STALE_SECONDS:
+                lock.unlink()
+                return os.open(lock, flags, 0o600)
+        msg = f"another change to a choice file is running (or left {lock} behind within the last minute)"
+        raise LockedError(msg) from exc
+
+
+@contextlib.contextmanager
+def locked(state: Path) -> Iterator[None]:
+    """Hold the lock every writer of the choice file beside `state` takes, from its read to its write."""
+    if os.path.islink(state):
+        msg = f"{state} is a link"
+        raise LockedError(msg)
+    state.mkdir(parents=True, exist_ok=True)
+    self_ignore(state)
+    lock = state / LOCK
+    handle = _take(lock)
+    try:
+        yield
+    finally:
+        os.close(handle)
+        with contextlib.suppress(OSError):
+            lock.unlink()
 
 
 def _keep(path: Path, on: set[str], *, prune: bool) -> None:
@@ -153,20 +220,25 @@ def _keep(path: Path, on: set[str], *, prune: bool) -> None:
         os.replace(scratch, path)
         if prune:
             cutoff = time.time() - PRUNE_SECONDS
-            for old in path.parent.glob("guardrails-session-*.json"):
+            for old in path.parent.glob(NOTE.format(bundle="*", session="*")):
                 if old.stat().st_mtime < cutoff:
                     old.unlink()
 
 
-def effective(starts: list[Path], members: Listing, session: str, *, fresh: bool) -> tuple[set[str], Choice]:
-    """(what is on in `session`, what the files say). A removal waits for the next session (`fresh`).
+def effective(found: Choice, members: Listing, session: str, *, fresh: bool) -> set[str]:
+    """What is on in `session`, noting it. A removal waits for the next session: a known id's note only grows.
 
-    A client that names no session is remembered only from a session start, so one without that start remembers nothing.
+    A client that names no session is remembered only from a session start (`fresh`), which then begins again, so one
+    without that start remembers nothing. What is on only because git failed is not noted.
     """
-    found = chosen(starts, members)
-    before = set() if fresh else held(session, members.bundle) & set(members.ids)
-    on = found.on | before
+    unknown = session == ts.SESSION_UNKNOWN
+    before = set() if fresh and unknown else held(session, members.bundle) & set(members.ids)
+    seen = (found.on - found.forced) | before
     path = _note(members.bundle, session)
-    if fresh or ((session != ts.SESSION_UNKNOWN or path.exists()) and on != before):
-        _keep(path, on, prune=fresh)
-    return on, found
+    if (fresh or not unknown or path.exists()) and (seen != before or (fresh and unknown)):
+        _keep(path, seen, prune=fresh)
+    elif not unknown:
+        with contextlib.suppress(OSError):
+            if time.time() - path.stat().st_mtime > REFRESH_SECONDS:
+                os.utime(path)
+    return seen | found.forced

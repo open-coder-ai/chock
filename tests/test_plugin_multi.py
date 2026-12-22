@@ -268,7 +268,8 @@ def test_a_failed_toggle_lookup_leaves_every_member_on(tmp_path: Path, monkeypat
     listed = choice.Listing("bun-dle", ("mem-one",), ())
     found = choice.Choice(set(), [], {}, set())
     monkeypatch.setattr(toggle, "_members", lambda: listed)
-    monkeypatch.setattr(choice, "effective", lambda *_a, **_k: (set(), found))
+    monkeypatch.setattr(choice, "chosen", lambda *_a: found)
+    monkeypatch.setattr(choice, "effective", lambda *_a, **_k: set())
     assert toggle.wrapped(argv, payload)[-2:] == ["--off", "mem-one"]
     monkeypatch.setattr(choice, "effective", lambda *_a, **_k: (_ for _ in ()).throw(OSError("unreadable")))
     assert "--off" not in toggle.wrapped(argv, payload)

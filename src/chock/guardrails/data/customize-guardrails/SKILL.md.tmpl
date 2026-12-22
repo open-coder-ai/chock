@@ -29,7 +29,8 @@ The self-protection that refuses an agent's write to the choice files is built i
 2. Turning on, when the person asks for it, run this plugin's `scripts/chock_on.py`, which can only add `on` entries:
    - `python3 <plugin>/scripts/chock_on.py <policy-id> [<policy-id>...]`, or `--recommended` for the recommended set;
    - add `--scope repo` only when the person wants the team's file in this repository.
-   It leaves an existing `off` entry alone: a person turns that one on with `chock bundle on <policy-id>`.
+   It leaves an existing `off` entry alone: a person turns that one on with `chock bundle on <policy-id>`. It refuses
+   while an older chock plugin is installed: give the person that command instead.
 3. Turning off: print the exact command for the person to run in their own shell, one per member, and stop there:
    `chock bundle off <policy-id> --bundle __BUNDLE__` (add `--scope user` for their own file). Removing the entry by
    hand does the same. Say that a member stays on while another file, or HEAD's copy, still turns it on.

@@ -14,14 +14,36 @@ _LOG_PARTS = ("log", "gate-events.jsonl")
 _GIT_SECONDS = 5
 
 
-def head_text(root: Path, name: str) -> str | None:
-    """`name` as HEAD of the repository at `root` holds it; None when HEAD has no such file or git fails."""
-    argv = ["git", "-C", str(root), "show", f"HEAD:{name}"]
+class GitError(RuntimeError):
+    """git could not say what HEAD holds: not the same as HEAD not holding it."""
+
+
+def head_blob(root: Path, name: str) -> bytes | None:
+    """`name` as HEAD of the repository at `root` holds it; None when HEAD has no such file, GitError when git fails."""
+    argv = ["git", "-C", str(root), "cat-file", "--batch"]
+    asked = f"HEAD:{name}\n".encode()
     try:
-        proc = subprocess.run(argv, capture_output=True, text=True, timeout=_GIT_SECONDS, check=False)  # noqa: S603
-    except (OSError, subprocess.SubprocessError):
+        proc = subprocess.run(argv, input=asked, capture_output=True, timeout=_GIT_SECONDS, check=False)  # noqa: S603
+    except (OSError, subprocess.SubprocessError) as exc:
+        msg = f"git did not answer ({type(exc).__name__})"
+        raise GitError(msg) from exc
+    if proc.returncode:
+        msg = f"git failed: {proc.stderr.decode('utf-8', 'replace').strip()}"
+        raise GitError(msg)
+    header, _, body = proc.stdout.partition(b"\n")
+    if header.endswith(b" missing"):
         return None
-    return proc.stdout if proc.returncode == 0 else None
+    _oid, kind, size = header.split()
+    return body[: int(size)] if kind == b"blob" else b""
+
+
+def head_text(root: Path, name: str) -> str | None:
+    """`head_blob` as text for a caller that reads a failure, or a file that is not UTF-8, as no copy."""
+    try:
+        blob = head_blob(root, name)
+        return None if blob is None else blob.decode("utf-8")
+    except (GitError, UnicodeDecodeError):
+        return None
 
 
 def vouched(toggles: dict[str, dict[str, str]], head: dict[str, dict[str, str]]) -> tuple[dict, list[str]]:

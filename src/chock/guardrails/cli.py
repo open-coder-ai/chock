@@ -106,9 +106,13 @@ def switch(policy_id: str, state: str, bundle: str | None, scope: str | None) ->
         # Recording this file would vouch, for an older plugin, for an `off` nobody showed.
         msg = f"{path}: {why}. Review it, then run `chock bundle status --adopt` before switching anything."
         raise SystemExit(msg)
-    toggles = _current(path, toggle.repo_root(Path.cwd()) if scope == toggle.REPO else None)
-    toggles.setdefault(name, {})[policy_id] = state
-    _write(path, toggles)
+    try:
+        with choice.locked(path.parent / "state"):  # the add-only helper takes the same lock
+            toggles = _current(path, toggle.repo_root(Path.cwd()) if scope == toggle.REPO else None)
+            toggles.setdefault(name, {})[policy_id] = state
+            _write(path, toggles)
+    except choice.LockedError as exc:
+        raise SystemExit(str(exc)) from exc
     print(f"{policy_id} in {name} is now {state} at {scope} scope ({path}).")
     root = toggle.repo_root(Path.cwd())
     if strict and scope == toggle.USER and root is not None and os.path.lexists(root / toggle.FILENAME):
@@ -209,7 +213,12 @@ def _older_header() -> dict[str, dict[str, str]]:
 def _choice_header() -> None:
     print("Choice files, added together; a member is off unless one says on:")
     for path in toggle.scopes(Path.cwd()):
-        print(f"  {path}" if os.path.lexists(path) else f"  {path} (absent)")
+        there = os.path.lexists(path)
+        print(f"  {path}" if there else f"  {path} (absent)")
+        if toggle.drift(path) == toggle.DELETED:
+            print(f"  warning: {path}: {toggle.DELETED}")
+        if not there and path != toggle.user_path() and choice.committed(path.parent.parent):
+            print(f"  warning: {path}: HEAD's copy still turns on what it names until the deletion is committed")
 
 
 def status() -> int:
