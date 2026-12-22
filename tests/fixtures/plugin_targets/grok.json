@@ -41,7 +41,7 @@
           "hooks": [
             {
               "type": "command",
-              "command": "git -c 'alias.chock-sh=!set -f; IFS=; test -f $1 || { echo chock: the plugin launcher is missing, so this call cannot be checked. Refusing. >&2; exit 2; }; sh' chock-sh \"${GROK_PLUGIN_ROOT}/scripts/launch.sh\" \"${GROK_PLUGIN_ROOT}/scripts/chock_bundle.py\" --bundle demo-bundle --members \"${GROK_PLUGIN_ROOT}/scripts/grok.py\" --multi \"${GROK_PLUGIN_ROOT}/scripts/chock_index/PreToolUse-185f9750.json\" --index-sha256 f3b8bc442b2a03453ff447846701ab474bab018c24d279cfac8385fa3617959a --root \"${GROK_PLUGIN_ROOT}\" --stop-check",
+              "command": "git -c 'alias.chock-sh=!set -f; IFS=; test -f $1 || { echo chock: the plugin launcher is missing, so this call cannot be checked. Refusing. >&2; exit 2; }; sh' chock-sh \"${GROK_PLUGIN_ROOT}/scripts/launch.sh\" \"${GROK_PLUGIN_ROOT}/scripts/chock_bundle.py\" --bundle demo-bundle --members \"${GROK_PLUGIN_ROOT}/scripts/grok.py\" --multi \"${GROK_PLUGIN_ROOT}/scripts/chock_index/PreToolUse-185f9750.json\" --index-sha256 a84f281d3caa4adb0565242a096ff958a31943115b3e78f3412ca2ec5609d6e2 --root \"${GROK_PLUGIN_ROOT}\" --stop-check",
               "timeout": 45
             }
           ]
