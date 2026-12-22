@@ -2,16 +2,17 @@
 
 from __future__ import annotations
 
+import contextlib
 import difflib
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 from .context import GateContext
-from .gitparse import cancel_moved
+from .gitparse import ListingError, cancel_moved
 from .headread import _head_show, _text_mode
 
 
-# >>> gate.py 25
+# >>> gate.py 30
 def _line_diff(old: str, new: str) -> tuple[list[str], list[str]]:
     """(added, removed) lines turning `old` into `new`, by sequence like a `-U0` diff."""
     old_lines, new_lines = old.splitlines(), new.splitlines()
@@ -55,6 +56,14 @@ class WriteContext(GateContext):
         self._writes = dict(writes)
         self._added = dict(added or {})
         self._stop = stop
+
+    def changed_paths(self) -> list[str]:
+        """The writes, and what the tree already holds beyond HEAD: an earlier edit is part of this change."""
+        found = set(self._writes)
+        with contextlib.suppress(ListingError):
+            found.update(self._listing("diff", "HEAD", "--name-only", "--relative"))
+            found.update(self._listing("ls-files", "--others", "--exclude-standard"))
+        return sorted(found)
 
     def _rename_range(self) -> list[str] | None:
         """At the turn's end, HEAD against the index and tree; a write before the tool runs has no rename."""

@@ -133,6 +133,10 @@ class GateContext:
         paths = self._listing("diff", *self._range(), "--name-only", f"--diff-filter={diff_filter}")
         return [path for path in paths if self.in_scope(path, judge_own=judge_own)]
 
+    def changed_paths(self) -> list[str]:
+        """Every path the change touches, deletions included, whatever the gate's scope is."""
+        return self._listing("diff", *self._range(), "--name-only")
+
     def _rename_range(self) -> list[str] | None:
         """The git-diff scope whose renames the baseline follows; None when this context has none."""
         return self._range()

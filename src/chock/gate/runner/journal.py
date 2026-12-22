@@ -21,7 +21,7 @@ from .chain import (
     log_tail,
 )
 
-# >>> gate.py 20
+# >>> gate.py 25
 #: The level a person set for this shell's hooks; an agent's tool input never reaches a hook's environment.
 LOG_LEVEL_ENV = "CHOCK_LOG_LEVEL"
 #: Deprecated: `CHOCK_GATE_LOG=0` reads as `CHOCK_LOG_LEVEL=off`.

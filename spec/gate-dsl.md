@@ -200,13 +200,12 @@ Extracted names are lowercased and compared against a lowercased allowlist.
 | `assertion_pattern` | yes | string | regex matched against a line to count it as an assertion |
 | `dummy_assertion_pattern` | no | string | regex for a vacuous assertion (`assert True`, `expect(true)`); matched only on added lines |
 | `allowlist_pragma` | no | string | regex matched on a line; a match on an added line skips that file's counting entirely; on an agent commit and at `tool_use`, only a waiver already in HEAD is honoured |
+| `ask_on_changed_expected` | no | boolean | off unless set; asks (never blocks) when an assertion changes only in its literals and the change holds no non-test, non-doc file |
 
-Blocks three shapes of a change that wins green CI by weakening the tests rather than
-fixing the code: a deleted test file, a **net** loss of assertions across the whole
-change (removed lines matching `assertion_pattern` outnumber added ones, counted only in
-files matching `test_path_regex`), and a vacuous assertion added in place of a real one.
-Only the staged diff is read (`removed_lines`/`added_lines`), so a file that already
-contained fewer assertions before this commit does not block it.
+Blocks a deleted test file, a **net** loss of assertions (lines matching `assertion_pattern`, counted only in test files), a
+vacuous assertion, a `return` put first in a test, a test renamed out of collection and dropped `parametrize` rows. Comments,
+docstrings, imports, a test-free deleted file, tests deleted with their code, and Python assertions moved into rows or a
+helper do not count. Best effort: rewritten snapshots are missed. Only the staged diff is read.
 
 ### `kind: script`
 

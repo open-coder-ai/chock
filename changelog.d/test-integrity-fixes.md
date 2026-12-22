@@ -1,0 +1,3 @@
+- `test_integrity` no longer refuses a removed comment, docstring or import, a deleted file that holds no test, a test deleted with the code it tests, or Python tests merged into `parametrize` rows or a helper that still run every assertion.
+- `test_integrity` now refuses a `return` added first in a test, a test renamed out of collection, dropped `parametrize` rows, and an assertion turned into a comment.
+- New gate parameter `ask_on_changed_expected` (off unless set): asks when only a test's expected value changed. Any product edit in the same change silences it.
