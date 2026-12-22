@@ -1,90 +1,92 @@
-"""More spellings of `chock bundle` changing something, added to the floor's (stdlib only)."""
+"""`chock bundle` changing something, and `--trust-local`, however chock is started (stdlib only)."""
 
 from __future__ import annotations
 
+import functools
 import re
 
-from .reads import is_read
-from .shell import basename, segments, unwrapped
+from .names import braces, glob_is
+from .words import basename, lex, program, segments
 
-#: `chock` as a runner or installer spells it: bare, or with a version, extra or source after it.
-_CHOCK = re.compile(r"chock(?:[@=<>~!\[\s].*)?$")
-_CHOCK_MODULE = re.compile(r"-[a-z]*mchock(?:\..*)?$")
-_ADOPT = "--adopt"
-_SHORTEST = len("--a")
-_IMPORTS = re.compile(r"chock\.(?:guardrails|cli)|from\s+chock(?:\.\w+)*\s+import")
-_WRITERS = re.compile(r"\b(?:adopt|switch|set_member|write_toggle|record)\s*\(")
+_CHOCK = re.compile(r"chock(?:[@=<>~!\[\s].*)?|-[a-z]*mchock(?:\..*)?|chock\.(?:cli|guardrails)(?:\..*)?")
+_READ_ACTIONS = ("status", "help")
+#: Options whose value is the next word, so that word is not the action.
+_VALUED = ("--root", "--repo", "--scope", "-c")
+#: Programs that run a quoted text of theirs as a command.
+_SHELLS = frozenset(
+    {
+        "sh", "bash", "zsh", "dash", "ksh", "fish", "eval", "su", "script", "watch", "xargs", "ssh", "pwsh",
+        "powershell", "cmd", "parallel", "iex", "invoke-expression",
+    }
+)  # fmt: skip
 _INTERPRETERS = re.compile(r"(?:python|pypy|node|bun|deno|ruby|perl|php|py)[\d.]*")
-#: The command found at run time, or through an alias made on the line.
-_FOUND = re.compile(
-    r"(?:\$\(\s*(?:which|command\s+-v)\s+chock\s*\)|`\s*which\s+chock\s*`)[\"']?\s*bundle\s+(?!status\b)\w"
-)
-_ALIAS = re.compile(r"""\balias\s+(\w+)=['"]?chock\b""")
-_SWITCH_TEXT = re.compile(r"chock[^|;&\n]*\bbundle\s+(?!status\b|--help\b)\w")
-_PIPED_SHELL = re.compile(r"\|\s*(?:sudo\s+)?(?:ba|z|da)?sh\s*(?:$|[;&|])")
-_LITERALS = (re.compile(r"'([^'\n]*)'"), re.compile(r'"([^"\n]*)"'))
+_CODE = re.compile(r"""['"](?:on|off|--adopt)\w*['"]|\bbundle\b['"]?\s*(?:,\s*)?['"]?(?!status\b|help\b|-)[a-z$]""")
+_FOUND = re.compile(r"(?:\$\(|`)\s*(?:which|command\s+-v|type\s+-p)\s+chock\s*[)`]")
+_BRACED = re.compile(r"\{([^{}\s]*)\}")
+_DEFINES = re.compile(r"\balias\s+\w+=|\bfunction\s+\w+|\(\s*\)\s*\{")
+_DEPTH = 2
 
 
-def literals(command: str) -> list[str]:
-    """Quoted texts, each quote kind read on its own so that one nested in the other is found."""
-    return [text for pattern in _LITERALS for text in pattern.findall(command)]
+def reworded(command: str) -> str:
+    """The line with `$(which chock)` and a brace list that spells the words written out."""
+    return _BRACED.sub(
+        lambda m: m[1].replace(",", " ") if "chock" in m[1] or "bundle" in m[1] else m[0],
+        _FOUND.sub("chock", command),
+    )
 
 
-def is_interpreter(name: str) -> bool:
-    return bool(_INTERPRETERS.fullmatch(name))
-
-
-def _adopts(flag: str) -> bool:
-    name = flag.split("=", 1)[0]
-    return name.startswith(_ADOPT) or (len(name) >= _SHORTEST and _ADOPT.startswith(name))
-
-
-def _after_chock(words: list[str]) -> list[str] | None:
-    """What follows `bundle` when the words run chock, wherever its global options sit."""
-    for i, word in enumerate(words):
-        module = i > 0 and words[i - 1].endswith("m") and word.startswith("chock.")
-        if not (module or _CHOCK.match(basename(word)) or _CHOCK_MODULE.match(word)):
-            continue
-        if module and word.startswith("chock.guardrails"):
-            return words[i + 1 :]
-        if "bundle" in words[i + 1 :]:
-            return words[words.index("bundle", i + 1) + 1 :]
-    return None
-
-
-def _switches(words: list[str], *, fed: bool) -> bool:
-    """Whether the words are a `chock bundle` other than plain `status` or help; `fed` by `xargs` adds more."""
-    rest = _after_chock(words)
-    if rest is None:
-        return False
-    action = next((w for w in rest if not w.startswith("-")), None)
-    if fed:
-        return True
-    return action is not None and (action != "status" or any(_adopts(w) for w in rest if w.startswith("-")))
-
-
-def _code_switches(command: str) -> bool:
-    """A one-liner that calls the CLI, or runs it as a subprocess."""
-    found = [text.lower() for text in literals(command)]
-    listed = [text for text in found if " " not in text]
-    if any(_switches(text.split(), fed=False) for text in found if " " in text) or _switches(listed, fed=False):
-        return True
-    if not _IMPORTS.search(command):
-        return False
-    return any(t in ("on", "off") or _adopts(t) for t in listed) or bool(_WRITERS.search(command))
-
-
-def refused(command: str) -> bool:
-    """Whether a reading of the line switches a member or adopts a changed toggle file."""
-    lines = segments(command)
-    for words in lines:
-        fed = unwrapped(words)[2]
-        if not is_read(words) and _switches([w.replace("\\", "/").lower() for w in words], fed=fed):
+@functools.lru_cache(maxsize=65536)
+def _is_chock(word: str) -> bool:
+    for spelling in braces(word.lower()):
+        name = basename(spelling)
+        if _CHOCK.fullmatch(name) or glob_is(name, "chock"):
             return True
-    lowered = command.lower()
-    if _FOUND.search(lowered) or (_PIPED_SHELL.search(lowered) and _SWITCH_TEXT.search(lowered)):
+    return False
+
+
+def _after_bundle(rest: list[str]) -> bool:
+    """Whether what follows `bundle` is anything but `status` or help."""
+    lowered = [w.lower() for w in rest]
+    if any(w.startswith("--a") and "--adopt".startswith(w.split("=", 1)[0][:7]) for w in lowered):
         return True
-    alias = _ALIAS.search(lowered)
-    if alias and re.search(rf"\b{alias.group(1)}\s+bundle\s+(?!status\b)\w", lowered):
-        return True
-    return any(is_interpreter(unwrapped(s)[0]) for s in lines) and _code_switches(command)
+    actions = [w for i, w in enumerate(lowered) if not w.startswith("-") and (i == 0 or lowered[i - 1] not in _VALUED)]
+    words = [w for w in lowered if not w.startswith("-")]
+    return bool(actions) and (actions[0] not in _READ_ACTIONS or "on" in words or "off" in words)
+
+
+def _switches(words: list[str]) -> bool:
+    start = next((i for i, w in enumerate(words) if _is_chock(w)), None)
+    if start is None:
+        return False
+    for at in range(start + 1, len(words)):
+        if "bundle" in braces(words[at].lower()):
+            return any(basename(w) == "xargs" for w in words[:start]) or _after_bundle(words[at + 1 :])
+    return False
+
+
+def _trusts(words: list[str]) -> bool:
+    start = next((i for i, w in enumerate(words) if _is_chock(w)), None)
+    return start is not None and any(w.lower().startswith("--trust") for w in words[start + 1 :])
+
+
+def switches(found: list[tuple[list[str], list[str]]], command: str, depth: int = 0) -> bool:
+    """Whether a segment, or a text a shell or interpreter would run, changes a member."""
+    shell = any(program(words)[0] in _SHELLS for words, _ in found)
+    for words, _ in found:
+        if _switches(words):
+            return True
+        text = " ".join(words).lower()
+        if _INTERPRETERS.fullmatch(program(words)[0]) and "chock" in text and _CODE.search(text):
+            return True
+        if shell and depth < _DEPTH:
+            inner = [w for w in words if any(c.isspace() for c in w)]
+            if any(switches(segments(lex(w)), w, depth + 1) for w in inner):
+                return True
+    if depth == 0 and "chock" in command and _DEFINES.search(command):
+        words = [w for s in found for w in s[0]]
+        return any(w == "bundle" and _after_bundle(words[i + 1 : i + 3]) for i, w in enumerate(words))
+    return False
+
+
+def trusts(found: list[tuple[list[str], list[str]]]) -> bool:
+    return any(_trusts(words) for words, _ in found)

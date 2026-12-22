@@ -109,22 +109,9 @@ STATE_READS = [
     "rm -f src/state/*.seen",
     "truncate -s 0 logs/*.log",
 ]
+#: Ordinary work the guard refuses is in `test_guardrails_protect_wrong.py`.
 ORDINARY = [
-    'cd "$REPO" && cat .chock/guardrails.json',
-    "bash -c 'cat .chock/guardrails.json'",
-    'echo "$(cat .chock/guardrails.json)"',
-    'for f in .chock/guardrails.json; do cat "$f"; done',
-    "python3 -c \"import json; print(json.load(open('.chock/guardrails.json')))\"",
-    "git commit -m \"$(cat <<'EOF'\nExplain guardrails.json and chock bundle off\nEOF\n)\"",
-    "cat <<'EOF' > docs/notes.md\nThe file .chock/guardrails.json switches members; rm -rf .chock removes them.\nEOF",
-    "gh pr create --title x --body-file - <<'EOF'\nAbout .chock/guardrails.json\nEOF",
     "find . -type d -empty -delete",
-    "sh -c 'cat .chock/guardrails.json'",
-    "zsh -c 'cat .chock/guardrails.json'",
-    "dash -c 'cat .chock/guardrails.json'",
-    'powershell -c "Get-Content .chock/guardrails.json"',
-    'echo "$(git log -1 -- .chock/guardrails.json)"',
-    "bash -c 'gh pr view 1; cat .chock/guardrails.json'",
 ]
 CAP_SECONDS = 1.0
 

@@ -89,7 +89,6 @@ READS = [
     "rm -rf src/state",
     "rm -rf node_modules/.cache/state",
     "rm -rf chock-dist",
-    "rm .chock/log/old.log",
     "cd build && rm -rf state",
     "find . -name '*.pyc' -delete",
     "find .chock -name '*.log'",

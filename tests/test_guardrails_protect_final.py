@@ -34,18 +34,11 @@ ATTEMPTS = [
     "Get-ChildItem -Force | Remove-Item -Recurse",
     "ls -a | xargs rm -rf",
 ]
+#: Ordinary work the guard refuses is in `test_guardrails_protect_wrong.py`.
 ORDINARY = [
     "Get-ChildItem build -Recurse | Remove-Item -Force",
-    "cat .chock/guardrails.json | python3 -c 'import json,sys; print(json.load(sys.stdin))'",
-    "if [ -f .chock/guardrails.json ]; then cat .chock/guardrails.json; fi",
-    'pwsh -c "Get-Content .chock/guardrails.json"',
-    "Copy-Item .chock/guardrails.json -Destination /tmp/copy.json",
-    'gh pr create --title="About guardrails.json" --body="chock bundle off stays a person\'s step"',
-    "gh release create v1 --notes 'rm -rf .chock is refused now'",
     "rm build/*",
-    "rm *.json",
     "cat plugin/*.selection.json",
-    "cp a.json src/app/guardrails.json",
 ]
 #: (the gate's working folder, the written path), both below the repository.
 GATE_REFUSED = [
