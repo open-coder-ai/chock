@@ -10,6 +10,7 @@ from pathlib import Path
 import pytest
 from integrity_support import committed, gate, git, put
 
+from chock.gate.assemble import runner_source
 from chock.gate.runner import judge
 
 TEST_A = "def test_a():\n    assert a() == 1\n    assert a() != 2\n"
@@ -106,6 +107,17 @@ def test_a_clean_merge_runs_the_gate_before_git_writes_merge_head(tmp_path: Path
     merge = subprocess.run(["git", "merge", "--no-edit", "main"], cwd=repo, capture_output=True, text=True, check=False)
     assert merge.returncode == 0, merge.stderr
     assert not (repo / A).exists()
+
+
+def test_the_vendored_single_file_runner_does_the_same(tmp_path: Path) -> None:
+    """Fragments after the one that calls `main()` would not exist when it runs."""
+    repo = forked(tmp_path, {A: None})
+    merging(repo, "main")
+    built = tmp_path / "gate.py"
+    built.write_bytes(runner_source().encode("utf-8"))
+    command = [sys.executable, str(built), "run", "--gate", str(gate(tmp_path)), "--event", "pre-commit"]
+    done = subprocess.run(command, cwd=repo, capture_output=True, text=True, check=False)
+    assert done.returncode == 0, done.stderr
 
 
 def test_an_octopus_merge_takes_each_parents_removals(tmp_path: Path) -> None:

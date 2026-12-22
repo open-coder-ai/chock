@@ -10,7 +10,7 @@ from pathlib import Path
 from .context import GateContext
 from .gitparse import ListingError
 
-# >>> gate.py 32
+# >>> gate.py 31
 #: The refs that hold what the server's default branch holds. Never a local branch, and never origin/HEAD:
 #: a local branch can carry commits no hook saw, and `git remote set-head` points origin/HEAD anywhere.
 _DEFAULT_REFS = ("refs/remotes/origin/main", "refs/remotes/origin/master")
