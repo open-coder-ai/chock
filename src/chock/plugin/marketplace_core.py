@@ -12,8 +12,9 @@ from typing import Any
 
 from agentseam import packaging
 
+from chock.guardrails.plugin import MEMBERS
 from chock.lock import compute_pack_hash, pack_hash_matches
-from chock.plugin import store
+from chock.plugin import merged, store
 from chock.vendors import CHOCK_AGENT
 
 OWNER = {"name": "open-coder-ai", "url": "https://github.com/open-coder-ai"}
@@ -48,13 +49,35 @@ def _manifest_rel(tree: str) -> str:
     return own["manifest"] if own is not None else packaging.layout(CHOCK_AGENT[tree])["manifest"]
 
 
+def _package_dir(manifest_path: Path, manifest_rel: str) -> Path:
+    return manifest_path.parent.parent if manifest_rel.count("/") else manifest_path.parent
+
+
+def is_merged(package_dir: Path) -> bool:
+    """Whether a built package is a merged plugin: it carries a member list."""
+    return (package_dir / MEMBERS).is_file()
+
+
+def manifests(dist_root: Path, tree: str) -> list[Path]:
+    """The tree's plugin manifests: the merged plugins first in their own order, then the rest by directory name."""
+    manifest_rel = _manifest_rel(tree)
+    order = list(merged.settings()["plugins"])
+
+    def key(path: Path) -> tuple[int, str]:
+        package_dir = _package_dir(path, manifest_rel)
+        name = package_dir.name
+        return (order.index(name) if name in order and is_merged(package_dir) else len(order), name)
+
+    return sorted(Path(dist_root).glob(f"{tree}/*/{manifest_rel}"), key=key)
+
+
 def collect_entries(dist_root: Path, tree: str = CLAUDE_TREE) -> list[dict[str, Any]]:
-    """Index entries from the built plugin manifests, sorted by directory name."""
+    """Index entries from the built plugin manifests, in `manifests` order."""
     manifest_rel = _manifest_rel(tree)
     entries: list[dict[str, Any]] = []
-    for manifest_path in sorted(Path(dist_root).glob(f"{tree}/*/{manifest_rel}")):
+    for manifest_path in manifests(dist_root, tree):
         data = json.loads(manifest_path.read_text(encoding="utf-8"))
-        package_dir = manifest_path.parent.parent if manifest_rel.count("/") else manifest_path.parent
+        package_dir = _package_dir(manifest_path, manifest_rel)
         entry: dict[str, Any] = {
             "name": data["name"],
             "source": f"./{tree}/{package_dir.name}",
