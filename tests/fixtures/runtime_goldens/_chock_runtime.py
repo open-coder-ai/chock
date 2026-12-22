@@ -357,7 +357,7 @@ def log_self_ignore(folder):
     try:
         if any((_chock_os.lstat(part).st_mode & LOG_MODE_MASK != LOG_MODE_DIR for part in (folder, folder.parent))):
             return
-        fd = _chock_os.open(str(folder / '.gitignore'), _chock_os.O_WRONLY | _chock_os.O_CREAT | _chock_os.O_EXCL | LOG_OPEN_FLAGS, 420)
+        fd = _chock_os.open(str(folder / '.gitignore'), _chock_os.O_WRONLY | _chock_os.O_CREAT | _chock_os.O_EXCL | LOG_OPEN_FLAGS, 384)
         try:
             _chock_os.write(fd, b'*\n')
         finally:

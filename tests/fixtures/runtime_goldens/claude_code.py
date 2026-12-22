@@ -857,7 +857,7 @@ def degrade(decision, event):
 # Not self-contained: chock's guard logic lives in the sibling _chock_runtime.py, loaded from this
 # file's own folder and pinned to the sha256 of that file's bytes (CRLF read as LF), hashed before they are executed.
 # Missing, unreadable, another version, or failing to import: every call refuses (_CHOCK_RUNTIME_FAULT), never allows.
-_CHOCK_RUNTIME_PIN = '0eeedc8a36ae2b36cf2d0286ca675d7650c3c05d009a3fc83dbe1d8959a9e9e3'
+_CHOCK_RUNTIME_PIN = 'ca51f080a3584a8366220208ea1eba43809bb387629e4c0b80c0bef00d8868ee'
 
 
 def _chock_load_runtime():

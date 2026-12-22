@@ -102,7 +102,8 @@ def test_a_new_folder_ignores_itself_and_leaves_the_repo_rules_alone(tmp_path: P
 def test_a_folder_made_by_an_older_version_gets_the_file_at_the_next_write(tmp_path: Path, write) -> None:
     for name in ("state", "log"):
         (tmp_path / ".chock" / name).mkdir(parents=True)
-    assert (write(tmp_path) / ".gitignore").read_bytes() == b"*\n"
+    folder = write(tmp_path)
+    assert (folder / ".gitignore").read_bytes() == b"*\n"
 
 
 @pytest.mark.parametrize("write", WRITERS)
@@ -110,7 +111,8 @@ def test_an_existing_gitignore_is_left_alone(tmp_path: Path, write) -> None:
     for name in ("state", "log"):
         (tmp_path / ".chock" / name).mkdir(parents=True)
         (tmp_path / ".chock" / name / ".gitignore").write_bytes(b"mine\n")
-    assert (write(tmp_path) / ".gitignore").read_bytes() == b"mine\n"
+    folder = write(tmp_path)
+    assert (folder / ".gitignore").read_bytes() == b"mine\n"
 
 
 @pytest.mark.parametrize("write", WRITERS)
