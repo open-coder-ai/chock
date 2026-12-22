@@ -7,6 +7,7 @@ import re
 from collections import Counter
 
 from .testpy import functions, parametrized, parsed
+from .testtext import _blanked
 
 # >>> gate.py 09
 _NAMED_TEST_RE = re.compile(
@@ -24,6 +25,7 @@ _CHECKS_RE = re.compile(
     re.IGNORECASE,
 )
 _TABLE_RE = re.compile(r"^(?:(?:export|const|let|var) )*[\w.]+ ?(?::[^=\n]*)?= ?[\[{(]", re.MULTILINE)
+_MERGED_RE = re.compile(r"@[\w.]*parametrize\(|(?:it|test|describe)(?:\.\w+)*\.each[(`]")
 _DEFINES_RE = re.compile(r"\s*(?:export )?(?:async )?(?:def|class|function|func) (\w+)")
 _WORD_RE = re.compile(r"\w+")
 _AFFIX_RE = re.compile(r"^test_|(?:_test|_spec|\.test|\.spec|Tests?)$")
@@ -47,8 +49,6 @@ def holds_no_test(path: str, text: str) -> bool:
     base, _, ext = _split(path)
     if _NAMED_TEST_RE.search(base) or _SETUP_RE.search(path):
         return False
-    if base == "__init__.py" and not text.strip():
-        return True
     return bool(
         ext in _HELPER_EXTS
         and any(_DEFINES_RE.match(line) for line in text.split("\n"))
@@ -57,15 +57,24 @@ def holds_no_test(path: str, text: str) -> bool:
     )
 
 
+def empty_package_marker(path: str, text: str) -> bool:
+    """An `__init__.py` holding comments only."""
+    lines = [line.strip() for line in text.split("\n")]
+    return _split(path)[0] == "__init__.py" and any(lines) and all(not x or x.startswith("#") for x in lines)
+
+
+def _place(path: str) -> list[str]:
+    return [part for part in path.split("/")[:-1] if part not in _TEST_DIRS | _SOURCE_DIRS]
+
+
 def deleted_subject(path: str, deleted: list[str]) -> str | None:
     """The deleted source file in the mirrored place this test is named after."""
     _, stem, ext = _split(path)
     subject = _AFFIX_RE.sub("", stem)
-    where = [part for part in path.split("/")[:-1] if part not in _TEST_DIRS]
     for other in deleted:
         _, name, other_ext = _split(other)
         same = name == subject and (other_ext == ext or {ext, other_ext} <= _JS_FAMILY)
-        if same and [part for part in other.split("/")[:-1] if part not in _SOURCE_DIRS] == where:
+        if same and _place(other) == _place(path):
             return other
     return None
 
@@ -75,9 +84,10 @@ def seen_restructure(
 ) -> str | None:
     """What in the change could account for fewer assertions, for a person to check; None when nothing could.
 
-    `added` is the test files' new lines, `gained` and `lost` their assertions, `product` the lines removed elsewhere.
+    `added` is the test files' new lines, `gained` and `lost` their assertions, `product` the lines removed elsewhere,
+    all with comments set aside.
     """
-    if gained and any("parametrize" in line or ".each" in line for line in added):
+    if gained and any(_MERGED_RE.match(line) for line in added):
         return "tests look merged into a parametrized test"
     if gained and any((found := _DEFINES_RE.match(line)) and not found[1].startswith("test") for line in added):
         return "assertions look moved into a helper"
@@ -123,17 +133,26 @@ def returns_early(path: str, old: str, new: str) -> list[str]:
     return [f"{path}: return added before a test body"] if added else []
 
 
+def _body(func: ast.FunctionDef, lines: list[str]) -> str:
+    """A function's statements as written, comments aside. Text, so no depth of expression can stop the reading."""
+    first = func.body[0]
+    found = lines[first.lineno - 1 : func.end_lineno]
+    found[:1] = [line.encode()[first.col_offset :].decode(errors="replace") for line in found[:1]]
+    return "\n".join(line.strip() for line in found if line.strip())
+
+
 def _bodies(sources: list[tuple[str, str]], *, wanted: bool) -> dict[tuple[str, str], str]:
-    return {
-        (owner, func.name): "".join(ast.dump(stmt) for stmt in func.body)
-        for _, text in sources
-        for owner, func, collected in functions(parsed(text))
-        if collected is wanted
-    }
+    found = {}
+    for path, text in sources:
+        lines = _blanked(path, text)
+        for owner, func, collected in functions(parsed(text)):
+            if collected is wanted:
+                found[owner, func.name] = _body(func, lines)
+    return found
 
 
 def _used(sources: list[tuple[str, str]]) -> set[str]:
-    nodes = [n for _, text in sources for n in ast.walk(parsed(text))]
+    nodes = [n for _, text in sources if (tree := parsed(text)) for n in ast.walk(tree)]
     return {n.id for n in nodes if isinstance(n, ast.Name)} | {n.attr for n in nodes if isinstance(n, ast.Attribute)}
 
 
@@ -171,11 +190,19 @@ def file_uncollected(old_path: str, path: str, new: str) -> bool:
     )
 
 
-def rows_removed(old: list[tuple[str, str]], new: list[tuple[str, str]]) -> list[str]:
-    """Tests still there, under fewer parametrize rows than before."""
-    (before, _), (after, unread) = parametrized(old), parametrized(new)
-    return [
-        f"{'.'.join(filter(None, key))}: parametrize rows removed, {before[key]} before, {after[key]} now"
-        for key in sorted(before)
-        if key in after and key not in unread and after[key] < before[key]
-    ]
+def rows_removed(old: list[tuple[str, str]], new: list[tuple[str, str]]) -> tuple[list[str], list[str]]:
+    """(refused, asked) tests still there under fewer parametrize rows: asked when every value may still run."""
+    before, after = parametrized(old), parametrized(new)
+    refused, asked = [], []
+    for key, rows in sorted(before.of.items()):
+        now = after.of.get(key)
+        if now is None or key in after.unread or len(now) >= len(rows):
+            continue
+        said = f"{'.'.join(filter(None, key))}: parametrize rows removed, {len(rows)} before, {len(now)} now"
+        if key in after.fixtured:
+            asked.append(f"{said}; the test now takes a fixture with params")
+        elif set(now) == set(rows):
+            asked.append(f"{said}; only repeated rows went")
+        else:
+            refused.append(said)
+    return refused, asked

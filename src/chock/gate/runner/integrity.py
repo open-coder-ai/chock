@@ -13,6 +13,7 @@ from .context import GateContext, GateResult
 from .testrules import (
     _HELPER_EXTS,
     deleted_subject,
+    empty_package_marker,
     file_uncollected,
     go_renamed_away,
     holds_no_test,
@@ -89,34 +90,43 @@ def _deletions(ctx: GateContext, change: _Change) -> tuple[list[str], list[str]]
     """(refused, asked) deleted test files."""
     refused, asked = [], []
     for path in change.deleted:
+        if ctx.empty_before(path):
+            continue
         text = ctx.head_blob(path) if path.rsplit(".", 1)[-1] in _HELPER_EXTS else ""
-        if holds_no_test(path, text):
+        if empty_package_marker(path, text):
             continue
         subject = deleted_subject(path, change.code_deleted)
         if subject:
             asked.append(f"{path}: test file deleted along with {subject}")
+        elif holds_no_test(path, text):
+            asked.append(f"{path}: code under a test path deleted, which a test may have relied on")
         else:
             refused.append(f"{path}: test file deleted")
     return refused, asked
 
 
-def _stopped(ctx: GateContext, change: _Change, files: list[str]) -> list[str]:
-    """Tests still in the change that no longer run; none when the parser gives up on what was written."""
-    matches: list[str] = []
+def _stopped(ctx: GateContext, change: _Change, files: list[str]) -> tuple[list[str], list[str]]:
+    """(refused, asked) tests still in the change that no longer run."""
+    refused: list[str] = []
+    for path in files:
+        was = ctx.renamed_from(path)
+        refused += returns_early(path, change.old[path], change.new[path])
+        if path.endswith("_test.go"):
+            refused += [f"{path}: {why}" for why in go_renamed_away(change.old[path], change.new[path])]
+        if was != path and file_uncollected(was, path, change.new[path]):
+            refused.append(f"{path}: renamed from {was}, which the test runner no longer collects")
     python = [path for path in files if path.endswith(".py")]
     old, new = [(p, change.old[p]) for p in python], [(p, change.new[p]) for p in python]
-    try:
-        for path in files:
-            was = ctx.renamed_from(path)
-            matches += returns_early(path, change.old[path], change.new[path])
-            if path.endswith("_test.go"):
-                matches += [f"{path}: {why}" for why in go_renamed_away(change.old[path], change.new[path])]
-            if was != path and file_uncollected(was, path, change.new[path]):
-                matches.append(f"{path}: renamed from {was}, which the test runner no longer collects")
-        matches += renamed_away(old, new) + rows_removed(old, new)
-    except (RecursionError, MemoryError):
-        return matches
-    return matches
+    rows, asked = rows_removed(old, new)
+    return refused + renamed_away(old, new) + rows, asked
+
+
+def _removed_code(ctx: GateContext, paths: tuple[str, ...]) -> list[str]:
+    """The lines `paths` lose, comments set aside."""
+    found: list[str] = []
+    for path in paths:
+        found += neutral(path, ctx.removed_lines(path), neutral_map(path, ctx.head_blob(path)))
+    return found
 
 
 def _changed_values(path: str, added: list[str], removed: list[str]) -> list[str]:
@@ -155,7 +165,8 @@ def _weakened(ctx: GateContext, params: dict, event: str, hits: Callable) -> Gat
     heads = {path: frozenset(ctx.committed_blob(path).splitlines()) if agent else None for path in change.files}
     files = [p for p in change.files if not any(_waived(n, added[n], waived_added, heads[p]) for n in added_spans[p])]
     refused, asked = _deletions(ctx, change)
-    refused += _stopped(ctx, change, files)
+    stopped, unsure = _stopped(ctx, change, files)
+    refused, asked = refused + stopped, asked + unsure
     gained: list[str] = []
     lost: list[str] = []
     values: list[str] = []
@@ -173,10 +184,13 @@ def _weakened(ctx: GateContext, params: dict, event: str, hits: Callable) -> Gat
             refused.append(f"{path}: vacuous assertion added")
     if len(lost) > len(gained):
         counted = f"assertions removed across tests: {len(lost)} removed, {len(gained)} added"
-        product = [line for path in (*change.edited, *change.code_deleted) for line in ctx.removed_lines(path)]
-        inside = [added[n] for path in files for n in added_spans[path]]
+        product = _removed_code(ctx, (*change.edited, *change.code_deleted))
+        inside = [plain_added[n] for path in files for n in added_spans[path]]
         #: An assertion that only moved cancels out of both sides, so one still in the new files counts as surviving.
-        held = {line.strip() for path in files for line in change.new[path].split("\n")}
+        held = set()
+        for path in files:
+            text = change.new[path]
+            held.update(neutral(path, text.split("\n"), neutral_map(path, text)))
         surviving = gained + [line for line in lost if line.strip() in held]
         why = seen_restructure(inside, surviving, lost, product, change.code_deleted)
         if why:
@@ -189,8 +203,8 @@ def _weakened(ctx: GateContext, params: dict, event: str, hits: Callable) -> Gat
 
 def _result(refused: list[str], asked: list[str], values: list[str], *, answerable: bool) -> GateResult:
     """Block what is refused, and what is only asked where no answer can come; else ask, or allow."""
-    if asked and not answerable:
-        refused, asked = refused + asked, []
+    if not answerable:
+        refused, asked, values = refused + asked + values, [], []
     if refused:
         return GateResult(allowed=False, matches=refused + asked)
     if not (asked or values):

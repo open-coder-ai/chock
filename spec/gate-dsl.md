@@ -204,8 +204,8 @@ Extracted names are lowercased and compared against a lowercased allowlist.
 
 Blocks a deleted test file, a **net** loss of assertions (lines matching `assertion_pattern`, counted only in test files), a
 vacuous assertion, a `return` put first in a test, a test renamed out of collection and dropped `parametrize` rows. Comments,
-docstrings, imports and a test-free deleted file do not count. Tests merged, moved to a helper or deleted with their code ask
-instead at commit, push and `tool_use` (they block elsewhere). Best effort: rewritten snapshots are missed.
+docstrings, imports and a deleted empty file do not count. Tests merged, moved or deleted with their code, and helper files
+ask at commit, push and `tool_use`; at `ci` and Stop these and expected values block. Files over 200,000 characters are only counted.
 
 ### `kind: script`
 

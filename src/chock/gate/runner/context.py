@@ -206,6 +206,10 @@ class GateContext:
         """Content before the change ("" when new); a renamed path reads its old path."""
         return self._git("show", f"{self.base or 'HEAD'}:{self.renamed_from(path)}")
 
+    def empty_before(self, path: str) -> bool:
+        """Whether git holds `path` as zero bytes before the change; False when git cannot say."""
+        return self._git("cat-file", "-s", f"{self.base or 'HEAD'}:{path}").strip() == "0"
+
     def committed_blob(self, path: str) -> str:
         """The file as HEAD has it, or "" when HEAD does not."""
         return self._git("show", f"HEAD:{path}")

@@ -6,13 +6,17 @@ import ast
 import io
 import re
 import tokenize
+from functools import lru_cache
+
+from .testpy import _ANALYSIS_LIMIT, parsed
 
 # >>> gate.py 07
 #: A longer line is taken as written: nothing is set aside from it, which only ever refuses more.
 _SHORT = 500
 _HASH_EXTS = frozenset({"rb", "sh", "bash", "ex", "exs", "pl", "ps1", "yaml", "yml", "r", "bats"})
 _SLASH_EXTS = frozenset(
-    {"js", "jsx", "mjs", "cjs", "ts", "tsx", "mts", "cts", "go", "java", "kt", "cs", "rs", "swift", "c", "cc", "cpp"}
+    # Not Rust: its doc comments hold assertions that run.
+    {"js", "jsx", "mjs", "cjs", "ts", "tsx", "mts", "cts", "go", "java", "kt", "cs", "swift", "c", "cc", "cpp"}
     | {"h", "hpp", "php", "scala", "dart", "groovy"}
 )
 _JS_EXTS = frozenset({"js", "jsx", "mjs", "cjs", "ts", "tsx", "mts", "cts"})
@@ -38,11 +42,13 @@ def _is_docstring(node: ast.AST) -> bool:
     return isinstance(node.value.value, str) and ">>>" not in node.value.value
 
 
+@lru_cache(maxsize=256)
 def _py_blanked(text: str) -> list[str] | None:
     """`text`'s lines without comments and docstrings; None when the parser gives up or counts lines otherwise."""
+    tree = parsed(text)
     try:
-        return _without_prose(ast.parse(text), text)
-    except (SyntaxError, ValueError, RecursionError, MemoryError, IndexError, tokenize.TokenError):
+        return None if tree is None else _without_prose(tree, text)
+    except (SyntaxError, ValueError, IndexError, tokenize.TokenError):
         return None
 
 
@@ -84,7 +90,9 @@ def _slash_blanked(text: str) -> list[str]:
 
 def _blanked(path: str, text: str) -> list[str]:
     ext, lines = _ext(path), None
-    if ext == "py":
+    if len(text) > _ANALYSIS_LIMIT:
+        pass
+    elif ext == "py":
         lines = _py_blanked(text)
     elif ext in _SLASH_EXTS:
         lines = _slash_blanked(text)

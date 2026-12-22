@@ -4,24 +4,31 @@ from __future__ import annotations
 
 import ast
 import warnings
-from collections import Counter
 from collections.abc import Iterator
-
+from dataclasses import dataclass, field
+from functools import lru_cache
 
 # >>> gate.py 08
-def parsed(text: str) -> ast.Module:
-    """The module, or an empty one when the parser gives up on `text`."""
+#: Above this many characters a file is not analysed: its lines are counted as written.
+_ANALYSIS_LIMIT = 200_000
+
+
+@lru_cache(maxsize=256)
+def parsed(text: str) -> ast.Module | None:
+    """The module, once per text; None when it is too large or the parser gives up."""
+    if len(text) > _ANALYSIS_LIMIT:
+        return None
     try:
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
             return ast.parse(text)
     except (SyntaxError, ValueError, RecursionError, MemoryError):
-        return ast.Module(body=[], type_ignores=[])
+        return None
 
 
-def functions(tree: ast.Module) -> Iterator[tuple[str, ast.FunctionDef, bool]]:
+def functions(tree: ast.Module | None) -> Iterator[tuple[str, ast.FunctionDef, bool]]:
     """(class name or "", function, whether a runner collects it) for module functions and methods."""
-    for node in tree.body:
+    for node in tree.body if tree else ():
         owner, body = (node.name, node.body) if isinstance(node, ast.ClassDef) else ("", [node])
         for item in body:
             if isinstance(item, ast.FunctionDef | ast.AsyncFunctionDef):
@@ -29,10 +36,10 @@ def functions(tree: ast.Module) -> Iterator[tuple[str, ast.FunctionDef, bool]]:
                 yield owner, item, collected
 
 
-def _constants(tree: ast.Module) -> dict[str, ast.expr]:
+def _constants(tree: ast.Module | None) -> dict[str, ast.expr]:
     return {
         node.targets[0].id: node.value
-        for node in tree.body
+        for node in (tree.body if tree else ())
         if isinstance(node, ast.Assign) and isinstance(node.targets[0], ast.Name)
     }
 
@@ -46,25 +53,56 @@ def _table(decorator: ast.Call, named: dict) -> list[ast.expr] | None:
     return table.elts if isinstance(table, ast.List | ast.Tuple) else None
 
 
-def parametrized(sources: list[tuple[str, str]]) -> tuple[Counter[tuple[str, str]], set[tuple[str, str]]]:
-    """Rows per (class, test) over every source, and the tests whose tables cannot all be read."""
+def _shape(row: ast.expr) -> str:
+    """A row as text to compare; one too deep to write out equals no other."""
+    try:
+        return ast.dump(row)
+    except RecursionError:
+        return f"unwritable {id(row)}"
+
+
+def _has_params(func: ast.FunctionDef) -> bool:
+    """A fixture that runs its test once per value."""
+    return any(
+        isinstance(dec, ast.Call)
+        and getattr(dec.func, "attr", getattr(dec.func, "id", "")) == "fixture"
+        and any(keyword.arg == "params" for keyword in dec.keywords)
+        for dec in func.decorator_list
+    )
+
+
+@dataclass
+class Rows:
+    """What the tests of one side are run over."""
+
+    #: (class, test) -> the shape of every readable parametrize row.
+    of: dict[tuple[str, str], list[str]] = field(default_factory=dict)
+    unread: set[tuple[str, str]] = field(default_factory=set)
+    #: Tests that take a fixture with `params=`.
+    fixtured: set[tuple[str, str]] = field(default_factory=set)
+
+
+def parametrized(sources: list[tuple[str, str]]) -> Rows:
+    """The rows of every collected test over `sources`."""
     trees = [parsed(text) for _, text in sources]
     shared = {name: value for tree in trees for name, value in _constants(tree).items()}
-    rows: Counter[tuple[str, str]] = Counter()
-    unread: set[tuple[str, str]] = set()
+    fixtures = {func.name for tree in trees for _, func, _ in functions(tree) if _has_params(func)}
+    rows = Rows()
     for tree in trees:
         named = shared | _constants(tree)
         for owner, func, collected in functions(tree):
             if not collected:
                 continue
             key = (owner, func.name)
-            rows[key] += 0
+            found = rows.of.setdefault(key, [])
+            if fixtures & {arg.arg for arg in func.args.args}:
+                rows.fixtured.add(key)
             for dec in func.decorator_list:
                 if not (isinstance(dec, ast.Call) and getattr(dec.func, "attr", "") == "parametrize"):
                     continue
                 table = _table(dec, named)
                 if table is None:
-                    unread.add(key)
+                    rows.unread.add(key)
                 else:
-                    rows[key] += len(table)
-    return rows, unread
+                    found += [_shape(row) for row in table]
+    return rows

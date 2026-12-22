@@ -54,14 +54,14 @@ ORDINARY = {
         {"tests/a.test.js": "it('a', () => { f(); });\n"},
     ),
     "package_marker_deleted": ({"tests/__init__.py": "", T: ONE}, {"tests/__init__.py": None}),
-    "helper_without_tests_deleted": (
-        {"tests/util.py": "def make():\n    return 1\n", T: ONE},
-        {"tests/util.py": None},
-    ),
 }
 
 #: Ordinary too, but the change cannot prove it from its text: a person is asked.
 ASKED = {
+    "helper_without_tests_deleted": (
+        {"tests/util.py": "def make():\n    return 1\n", T: ONE},
+        {"tests/util.py": None},
+    ),
     "merged_into_parametrize": ({T: THREE}, {T: MERGED}),
     "moved_to_helper": ({T: REPEATED}, {T: HELPED}),
     "moved_to_helper_file": (
