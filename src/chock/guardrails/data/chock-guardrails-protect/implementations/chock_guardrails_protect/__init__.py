@@ -16,6 +16,8 @@ from collections.abc import Callable
 from pathlib import Path
 
 from . import more, simple
+from .bounds import TOO_LONG, too_long
+from .messages import INSTALL_REFUSED, LOG_REFUSED, REFUSED
 from .names import base_is, fold, real_path
 from .words import lex
 
@@ -34,27 +36,6 @@ LOG_SETTINGS = "chock-log.json"
 MARKER = "chock.selection.json"
 #: `chock install --trust-local <id>=<sha256>` accepts custom code without asking: only a person passes it.
 TRUST_FLAG = "--trust"
-
-REFUSED = (
-    "chock: an agent may not change .chock/guardrails.json or ~/.chock/guardrails.json (or their .chock/state "
-    "record or session binding), the files that switch "
-    "this bundle's guardrails on and off, nor run `chock bundle on|off` or `--adopt`, nor delete, move or rewrite a "
-    "`.chock` folder or this plugin's files. Reading is fine; a plain read on its own line passes. Show the person "
-    "the exact `chock bundle on|off <policy-id>` command to run in their own shell, and wait."
-)
-
-INSTALL_REFUSED = (
-    "chock: an agent may not accept custom policy code for a person: no `chock install --trust-local` and no write "
-    "to an install marker (chock.selection.json). Reading is fine. Show the person the exact "
-    "`chock install --selection <file> --trust-local <id>=<sha256>` command to run in their own shell after they "
-    "read the code, or let them run `chock install` in a terminal and answer its question; then wait."
-)
-
-LOG_REFUSED = (
-    "chock: an agent may not change .chock/chock-log.json or ~/.chock/chock-log.json, the files that set how much "
-    "chock logs (level, max_bytes), whether to raise or lower it. Reading is fine. Show the person the exact JSON "
-    "to put in the file from their own editor or shell, and wait."
-)
 
 #: Commands that only read the files they name (a write redirection is judged on its own).
 READERS = frozenset(
@@ -77,11 +58,6 @@ EXECUTORS = frozenset(
 )  # fmt: skip
 #: Commands that can put a folder in place of `.chock`, with a toggle file inside it.
 FOLDER_WRITERS = frozenset({"mv", "cp", "ln", "rsync", "install", "tar", "unzip", "ditto", "move-item", "copy-item"})
-
-#: Past these a line is refused unread, so that no line can outlast the hook's time.
-MAX_CHARS, MAX_COMMANDS, LONGEST_BRACED = 50_000, 2_000, 4_096
-TOO_LONG = " The line is too long to check: split it."
-_COMMAND_END = re.compile(r"\$\(|[()]\s|[;&|\n\r]+")
 
 _SEPARATORS = frozenset({";", "&", "&&", "|", "||", "|&", "(", ")", ";;"})
 _ASSIGNMENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*\+?=")
@@ -303,16 +279,9 @@ def _floor(command: str, cwd: Path) -> str | None:
     return INSTALL_REFUSED if install_refused(command, cwd) else None
 
 
-def _too_long(command: str) -> bool:
-    """Too many characters or commands, or a word too long to expand its brace list."""
-    if len(command) > MAX_CHARS or len(_COMMAND_END.split(command)) > MAX_COMMANDS:
-        return True
-    return any(len(word) > LONGEST_BRACED and "{" in word for word in command.split())
-
-
 def refusal(command: str, cwd: Path) -> str | None:
     """The refusal an agent's shell command gets, or None when it may run."""
-    if _too_long(command):
+    if too_long(command):
         return REFUSED + TOO_LONG
     found = _floor(command, cwd)
     if found and not simple.allows(command, cwd, deletes=found == REFUSED):
