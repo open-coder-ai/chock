@@ -8,12 +8,13 @@ folder in a command that can move a folder into place, counts, and only commands
 from __future__ import annotations
 
 import itertools
+import posixpath
 import re
 import shlex
 from collections.abc import Callable
 from pathlib import Path
 
-from .names import base_is, fold, real_path
+from .names import assembled, base_is, fold, holds_state, real_path
 
 NAME = "guardrails.json"
 #: The sha256 `chock bundle` records of the file it wrote, under `.chock/state/`: protected as the file is.
@@ -34,7 +35,8 @@ TRUST_FLAG = "--trust"
 REFUSED = (
     "chock: an agent may not change .chock/guardrails.json or ~/.chock/guardrails.json (or their .chock/state "
     "record or session binding), the files that switch "
-    "this bundle's guardrails on and off, nor run `chock bundle on|off` or `--adopt`. Reading is fine. Show the person "
+    "this bundle's guardrails on and off, nor delete or move a `.chock` or `.chock/state` folder, nor run "
+    "`chock bundle on|off` or `--adopt`. Reading is fine. Show the person "
     "the exact `chock bundle on|off <policy-id>` command to run in their own shell, and wait."
 )
 
@@ -72,6 +74,24 @@ EXECUTORS = frozenset(
 )  # fmt: skip
 #: Commands that can put a folder in place of `.chock`, with a toggle file inside it.
 FOLDER_WRITERS = frozenset({"mv", "cp", "ln", "rsync", "install", "tar", "unzip", "ditto", "move-item", "copy-item"})
+
+#: Commands that remove or move what they name.
+DELETERS = frozenset(
+    {"rm", "rmdir", "rd", "del", "erase", "unlink", "shred", "remove-item", "ri", "mv", "move", "move-item",
+     "ren", "rename", "rename-item"}
+)  # fmt: skip
+CHANGE_FOLDER = frozenset({"cd", "chdir", "pushd", "set-location", "sl"})
+#: Shells whose quoted argument is itself a command line.
+SHELLS = frozenset({"sh", "bash", "zsh", "dash", "ksh", "fish", "eval", "pwsh", "powershell", "cmd"})
+INTERPRETERS = frozenset({"python", "python3", "py", "node", "perl", "ruby", "php"})
+_DELETE_CALL = re.compile(
+    r"rmtree|rmsync|rmdir|removedirs|unlink|\b(?:remove|rename|replace|move)\w*\s*\(", re.IGNORECASE
+)
+#: Quoted literals, each quote kind read on its own so that one nested in the other is found.
+_LITERALS = (re.compile(r"'([^'\n]*)'"), re.compile(r'"([^"\n]*)"'))
+#: `chock` as a runner or installer spells it: bare, or with a version, extra or source after it.
+_CHOCK = re.compile(r"chock(?:[@=<>~!\[\s].*)?$")
+_CHOCK_MODULE = re.compile(r"-[a-z]*mchock(?:\..*)?$")
 
 _SEPARATORS = frozenset({";", "&", "&&", "|", "||", "|&", "(", ")", ";;"})
 _ASSIGNMENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*\+?=")
@@ -160,11 +180,18 @@ def _is_redirect(token: str) -> bool:
 def _bundle_switch(name: str, args: list[str]) -> bool:
     """`chock ... bundle on|off` or `bundle status --adopt`: the toggle file's writers, which only a person runs."""
     words = [name, *(a.lower() for a in args)]
-    if "chock" not in words and not any(w.endswith("/chock") for w in words):
+    if not _runs_chock(words):
         return False
     if "bundle" in words and any(w.startswith("--adopt") for w in words):
         return True
     return any(w == "bundle" and nxt in ("on", "off") for w, nxt in itertools.pairwise(words))
+
+
+def _runs_chock(words: list[str]) -> bool:
+    """Whether lower-cased words run chock: itself, a runner's spelling of it, or `python -m chock[.<module>]`."""
+    if any(_CHOCK.match(w.rsplit("/", 1)[-1].removesuffix(_EXE)) or _CHOCK_MODULE.match(w) for w in words):
+        return True
+    return any(flag.endswith("m") and w.startswith("chock.") for flag, w in itertools.pairwise(words))
 
 
 def _split_redirects(words: list[str]) -> tuple[list[str], list[str]]:
@@ -250,10 +277,68 @@ def install_refused(command: str, cwd: Path) -> bool:
     return _hidden(command, segments, ["chock", TRUST_FLAG]) or _hidden(command, segments, [MARKER])
 
 
+def _basenames(words: list[str]) -> list[str]:
+    return [w.replace("\\", "/").rsplit("/", 1)[-1].lower().removesuffix(_EXE) for w in words]
+
+
+def _reaches_state(token: str, here: str, cwd: Path) -> bool:
+    """Whether a word, read from the folder `here`, holds the toggle record and the session bindings."""
+    path = posixpath.join(here, fold(token))
+    return holds_state(fold(path)) or holds_state(real_path(path, cwd))
+
+
+def _deletes_state(segments: list[list[str]], cwd: Path) -> bool:
+    """Whether a segment removes or moves a `.chock` or `.chock/state` folder, following `cd` on the line."""
+    here = ""
+    for words in segments:
+        name, args = _command(words)
+        if name in CHANGE_FOLDER:
+            target = next((a for a in args if not a.startswith("-")), "")
+            here = posixpath.join(here, fold(target))
+            continue
+        base = _basenames(words)
+        finds = "find" in base and ("-delete" in base or not DELETERS.isdisjoint(base))
+        if name in READERS or not (finds or not DELETERS.isdisjoint(base)):
+            continue
+        # xargs takes its paths from earlier on the line
+        named = [w for s in segments for w in s] if "xargs" in base else args
+        if any(_reaches_state(t, here, cwd) for t in named):
+            return True
+    return False
+
+
+def _calls_delete_state(command: str, segments: list[list[str]], cwd: Path) -> bool:
+    """Whether an interpreter's text calls a delete or move and quotes the state folder."""
+    if not any(_command(s)[0] in INTERPRETERS for s in segments) or not _DELETE_CALL.search(command):
+        return False
+    literals = [text for pattern in _LITERALS for text in pattern.findall(command)]
+    split = {".chock", "state"} <= {fold(t) for t in literals}
+    return split or any(_reaches_state(t, "", cwd) for t in literals)
+
+
+def _inline(segments: list[list[str]]) -> list[str]:
+    """The command lines quoted as arguments to a shell."""
+    return [w for s in segments if not SHELLS.isdisjoint(_basenames(s)) for w in s if " " in w]
+
+
 def refuses(command: str, cwd: Path) -> bool:
-    """Whether an agent's shell command could write a toggle file or switch a member."""
+    """Whether an agent's shell command could write a toggle file, delete the state or switch a member.
+
+    Text only: a name built by code (`chr`, base64, `reverse`, `replace`), read from a file or the environment,
+    or written into a script that runs later is not seen.
+    """
+    views = {command, command.replace("\\", "/"), assembled(command), assembled(command.replace("\\", "/"))}
+    return any(_view_refused(view, cwd) for view in views)
+
+
+def _view_refused(command: str, cwd: Path) -> bool:
+    """`refuses` for one reading of the line."""
     segments = _segments(_tokens(command))
     if any(_segment_refused(words, cwd) or _expanded_write(words, command) for words in segments):
+        return True
+    if _deletes_state(segments, cwd) or _calls_delete_state(command, segments, cwd):
+        return True
+    if any(_view_refused(line, cwd) for line in _inline(segments)):
         return True
     named = any(name in fold(command) for name in NAMES) or any(names_toggle(t, cwd) for s in segments for t in s)
     if not named:
