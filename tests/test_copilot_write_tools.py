@@ -17,7 +17,7 @@ from types import SimpleNamespace
 from typing import Any
 
 import pytest
-from bundle_fixtures import MARKER
+from bundle_fixtures import MARKER, choose_all
 from guardrails_support import TOGGLE, build, outcomes, refused
 from multi_support import seen_through
 
@@ -70,8 +70,7 @@ def copilot(tmp_path: Path) -> tuple[Path, Path, list[str], Path]:
     (repo / WORKFLOW).write_text(BEFORE, encoding="utf-8")
     (repo / TOGGLE).parent.mkdir(parents=True)
     (repo / TOGGLE).write_text(BEFORE, encoding="utf-8")
-    home = tmp_path / "home"
-    home.mkdir()
+    home = choose_all(tmp_path / "home", plugin)
     doc = json.loads(next(plugin.rglob("hooks.json")).read_text(encoding="utf-8"))
     entries = doc["hooks"]["PreToolUse"]
     commands = [h["command"] for e in entries if _fires(e.get("matcher", ""), "create") for h in e["hooks"]]

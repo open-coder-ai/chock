@@ -132,6 +132,11 @@ def catalog_entries(selection: dict[str, Any]) -> list[dict[str, Any]]:
     return [p for p in selection["policies"] if p["from"] == CATALOG]
 
 
+def recommended(selection: dict[str, Any]) -> list[str]:
+    """The ids the selection marks as recommended, in its order."""
+    return [p["id"] for p in selection["policies"] if p.get("recommended") is True]
+
+
 def digest(selection: dict[str, Any], local: dict[str, str] | None = None) -> str:
     """A stable hash of what a selection installs: the catalog commit, each policy's pinned hash, each local hash.
 
@@ -143,4 +148,6 @@ def digest(selection: dict[str, Any], local: dict[str, str] | None = None) -> st
     parts: list[Any] = [ref, pinned]
     if local:
         parts.append(sorted(local.items()))
+    if marked := recommended(selection):
+        parts.append({"recommended": sorted(marked)})
     return hashlib.sha256(json.dumps(parts).encode("utf-8")).hexdigest()

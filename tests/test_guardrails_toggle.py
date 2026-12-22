@@ -45,8 +45,8 @@ def test_a_member_switched_off_allows_and_logs_one_line(
     monkeypatch.delenv("CHOCK_GATE_LOG")  # every log here lands in the test's own folders
     plugin, repo, commands = build(tmp_path, client)
     payload = shell(client, repo, RM)
-    assert any_refused(commands, plugin, repo, client_payloads.in_session(payload, "s1"), home), (
-        "on by default: no file at all"
+    assert not any_refused(commands, plugin, repo, client_payloads.in_session(payload, "s1"), home), (
+        "off by default: no file at all"
     )
     set_toggles(repo, {BUNDLE_ID: {GUARD_ID: "on"}})
     assert any_refused(commands, plugin, repo, client_payloads.in_session(payload, "s2"), home), "an explicit on"
@@ -63,14 +63,17 @@ def test_a_member_switched_off_allows_and_logs_one_line(
 def test_off_reaches_only_its_own_member_and_bundle(tmp_path: Path, home: Path, client: str) -> None:
     plugin, repo, commands = build(tmp_path, client)
     payload = shell(client, repo, RM)
-    set_toggles(repo, {BUNDLE_ID: {GATE_ID: "off"}, "other-bundle": {GUARD_ID: "off"}})
-    assert any_refused(commands, plugin, repo, payload, home)
+    set_toggles(repo, {BUNDLE_ID: {GATE_ID: "on"}, "other-bundle": {GUARD_ID: "on"}})
+    assert not any_refused(commands, plugin, repo, client_payloads.in_session(payload, "s1"), home)
+    set_toggles(repo, {BUNDLE_ID: {GUARD_ID: "on", GATE_ID: "off"}, "other-bundle": {GUARD_ID: "off"}})
+    assert any_refused(commands, plugin, repo, client_payloads.in_session(payload, "s2"), home)
 
 
 @pytest.mark.parametrize("client", MERGED_CLIENTS)
 def test_a_write_gate_member_switches_too(tmp_path: Path, home: Path, client: str) -> None:
     plugin, repo, commands = build(tmp_path, client)
     payload = write_call(client, repo, str(repo / "src" / "App.java"))
+    set_toggles(repo, {BUNDLE_ID: {GATE_ID: "on"}})
     if not any_refused(commands, plugin, repo, client_payloads.in_session(payload, "s1"), home):
         pytest.skip(f"{client}: the gate is judged at turn end only, not at the write")
     set_toggles(repo, {BUNDLE_ID: {GATE_ID: "off"}})
@@ -91,25 +94,25 @@ def test_a_write_gate_member_switches_too(tmp_path: Path, home: Path, client: st
         f'{{"version": 1, "bundles": {{"{BUNDLE_ID}": ["{GUARD_ID}"]}}}}',
     ],
 )
-def test_an_invalid_file_keeps_every_member_on_with_a_warning(tmp_path: Path, home: Path, text: str) -> None:
-    plugin, repo, commands = build(tmp_path, "claude")
+def test_an_invalid_file_turns_on_the_recommended_set_with_a_warning(tmp_path: Path, home: Path, text: str) -> None:
+    plugin, repo, commands = build(tmp_path, "claude", (GUARD_ID,))
     set_toggles(repo, text)
     procs = outcomes(commands, plugin, repo, shell("claude", repo, RM), home)
     assert any('"deny"' in p.stdout for p in procs)
-    warned = [p.stderr for p in procs if "every guardrail stays on" in p.stderr]
+    warned = [p.stderr for p in procs if "the recommended guardrails" in p.stderr]
     assert warned and all(len(w.strip().splitlines()) >= 1 for w in warned)
     assert not (repo / ".chock/log").exists(), "nothing was switched off, so nothing is logged"
 
 
 @pytest.mark.parametrize("client", MERGED_CLIENTS)
-def test_an_unreadable_file_keeps_every_member_on(tmp_path: Path, home: Path, client: str) -> None:
-    plugin, repo, commands = build(tmp_path, client)
+def test_an_unreadable_file_turns_on_the_recommended_set(tmp_path: Path, home: Path, client: str) -> None:
+    plugin, repo, commands = build(tmp_path, client, (GUARD_ID,))
     (repo / TOGGLE).mkdir(parents=True)
     set_toggles(home, {BUNDLE_ID: {GUARD_ID: "off"}})
-    assert any_refused(commands, plugin, repo, shell(client, repo, RM), home), "a folder governs, as all on"
+    assert any_refused(commands, plugin, repo, shell(client, repo, RM), home), "a folder is an invalid file"
 
 
-def test_the_user_file_governs_only_where_the_repository_has_none(
+def test_the_user_and_repository_files_are_added_together(
     tmp_path: Path, home: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.delenv("CHOCK_GATE_LOG")
@@ -117,16 +120,15 @@ def test_the_user_file_governs_only_where_the_repository_has_none(
     payload = shell("claude", repo, RM)
     set_toggles(home, {BUNDLE_ID: {GUARD_ID: "off"}})
     assert not any_refused(commands, plugin, repo, client_payloads.in_session(payload, "s1"), home)
-    assert (home / ".chock/log/gate-events.jsonl").is_file(), "logged beside the governing file"
+    assert (home / ".chock/log/gate-events.jsonl").is_file(), "logged beside the file that says off"
+    set_toggles(home, {BUNDLE_ID: {GUARD_ID: "on"}})
     set_toggles(repo, {})
     assert any_refused(commands, plugin, repo, client_payloads.in_session(payload, "s2"), home), (
-        "the repository's own file governs it"
+        "a repository file does not hide the user's on"
     )
     outside = tmp_path / "scratch"
     outside.mkdir()
-    assert not any_refused(
-        commands, plugin, outside, client_payloads.in_session(shell("claude", outside, RM), "s3"), home
-    )
+    assert any_refused(commands, plugin, outside, client_payloads.in_session(shell("claude", outside, RM), "s3"), home)
 
 
 def test_the_built_in_protection_cannot_be_switched_off(tmp_path: Path, home: Path) -> None:

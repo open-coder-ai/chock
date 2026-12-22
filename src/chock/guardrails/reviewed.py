@@ -38,9 +38,13 @@ def _summary(path: Path) -> str:
     try:
         toggles = toggle.read(path)
     except toggle.ToggleError as exc:
-        return f"invalid, so every guardrail stays on ({exc})"
-    off = [f"{b}/{i}" for b, members in sorted(toggles.items()) for i, s in sorted(members.items()) if s == toggle.OFF]
-    return "off: " + ", ".join(off) if off else "no member is switched off"
+        return f"invalid ({exc})"
+    named: dict[str, list[str]] = {toggle.ON: [], toggle.OFF: []}
+    for bundle, members in sorted(toggles.items()):
+        for member, state in sorted(members.items()):
+            named[state].append(f"{bundle}/{member}")
+    said = [f"{state}: {', '.join(found)}" for state, found in named.items() if found]
+    return "; ".join(said) if said else "no member is named"
 
 
 def record_reviewed(root: Path) -> None:
@@ -58,6 +62,6 @@ def record_reviewed(root: Path) -> None:
         return
     where = ref or "no remote default branch"
     print(
-        f"guardrails: {toggle.FILENAME} is not identical to {where}, so it is not recorded and every guardrail stays "
-        "on. A person reviews it and runs `chock bundle status --adopt` to honour it."
+        f"guardrails: {toggle.FILENAME} is not identical to {where}, so it is not recorded; a plugin that reads an "
+        "absent entry as on keeps every guardrail on. A person reviews it and runs `chock bundle status --adopt`."
     )
