@@ -8,13 +8,13 @@ folder in a command that can move a folder into place, counts, and only commands
 from __future__ import annotations
 
 import itertools
-import posixpath
 import re
-import shlex
 from collections.abc import Callable
 from pathlib import Path
 
-from .names import assembled, base_is, fold, holds_state, real_path
+from .deletes import SHELLS, _calls_delete_state, _deletes_state
+from .names import assembled, base_is, fold, real_path
+from .shell import _ASSIGNMENT, _EXE, READERS, _basenames, _command, _segments, _tokens
 
 NAME = "guardrails.json"
 #: The sha256 `chock bundle` records of the file it wrote, under `.chock/state/`: protected as the file is.
@@ -53,15 +53,6 @@ LOG_REFUSED = (
     "to put in the file from their own editor or shell, and wait."
 )
 
-#: Commands that only read the files they name (a write redirection is judged on its own).
-READERS = frozenset(
-    {
-        "cat", "less", "more", "head", "tail", "grep", "egrep", "fgrep", "rg", "ag", "wc", "ls", "dir", "stat",
-        "file", "diff", "cmp", "jq", "md5sum", "sha1sum", "sha256sum", "shasum", "b2sum", "echo", "printf",
-        "test", "realpath", "readlink", "basename", "dirname", "od", "xxd", "hexdump", "strings", "bat",
-        "get-content", "gc", "type", "select-string", "get-item", "get-childitem", "test-path",
-    }
-)  # fmt: skip
 #: git subcommands that leave the working tree's files as they are.
 GIT_READERS = frozenset({"status", "diff", "log", "show", "blame", "grep", "ls-files", "add", "commit", "rev-parse"})
 #: Commands that run other text: with the toggle file named anywhere in the line, they could reach it unseen.
@@ -75,27 +66,9 @@ EXECUTORS = frozenset(
 #: Commands that can put a folder in place of `.chock`, with a toggle file inside it.
 FOLDER_WRITERS = frozenset({"mv", "cp", "ln", "rsync", "install", "tar", "unzip", "ditto", "move-item", "copy-item"})
 
-#: Commands that remove or move what they name.
-DELETERS = frozenset(
-    {"rm", "rmdir", "rd", "del", "erase", "unlink", "shred", "remove-item", "ri", "mv", "move", "move-item",
-     "ren", "rename", "rename-item"}
-)  # fmt: skip
-CHANGE_FOLDER = frozenset({"cd", "chdir", "pushd", "set-location", "sl"})
-#: Shells whose quoted argument is itself a command line.
-SHELLS = frozenset({"sh", "bash", "zsh", "dash", "ksh", "fish", "eval", "pwsh", "powershell", "cmd"})
-INTERPRETERS = frozenset({"python", "python3", "py", "node", "perl", "ruby", "php"})
-_DELETE_CALL = re.compile(
-    r"rmtree|rmsync|rmdir|removedirs|unlink|\b(?:remove|rename|replace|move)\w*\s*\(", re.IGNORECASE
-)
-#: Quoted literals, each quote kind read on its own so that one nested in the other is found.
-_LITERALS = (re.compile(r"'([^'\n]*)'"), re.compile(r'"([^"\n]*)"'))
 #: `chock` as a runner or installer spells it: bare, or with a version, extra or source after it.
 _CHOCK = re.compile(r"chock(?:[@=<>~!\[\s].*)?$")
 _CHOCK_MODULE = re.compile(r"-[a-z]*mchock(?:\..*)?$")
-
-_SEPARATORS = frozenset({";", "&", "&&", "|", "||", "|&", "(", ")", ";;"})
-_ASSIGNMENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*\+?=")
-_EXE = ".exe"
 
 
 def names_toggle(token: str, cwd: Path) -> bool:
@@ -138,39 +111,6 @@ def is_toggle_path(path: str, root: Path) -> bool:
         for folded in (fold(path), real_path(path, root))
         for want in PROTECTED
     )
-
-
-def _tokens(command: str) -> list[str]:
-    """Shell words and operators; a newline separates commands. Unbalanced quotes fall back to a plain split."""
-    text = command.replace("\r", "\n").replace("\n", " ; ")
-    try:
-        lexer = shlex.shlex(text, posix=True, punctuation_chars=True)
-        lexer.whitespace_split = True
-        return list(lexer)
-    except ValueError:
-        return text.split()
-
-
-def _segments(tokens: list[str]) -> list[list[str]]:
-    segments, current = [], []
-    for token in tokens:
-        if token in _SEPARATORS:
-            segments.append(current)
-            current = []
-        else:
-            current.append(token)
-    return [s for s in [*segments, current] if s]
-
-
-def _command(words: list[str]) -> tuple[str, list[str]]:
-    """The segment's command name (lower-cased, `.exe` dropped) and its arguments, past leading assignments."""
-    rest = list(words)
-    while rest and _ASSIGNMENT.match(rest[0]):
-        rest.pop(0)
-    if not rest:
-        return "", []
-    name = rest[0].replace("\\", "/").rsplit("/", 1)[-1].lower()
-    return name.removesuffix(_EXE), rest[1:]
 
 
 def _is_redirect(token: str) -> bool:
@@ -275,45 +215,6 @@ def install_refused(command: str, cwd: Path) -> bool:
     if TRUST_FLAG in fold(command) and any(_names_chock(s) for s in segments):
         return True  # the flag set in a variable or built elsewhere on the line that runs chock
     return _hidden(command, segments, ["chock", TRUST_FLAG]) or _hidden(command, segments, [MARKER])
-
-
-def _basenames(words: list[str]) -> list[str]:
-    return [w.replace("\\", "/").rsplit("/", 1)[-1].lower().removesuffix(_EXE) for w in words]
-
-
-def _reaches_state(token: str, here: str, cwd: Path) -> bool:
-    """Whether a word, read from the folder `here`, holds the toggle record and the session bindings."""
-    path = posixpath.join(here, fold(token))
-    return holds_state(fold(path)) or holds_state(real_path(path, cwd))
-
-
-def _deletes_state(segments: list[list[str]], cwd: Path) -> bool:
-    """Whether a segment removes or moves a `.chock` or `.chock/state` folder, following `cd` on the line."""
-    here = ""
-    for words in segments:
-        name, args = _command(words)
-        if name in CHANGE_FOLDER:
-            target = next((a for a in args if not a.startswith("-")), "")
-            here = posixpath.join(here, fold(target))
-            continue
-        base = _basenames(words)
-        finds = "find" in base and ("-delete" in base or not DELETERS.isdisjoint(base))
-        if name in READERS or not (finds or not DELETERS.isdisjoint(base)):
-            continue
-        # xargs takes its paths from earlier on the line
-        named = [w for s in segments for w in s] if "xargs" in base else args
-        if any(_reaches_state(t, here, cwd) for t in named):
-            return True
-    return False
-
-
-def _calls_delete_state(command: str, segments: list[list[str]], cwd: Path) -> bool:
-    """Whether an interpreter's text calls a delete or move and quotes the state folder."""
-    if not any(_command(s)[0] in INTERPRETERS for s in segments) or not _DELETE_CALL.search(command):
-        return False
-    literals = [text for pattern in _LITERALS for text in pattern.findall(command)]
-    split = {".chock", "state"} <= {fold(t) for t in literals}
-    return split or any(_reaches_state(t, "", cwd) for t in literals)
 
 
 def _inline(segments: list[list[str]]) -> list[str]:
