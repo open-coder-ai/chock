@@ -54,6 +54,7 @@ _NO_ID = (
     "chock: this client sends no session id, so nothing is remembered: a removal from your own file counts at once."
 )
 _KEPT = "sessions already started, resumed ones included, keep it on until they end"
+_NO_TEXT = "the session-start text could not be built"
 UPGRADED = (
     "chock: this plugin was rebuilt over a 1.4 plugin, so its earlier guardrails stay on unless you had switched them "
     "off; to move it to the new rules (on only when chosen) a person runs "
@@ -164,26 +165,55 @@ def notice(members: choice.Listing, on: set[str], found: choice.Choice, trouble:
     return "\n".join(lines)
 
 
+def _session_text():
+    """Loaded at session start only, so that a fault in it never reaches a member's check."""
+    try:
+        import chock_bundle_start as module  # noqa: PLC0415 -- see the docstring
+    except ImportError:
+        from chock.guardrails import session_text as module  # noqa: PLC0415
+    return module
+
+
+def _said(speech, wheres: list[Path], session: str, *, fresh: bool) -> tuple[str, str | None]:
+    """The agent's session-start text, and the person's sentence when the members could be listed."""
+    try:
+        members = _members()
+        found = choice.chosen(wheres, members)
+        on, trouble = memory.effective(found, members, session, fresh=fresh)
+    except Exception as exc:  # noqa: BLE001 -- the member checks keep every member on, and this says why
+        return f"chock: {_NO_LIST} ({type(exc).__name__}).", None
+    said = notice(members, on, found, trouble)
+    person = speech.person_line(len(on), len(members.ids), recommended=bool(members.recommended))
+    return f"{said}\n{_NO_ID}" if session == ts.SESSION_UNKNOWN else said, person
+
+
 def start(argv: list[str], payload: bytes) -> None:
-    """Session start: the adapter (`argv`: it) logs its heartbeat; the session notes what is on and is told."""
+    """Session start: the adapter (`argv`: it) logs its heartbeat; the session notes what is on and is told.
+
+    The text leaves in the client's documented field (`session_text`): most adapters drop a session start's context.
+    """
     adapter, wheres, session = _adapter(argv[0]), _wheres(payload), session_id(payload)
-    heartbeat = adapter.handle
+    heartbeat, respond = adapter.handle, adapter.respond
     fresh = ts.document(payload).get("source") != SOURCE_COMPACT  # a compaction continues the session it is in
+    spoken: list[str] = []
 
     def handle(event):
         decision = heartbeat(event)
         if decision is not None or getattr(event, "event", "") != "session_start":
             return decision
         try:
-            members = _members()
-            found = choice.chosen(wheres, members)
-            on, trouble = memory.effective(found, members, session, fresh=fresh)
-        except Exception as exc:  # noqa: BLE001 -- the member checks keep every member on, and this says why
-            return adapter.Decision.allow(context=f"chock: {_NO_LIST} ({type(exc).__name__}).")
-        said = notice(members, on, found, trouble)
-        return adapter.Decision.allow(context=f"{said}\n{_NO_ID}" if session == ts.SESSION_UNKNOWN else said)
+            speech = _session_text()
+            text, person = _said(speech, wheres, session, fresh=fresh)
+            found = speech.fields(adapter.AGENT)
+            if found:
+                spoken.append(speech.body(found, text, person))
+        except Exception as exc:  # noqa: BLE001 -- a session start says nothing rather than refusing
+            sys.stderr.write(f"chock: {_NO_TEXT} ({type(exc).__name__}).\n")
+            return None
+        return adapter.Decision.allow(context=text)
 
     adapter.handle = handle
+    adapter.respond = lambda decision, event: (spoken[0], 0) if spoken else respond(decision, event)
     sys.argv = list(argv)
     adapter.main()
 
@@ -224,6 +254,7 @@ def wrapped(argv: list[str], payload: bytes) -> list[str]:
 
 def main() -> None:
     """Hook entry: decide on or off, then run the client's adapter in this process on the same payload."""
+    mode = sys.argv[1:2]
     try:
         payload = sys.stdin.buffer.read()
         sys.stdin = io.TextIOWrapper(io.BytesIO(payload), encoding="utf-8")
@@ -238,6 +269,9 @@ def main() -> None:
     except (Exception, SystemExit) as exc:  # the adapter answers its own faults; these never answered
         if isinstance(exc, SystemExit) and isinstance(exc.code, (int, type(None))):
             raise
+        if mode == [SESSION_START]:  # nothing is being judged, so there is nothing to refuse
+            sys.stderr.write(f"chock: {_NO_TEXT} ({type(exc).__name__}).\n")
+            return
         sys.stderr.write(f"chock: the guardrails wrapper failed ({type(exc).__name__}: {exc}), so it refuses.\n")
         sys.exit(_BLOCKING_EXIT)
 

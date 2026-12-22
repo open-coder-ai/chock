@@ -1,0 +1,29 @@
+{
+  "claude_code": {
+    "context": ["hookSpecificOutput", "additionalContext"],
+    "person": "systemMessage",
+    "url": "https://code.claude.com/docs/en/hooks",
+    "witnessed": false
+  },
+  "codex_cli": {
+    "context": ["hookSpecificOutput", "additionalContext"],
+    "person": "systemMessage",
+    "url": "https://learn.chatgpt.com/docs/hooks",
+    "witnessed": false
+  },
+  "cursor": {
+    "context": ["additional_context"],
+    "url": "https://cursor.com/docs/hooks",
+    "witnessed": false
+  },
+  "vscode_copilot": {
+    "context": ["additionalContext"],
+    "url": "https://docs.github.com/en/copilot/reference/hooks-reference",
+    "witnessed": false
+  },
+  "devin": {
+    "context": ["hookSpecificOutput", "additionalContext"],
+    "url": "https://docs.devin.ai/cli/extensibility/hooks/lifecycle-hooks",
+    "witnessed": false
+  }
+}
