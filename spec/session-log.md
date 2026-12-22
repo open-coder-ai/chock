@@ -102,14 +102,14 @@ like the tool-call log (500 records, 7 days).
 |-----|------|-------|
 | `ts`, `session_id` | string | as above |
 | `phase` | string | `stop` |
-| `policy` | string | the Stop gate's policy id |
+| `policy` | string | the count's key: the policy id for a compiled gate; for a plugin's gate, `<folder name>/<16-hex digest of the gate's folder>`, one per bundle and member |
 | `turn` | string or null | the vendor's turn id: Codex `turn_id`, Cursor `generation_id`; records of other turns are ignored |
 | `reentry` | integer | `0` for a turn's first Stop, then one more per re-entry |
 | `anchor` | boolean | on a re-entry: the count restarted here because the earlier records were missing or damaged |
 | `findings` | list of strings | one 16-hex digest per flagged file, of its path and content; never either one |
 | `verdict` | string | `block`, `allow` or `warn` |
 
-A re-entry counts only an unbroken run of well-formed records of this session and policy (and
+A re-entry counts only an unbroken run of well-formed records of this session and `policy` key (and
 turn) back to a `reentry: 0` or `anchor` record. Anything else is `untracked`: refused again and
 anchored, or, when the ledger cannot be written and the client sends no count of its own, the turn
 ends at once with the warning. Cursor's `loop_count` is believed over the ledger.
