@@ -24,6 +24,10 @@ _JS_EXTS = frozenset({"js", "jsx", "mjs", "cjs", "ts", "tsx", "mts", "cts"})
 _PY_IMPORT_RE = re.compile(r"(?:from [\w.]+ )?import [\w.,*() ]+")
 _JS_IMPORT_RE = re.compile(r"""import [^;=()'"]*['"][^'"();]*['"];?""")
 _JS_REQUIRE_RE = re.compile(r"""(?:const|let|var) [^;=()'"]*=[ ]?require\(['"][^'"();]*['"]\);?""")
+_RELATIVE_RE = re.compile(
+    r"""(?:^[ \t]*(?:import\b[^'"\n;()]*?|\}[ \t]*from[ \t]*)|\b(?:require|import)\([ \t]*)['"](\.[^'"\n]*)['"]""",
+    re.MULTILINE,
+)
 _NODE_REQUIRE_RE = re.compile(r"\brequire\.(?:resolve|cache|main|extensions|context)\b")
 _LITERAL_RE = re.compile(
     r""""(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`"""
@@ -69,9 +73,25 @@ def _without_prose(tree: ast.Module, text: str) -> list[str]:
     return lines
 
 
+def _acts(comment: str) -> bool:
+    """A comment a tool reads: a TypeScript directive, or the output a Go example expects."""
+    return comment.lstrip("/ *!").lower().startswith(("@ts-", "output:", "unordered output:"))
+
+
+def _line_comments_blanked(lines: list[str]) -> list[str]:
+    """`lines` without whole-line `//` comments, keeping the ones a tool reads and what follows an expected output."""
+    found, output = [], False
+    for line in lines:
+        bare = line.strip()
+        comment = bare.startswith("//")
+        output = comment and (output or (_acts(bare) and "@ts-" not in bare.lower()))
+        found.append("" if comment and not (output or _acts(bare)) else line)
+    return found
+
+
 def _slash_blanked(text: str) -> list[str]:
     """Blank whole-line `//` and `/* */` comments; a comment opening after code is left alone."""
-    lines = ["" if line.lstrip().startswith("//") else line for line in text.split("\n")]
+    lines = _line_comments_blanked(text.split("\n"))
     opened = None
     for at, line in enumerate(lines):
         bare = line.strip()
@@ -83,7 +103,8 @@ def _slash_blanked(text: str) -> list[str]:
         if at > opened and not bare.startswith("*"):
             opened = None
         elif end >= 0:
-            lines[opened : at + 1] = [""] * (at - opened) + [bare[end + 2 :]]
+            if not any(_acts(found.strip()) for found in lines[opened : at + 1]):
+                lines[opened : at + 1] = [""] * (at - opened) + [bare[end + 2 :]]
             opened = None
     return lines
 
@@ -97,8 +118,16 @@ def _blanked(path: str, text: str) -> list[str]:
     elif ext in _SLASH_EXTS:
         lines = _slash_blanked(text)
     elif ext in _HASH_EXTS:
-        lines = ["" if line.lstrip().startswith("#") else line for line in text.split("\n")]
+        # `#{` opening a line is interpolation inside a string, not a comment.
+        lines = ["" if line.lstrip()[:2] != "#{" and line.lstrip()[:1] == "#" else line for line in text.split("\n")]
     return text.split("\n") if lines is None else lines
+
+
+def relative_imports(path: str, text: str) -> set[str]:
+    """The relative paths a JavaScript file imports or requires: a module loaded so may register tests."""
+    if _ext(path) not in _JS_EXTS:
+        return set()
+    return set(_RELATIVE_RE.findall("\n".join(_blanked(path, text))))
 
 
 def _plain(path: str, line: str) -> str:

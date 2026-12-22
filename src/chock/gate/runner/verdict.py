@@ -293,7 +293,7 @@ def _conclude(
     if verdict == ACTION_BLOCK:
         _report_refusal(result, spec, judged, signal, policy_id)
         return 1, verdict
-    if verdict == ACTION_ASK and event in _GIT_EVENTS:
+    if verdict == ACTION_ASK and event not in (*AGENT_EVENTS, "ci"):  # any other name fails closed
         print(_reason(result, spec, judged, policy_id), file=sys.stderr)
         print(_ask_refusal(policy_id, signal), file=sys.stderr)
         return 1, verdict

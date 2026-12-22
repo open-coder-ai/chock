@@ -194,14 +194,17 @@ def rows_removed(old: list[tuple[str, str]], new: list[tuple[str, str]]) -> tupl
     """(refused, asked) tests still there under fewer parametrize rows: asked when every value may still run."""
     before, after = parametrized(old), parametrized(new)
     refused, asked = [], []
-    for key, rows in sorted(before.of.items()):
+    for key, tables in sorted(before.of.items()):
         now = after.of.get(key)
-        if now is None or key in after.unread or len(now) >= len(rows):
+        if now is None or key in after.unread:
             continue
-        said = f"{'.'.join(filter(None, key))}: parametrize rows removed, {len(rows)} before, {len(now)} now"
+        had, has = sum(map(len, tables)), sum(map(len, now))
+        if has >= had:
+            continue
+        said = f"{'.'.join(filter(None, key))}: parametrize rows removed, {had} before, {has} now"
         if key in after.fixtured:
             asked.append(f"{said}; the test now takes a fixture with params")
-        elif set(now) == set(rows):
+        elif set().union(*now) == set().union(*tables):
             asked.append(f"{said}; only repeated rows went")
         else:
             refused.append(said)

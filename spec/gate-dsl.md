@@ -202,10 +202,11 @@ Extracted names are lowercased and compared against a lowercased allowlist.
 | `allowlist_pragma` | no | string | regex matched on a line; a match on an added line skips that file's counting entirely; on an agent commit and at `tool_use`, only a waiver already in HEAD is honoured |
 | `ask_on_changed_expected` | no | boolean | off unless set; asks (never blocks) when an assertion changes only in its literals and the change holds no non-test, non-doc file |
 
-Blocks a deleted test file, a **net** loss of assertions (lines matching `assertion_pattern`, counted only in test files), a
-vacuous assertion, a `return` put first in a test, a test renamed out of collection and dropped `parametrize` rows. Comments,
-docstrings, imports and a deleted empty file do not count. Tests merged, moved or deleted with their code, and helper files
-ask at commit, push and `tool_use`; at `ci` and Stop these and expected values block. Files over 200,000 characters are only counted.
+Blocks a deleted test file, a **net** loss of assertions (matching lines in test files), a vacuous assertion, a `return` put first in a test,
+a test renamed out of collection and dropped `parametrize` rows. Comments, docstrings, imports and a deleted empty file do not count. Tests merged, moved or deleted
+with their code, and helper files, ask at commit, push and `tool_use`; at `ci` and Stop these and expected values block. A file over 200,000 characters, or over 100 test files, is only counted.
+Still misses: a comment-like line in a multi-line string, template literal or YAML block scalar; a block comment closed on a `//` line; code in a docstring without `>>>`; skip markers,
+`if False:`, `or True`, widened `raises`, runner ignore settings, a NUL byte, rewritten snapshots, a test renamed and edited at once, multi-line expected values.
 
 ### `kind: script`
 

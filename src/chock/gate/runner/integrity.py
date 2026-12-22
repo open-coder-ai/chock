@@ -22,7 +22,7 @@ from .testrules import (
     rows_removed,
     seen_restructure,
 )
-from .testtext import masked, neutral, neutral_map
+from .testtext import masked, neutral, neutral_map, relative_imports
 
 # >>> gate.py 10
 _DOC_RE = re.compile(r"\.(?:md|mdx|rst|adoc)$|(?:^|/)docs?/", re.IGNORECASE)
@@ -32,6 +32,8 @@ _ASK_MESSAGE = (
     "Tests were removed or moved and the change does not prove it harmless. Each line below says what was seen. "
     "Confirm the same cases are still tested."
 )
+#: Above this many files a side is not analysed, so the work never grows past what plain counting costs.
+_FILE_LIMIT = 100
 _EXPECTED_MESSAGE = (
     "A test's expected value changed and no product file did. Confirm the new value is right. Any product edit "
     "in the same change silences this check, so it does not show the value is right."
@@ -66,6 +68,8 @@ class _Change:
     code_deleted: list[str]
     old: dict[str, str] = field(default_factory=dict)
     new: dict[str, str] = field(default_factory=dict)
+    #: False above the file limit: no file is read, and only the changed lines are counted, as written.
+    analysed: bool = True
 
 
 def _read(ctx: GateContext, params: dict, hits: Callable) -> _Change:
@@ -81,13 +85,41 @@ def _read(ctx: GateContext, params: dict, hits: Callable) -> _Change:
         edited=[path for path in product if path in changed],
         code_deleted=[path for path in deleted if path in product],
     )
-    change.old = {path: ctx.head_blob(path) for path in change.files}
-    change.new = {path: ctx.staged_blob(path) for path in change.files}
+    change.analysed = len(change.files) + len(change.deleted) <= _FILE_LIMIT
+    change.old = {path: ctx.head_blob(path) if change.analysed else "" for path in change.files}
+    change.new = {path: ctx.staged_blob(path) if change.analysed else "" for path in change.files}
     return change
+
+
+def _sides(
+    ctx: GateContext, change: _Change, added: tuple[dict, list[str]], removed: tuple[dict, list[str]]
+) -> tuple[list[str], list[str]]:
+    """The changed lines with comments and imports set aside, each side read in the language its path names."""
+    plain_added, plain_removed = list(added[1]), list(removed[1])
+    for path in change.files if change.analysed else []:
+        for out, (spans, lines), name, side in (
+            (plain_added, added, path, change.new),
+            (plain_removed, removed, ctx.renamed_from(path), change.old),
+        ):
+            span = spans[path]
+            out[span.start : span.stop] = neutral(name, [lines[n] for n in span], neutral_map(name, side[path]))
+    return plain_added, plain_removed
+
+
+def _dropped_imports(ctx: GateContext, change: _Change, files: list[str]) -> list[str]:
+    """Modules a test file loaded by relative path and no longer does."""
+    found = []
+    for path in files if change.analysed else []:
+        was = relative_imports(ctx.renamed_from(path), change.old[path])
+        for gone in sorted(was - relative_imports(path, change.new[path])):
+            found.append(f"{path}: no longer imports {gone}, which may register tests")
+    return found
 
 
 def _deletions(ctx: GateContext, change: _Change) -> tuple[list[str], list[str]]:
     """(refused, asked) deleted test files."""
+    if not change.analysed:
+        return [f"{path}: test file deleted" for path in change.deleted], []
     refused, asked = [], []
     for path in change.deleted:
         if ctx.empty_before(path):
@@ -118,13 +150,15 @@ def _stopped(ctx: GateContext, change: _Change, files: list[str]) -> tuple[list[
     python = [path for path in files if path.endswith(".py")]
     old, new = [(p, change.old[p]) for p in python], [(p, change.new[p]) for p in python]
     rows, asked = rows_removed(old, new)
+    if rows and any(path.endswith(".py") for path in change.edited):
+        rows, asked = [], asked + [f"{row}; product code changed too" for row in rows]
     return refused + renamed_away(old, new) + rows, asked
 
 
 def _removed_code(ctx: GateContext, paths: tuple[str, ...]) -> list[str]:
-    """The lines `paths` lose, comments set aside."""
+    """The lines `paths` lose, comments set aside; none above the file limit, so nothing there explains a removal."""
     found: list[str] = []
-    for path in paths:
+    for path in paths if len(paths) <= _FILE_LIMIT else ():
         found += neutral(path, ctx.removed_lines(path), neutral_map(path, ctx.head_blob(path)))
     return found
 
@@ -149,14 +183,7 @@ def _weakened(ctx: GateContext, params: dict, event: str, hits: Callable) -> Gat
     change = _read(ctx, params, hits)
     added_spans, added = _lines(change.files, ctx.net_added_lines)
     removed_spans, removed = _lines(change.files, ctx.removed_lines)
-    plain_added, plain_removed = [""] * len(added), [""] * len(removed)
-    for path in change.files:
-        for out, spans, lines, side in (
-            (plain_added, added_spans, added, change.new),
-            (plain_removed, removed_spans, removed, change.old),
-        ):
-            span = spans[path]
-            out[span.start : span.stop] = neutral(path, [lines[n] for n in span], neutral_map(path, side[path]))
+    plain_added, plain_removed = _sides(ctx, change, (added_spans, added), (removed_spans, removed))
     assertion, dummy_pattern = params["assertion_pattern"], params.get("dummy_assertion_pattern")
     jobs = [(assertion, plain_added), (assertion, plain_removed), (pragma, added), (pragma, removed)]
     jobs.append((dummy_pattern, added))
@@ -166,7 +193,7 @@ def _weakened(ctx: GateContext, params: dict, event: str, hits: Callable) -> Gat
     files = [p for p in change.files if not any(_waived(n, added[n], waived_added, heads[p]) for n in added_spans[p])]
     refused, asked = _deletions(ctx, change)
     stopped, unsure = _stopped(ctx, change, files)
-    refused, asked = refused + stopped, asked + unsure
+    refused, asked = refused + stopped, asked + unsure + _dropped_imports(ctx, change, files)
     gained: list[str] = []
     lost: list[str] = []
     values: list[str] = []
@@ -192,7 +219,8 @@ def _weakened(ctx: GateContext, params: dict, event: str, hits: Callable) -> Gat
             text = change.new[path]
             held.update(neutral(path, text.split("\n"), neutral_map(path, text)))
         surviving = gained + [line for line in lost if line.strip() in held]
-        why = seen_restructure(inside, surviving, lost, product, change.code_deleted)
+        gone = change.code_deleted if len(change.code_deleted) <= _FILE_LIMIT else []
+        why = seen_restructure(inside, surviving, lost, product, gone) if change.analysed else None
         if why:
             asked.append(f"{counted}; {why}")
         else:

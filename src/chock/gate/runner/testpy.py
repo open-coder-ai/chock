@@ -75,8 +75,8 @@ def _has_params(func: ast.FunctionDef) -> bool:
 class Rows:
     """What the tests of one side are run over."""
 
-    #: (class, test) -> the shape of every readable parametrize row.
-    of: dict[tuple[str, str], list[str]] = field(default_factory=dict)
+    #: (class, test) -> the row shapes of each readable parametrize table, shared by the tests that use it.
+    of: dict[tuple[str, str], list[tuple[str, ...]]] = field(default_factory=dict)
     unread: set[tuple[str, str]] = field(default_factory=set)
     #: Tests that take a fixture with `params=`.
     fixtured: set[tuple[str, str]] = field(default_factory=set)
@@ -88,6 +88,7 @@ def parametrized(sources: list[tuple[str, str]]) -> Rows:
     shared = {name: value for tree in trees for name, value in _constants(tree).items()}
     fixtures = {func.name for tree in trees for _, func, _ in functions(tree) if _has_params(func)}
     rows = Rows()
+    shapes: dict[int, tuple[str, ...]] = {}
     for tree in trees:
         named = shared | _constants(tree)
         for owner, func, collected in functions(tree):
@@ -103,6 +104,8 @@ def parametrized(sources: list[tuple[str, str]]) -> Rows:
                 table = _table(dec, named)
                 if table is None:
                     rows.unread.add(key)
-                else:
-                    found += [_shape(row) for row in table]
+                    continue
+                if id(table) not in shapes:
+                    shapes[id(table)] = tuple(_shape(row) for row in table)
+                found.append(shapes[id(table)])
     return rows
