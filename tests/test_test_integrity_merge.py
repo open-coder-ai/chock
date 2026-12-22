@@ -156,6 +156,20 @@ def test_assertions_main_added_do_not_pay_for_a_removal(tmp_path: Path) -> None:
     assert judged(tmp_path, repo) == "block"
 
 
+def test_a_lookalike_from_main_does_not_hide_a_deletion(tmp_path: Path) -> None:
+    """git pairs a file the person deletes with a similar one main added, as a rename."""
+    body = "".join(f"    assert b({n}) == {n}\n" for n in range(8))
+    lookalike = "tests/test_b_copy.py"
+    repo = forked(
+        tmp_path,
+        {lookalike: "def test_b():\n" + body.replace("    assert b(7) == 7\n", "")},
+        files={A: TEST_A, B: "def test_b():\n" + body},
+    )
+    merging(repo, "main")
+    resolve(repo, {B: None})
+    assert judged(tmp_path, repo) == "block"
+
+
 def test_a_test_the_branch_added_is_not_on_main(tmp_path: Path) -> None:
     repo = forked(tmp_path, {"app2.py": "z = 1\n"}, on_topic={C: TEST_A})
     merging(repo, "main")

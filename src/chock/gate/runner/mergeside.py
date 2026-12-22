@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import contextlib
 import os
 import re
 from pathlib import Path
@@ -55,13 +54,21 @@ def _taken_from(ctx: GateContext, head: str, default: str) -> set[str]:
     return one_sided - _differs(ctx, "--cached", head) - _differs(ctx, "--cached", default)
 
 
+def _hiding(ctx: GateContext, taken: set[str]) -> set[str]:
+    """Those of `taken` git pairs with a file that is not: setting one aside would take that file's deletion with it."""
+    listed = ctx._listing("diff", "--cached", "-M", "--name-status", "--diff-filter=R", options=(_NO_REPLACE,))
+    return {new for old, new in zip(listed[1::3], listed[2::3], strict=True) if old not in taken}
+
+
 def merged_from_default(ctx: GateContext) -> set[str]:
     """Paths whose whole change is the merge bringing in what origin's default branch already holds."""
     taken: set[str] = set()
-    with contextlib.suppress(ListingError):
+    try:
         for head in _merge_heads(ctx):
             for ref in _DEFAULT_REFS:
                 default = _commit_id(ctx, ref)
                 if default and ctx._git(_NO_REPLACE, "merge-base", head, default).strip() == head:
                     taken |= _taken_from(ctx, head, default)
-    return taken
+        return taken - _hiding(ctx, taken) if taken else taken
+    except ListingError:
+        return set()
