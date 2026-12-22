@@ -25,12 +25,12 @@ NAME, COUNT, TIER = 13, 12, 12
 #: (drawn in `palette.NEUTRAL` instead -- absence is never the pale end of a ramp).
 TIER_INDEX = {
     Surface.AMBIENT_RULE: 0,
-    Surface.GIT_HOOK: 1,
-    Surface.CI_GATE: 1,
-    Surface.PRE_TOOL_USE: 2,
-    Surface.STOP: 2,
-    Surface.PROMPT_SUBMIT: 2,
-    Surface.AGENT_HOOKS: 2,
+    Surface.GIT_HOOK: 2,
+    Surface.CI_GATE: 2,
+    Surface.PRE_TOOL_USE: 1,
+    Surface.STOP: 1,
+    Surface.PROMPT_SUBMIT: 1,
+    Surface.AGENT_HOOKS: 1,
     Surface.MANAGED_SETTING: None,
     Surface.GATEWAY: None,
     Surface.MCP_GATEWAY: None,
@@ -41,16 +41,16 @@ PHRASE = {
     Surface.AMBIENT_RULE: "advisory only",
     Surface.GIT_HOOK: "enforced at commit",
     Surface.CI_GATE: "enforced at commit",
-    Surface.PRE_TOOL_USE: "enforced in-agent",
+    Surface.PRE_TOOL_USE: "in-agent, best-effort",
     Surface.STOP: "backstop, no grade",
     Surface.PROMPT_SUBMIT: "in-agent, untested",
-    Surface.AGENT_HOOKS: "enforced in-agent",
+    Surface.AGENT_HOOKS: "in-agent, best-effort",
     Surface.MANAGED_SETTING: "compiled, not installed",
     Surface.GATEWAY: "modelled, not emitted",
     Surface.MCP_GATEWAY: "emits, not yet credited",
 }
 
-TIER_NAME = ("advisory", "enforced at commit", "enforced in-agent")
+TIER_NAME = ("advisory", "in-agent, best-effort", "enforced at commit")
 
 
 #: Reading order, three rows that each mean something: the floor every agent gets, the
@@ -128,9 +128,9 @@ def render(t, _name):
         f"A fan-out diagram: one chock policy compiles into {len(Surface)} enforcement surfaces. "
         f"All {n_names} supported agent names get the advisory ambient rule and the two "
         f"commit-time gates, git hook and CI gate. {_surface_count(Surface.PRE_TOOL_USE)} also "
-        "get a native pre-tool-use hook, enforced live in the agent, and "
+        "get a native pre-tool-use hook, best-effort in the agent, and "
         f"{_surface_count(Surface.AGENT_HOOKS)} (vscode, copilot -- one underlying vendor) get "
-        f"chock's own agent-hooks file, also enforced in-agent. {_surface_count(Surface.PROMPT_SUBMIT)} "
+        f"chock's own agent-hooks file, also best-effort in the agent. {_surface_count(Surface.PROMPT_SUBMIT)} "
         "get a prompt-submit hook that can refuse a prompt, witnessed live in Claude Code and untested in the others. "
         f"{_surface_count(Surface.STOP)} "
         "get an end-of-turn hook that reads what the turn wrote: a backstop for what a pre-tool "
@@ -152,13 +152,15 @@ def render(t, _name):
 
     cx = (COLS[0] + COLS[-1]) / 2
     previous = POLICY_Y + POLICY_H
+    nodes = ""
     for row, bus_y, row_y in zip(ROWS, BUS_Y, ROW_Y, strict=True):
         cols, width = _columns(len(row))
         svg += _wire(cx, previous, cx, bus_y, a)
         svg += _wire(cols[0], bus_y, cols[-1], bus_y, a)
         for x, surface in zip(cols, row, strict=True):
-            svg += _node(x, row_y, surface, t, width)
+            nodes += _node(x, row_y, surface, t, width)
         previous = bus_y
+    svg += nodes
 
     legend_y = 550
     svg += p.text(20, legend_y, "Fill:", t["secondary"], 12, weight="600")
