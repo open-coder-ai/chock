@@ -11,7 +11,7 @@ from pathlib import Path
 import pytest
 from bundle_fixtures import BUNDLE_ID, hook_commands, make_members, project
 from guardrails_support import any_refused, shell, write_call
-from test_bundle_off_by_default import ON_BOTH, O, R, World, choice
+from test_bundle_off_by_default import ON_BOTH, Driven, O, R, choice
 
 from chock.guardrails import add, cli
 from chock.guardrails.plugin import MEMBERS
@@ -21,11 +21,17 @@ from chock.install import package, place
 CLIENT = "claude-code"
 
 
-class Rebuilt(World):
-    """A World whose plugin is put there by `chock install`, so that a second install replaces the first."""
+class Rebuilt(Driven):
+    """A world whose plugin is put there by `chock install`, so that a second install replaces the first."""
 
     def __init__(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-        super().__init__(tmp_path)
+        self.client = "claude"
+        self.catalog = tmp_path / "catalog"
+        self.members = make_members(self.catalog)
+        self.repo = project(tmp_path)
+        self.commands = []
+        self.home = tmp_path / "home"
+        self.home.mkdir()
         for variable in ("HOME", "USERPROFILE"):
             monkeypatch.setenv(variable, str(self.home))
         monkeypatch.chdir(self.repo)
@@ -33,12 +39,6 @@ class Rebuilt(World):
         monkeypatch.setattr(install_cli, "_members", lambda *_args: self.members)
         self.dest = place.default_dest(CLIENT)
         self.plugin = place.plugin_dir(CLIENT, self.dest, BUNDLE_ID)
-
-    def built(self, tmp_path: Path, recommended: tuple[str, ...]) -> tuple[Path, Path, list[str]]:
-        """Nothing is built until `install`."""
-        self.catalog = tmp_path / "catalog"
-        self.members = make_members(self.catalog)
-        return tmp_path, project(tmp_path), []
 
     def install(self) -> list[str]:
         chosen = {

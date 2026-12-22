@@ -29,18 +29,14 @@ def choice(*ids: str, off: tuple[str, ...] = ()) -> str:
     return json.dumps({"version": 1, "bundles": {BUNDLE_ID: {**dict.fromkeys(ids, "on"), **dict.fromkeys(off, "off")}}})
 
 
-class World:
-    """A built plugin, a repository and a home folder, driven through the plugin's own hook commands."""
+class Driven:
+    """A plugin, a repository and a home folder, driven through the plugin's own hook commands."""
 
-    def __init__(self, tmp_path: Path, client: str = "claude", recommended: tuple[str, ...] = (GUARD_ID,)) -> None:
-        self.client = client
-        self.plugin, self.repo, self.commands = self.built(tmp_path, recommended)
-        self.home = tmp_path / "home"
-        self.home.mkdir()
-
-    def built(self, tmp_path: Path, recommended: tuple[str, ...]) -> tuple[Path, Path, list[str]]:
-        """(plugin folder, project repo, hook commands) of the plugin this world drives."""
-        return build(tmp_path, self.client, recommended)
+    client: str
+    plugin: Path
+    repo: Path
+    home: Path
+    commands: list[str]
 
     def path(self, scope: str) -> Path:
         return (self.repo if scope == "repo" else self.home) / TOGGLE
@@ -87,6 +83,16 @@ class World:
     def stop_message(self, session: str) -> str:
         proc = self._stop(session)
         return proc.stdout + proc.stderr
+
+
+class World(Driven):
+    """A plugin built straight into the test's own folder."""
+
+    def __init__(self, tmp_path: Path, client: str = "claude", recommended: tuple[str, ...] = (GUARD_ID,)) -> None:
+        self.client = client
+        self.plugin, self.repo, self.commands = build(tmp_path, client, recommended)
+        self.home = tmp_path / "home"
+        self.home.mkdir()
 
 
 @pytest.fixture
