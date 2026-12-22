@@ -122,6 +122,16 @@ def chosen(starts: list[Path], members: Listing) -> Choice:
     return Choice(on & set(members.ids), bad, offs, uncommitted)
 
 
+def self_ignore(state: Path) -> None:
+    """Give a real `.chock/state` folder a `.gitignore` of `*`, leaving one that is there alone. Never raises."""
+    if state.name != "state" or state.parent.name != ".chock":
+        return
+    if os.path.islink(state) or os.path.islink(state.parent) or not os.path.isdir(state):
+        return
+    with contextlib.suppress(OSError), open(state / ".gitignore", "x", encoding="utf-8", newline="\n") as out:
+        out.write("*\n")
+
+
 def _note(bundle: str, session: str) -> Path:
     return user_path().parent / "state" / NOTE.format(bundle=bundle, session=session)
 

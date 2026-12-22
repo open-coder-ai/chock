@@ -80,6 +80,7 @@ def record(path: Path) -> None:
         toggle.record_path(path).unlink(missing_ok=True)
     else:
         _atomic(toggle.record_path(path), now + "\n")
+        choice.self_ignore(toggle.record_path(path).parent)
 
 
 def _write(path: Path, toggles: dict[str, dict[str, str]]) -> None:

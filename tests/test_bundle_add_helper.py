@@ -186,6 +186,31 @@ def test_a_deleted_repo_file_is_rebuilt_from_head_plus_the_new_id(tmp_path: Path
     assert toggle.read(w.path("repo")) == {BUNDLE_ID: {REC: "on", OPT: "on"}}
 
 
+def test_the_state_folder_ignores_itself_and_the_choice_file_stays_visible(tmp_path: Path, plugin: Path) -> None:
+    w = World(tmp_path, plugin)
+    assert w.run(REC, "--scope", "repo").returncode == 0
+    ignore = w.path("repo").parent / "state/.gitignore"
+    assert ignore.read_text(encoding="utf-8") == "*\n"
+    listed = subprocess.run(
+        ["git", "-C", str(w.repo), "status", "--porcelain", "-uall"], capture_output=True, text=True, check=True
+    )
+    assert listed.stdout.split() == ["??", TOGGLE]
+    ignore.write_text("mine\n", encoding="utf-8")
+    assert w.run(OPT, "--scope", "repo").returncode == 0
+    assert ignore.read_text(encoding="utf-8") == "mine\n", "an existing file is left alone"
+
+
+def test_a_linked_state_folder_gets_no_ignore_file(tmp_path: Path, plugin: Path) -> None:
+    w = World(tmp_path, plugin)
+    other = tmp_path / "other"
+    other.mkdir()
+    state = w.path("repo").parent / "state"
+    state.parent.mkdir()
+    state.symlink_to(other)
+    w.run(REC, "--scope", "repo")
+    assert not (other / ".gitignore").exists()
+
+
 def test_an_off_entry_is_left_and_the_others_are_still_added(tmp_path: Path, plugin: Path) -> None:
     w = World(tmp_path, plugin)
     w.write("user", choice(**{REC: "off"}))

@@ -64,6 +64,11 @@ def test_off_then_on_round_trips_at_repo_scope(repo: Path, capsys: pytest.Captur
     toggle.parse((repo / toggle.FILENAME).read_text(encoding="utf-8"))
 
 
+def test_the_record_leaves_the_state_folder_ignoring_itself(repo: Path) -> None:
+    assert cli.main(["on", P]) == 0
+    assert (repo / ".chock/state/.gitignore").read_text(encoding="utf-8") == "*\n"
+
+
 def test_off_ends_with_the_commit_and_next_session_line_at_repo_scope_only(
     repo: Path, home: Path, capsys: pytest.CaptureFixture
 ) -> None:

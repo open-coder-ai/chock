@@ -15,16 +15,7 @@ from pathlib import Path
 
 import client_payloads
 import pytest
-from bundle_fixtures import (
-    ALL_ROOTS,
-    BUNDLE_ID,
-    bundle,
-    choose_all,
-    judging_commands,
-    make_members,
-    project,
-    write,
-)
+from bundle_fixtures import ALL_ROOTS, BUNDLE_ID, bundle, choose_all, judging_commands, make_members, project, write
 from conftest import run_hook_command
 from multi_support import stops
 from runtime_support import write_runtime
@@ -99,8 +90,7 @@ def _run(command: str, repo: Path, payload: str, roots: Path | None) -> object:
 
 @pytest.fixture(params=CLIENTS_UNDER_TEST)
 def installed(request, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[str, Path, Path]:
-    client = request.param
-    files = merged_files(client, bundle(members := make_members(tmp_path)), members, tmp_path)
+    files = merged_files(client := request.param, bundle(members := make_members(tmp_path)), members, tmp_path)
     package = client_payloads.write_resolved(tmp_path / "dist" / client / BUNDLE_ID, files)
     choose_all(tmp_path / "home", package, monkeypatch)
     return client, package, project(tmp_path)

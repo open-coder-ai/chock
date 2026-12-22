@@ -72,6 +72,7 @@ def add(members: choice.Listing, ids: list[str], scope: str) -> tuple[list[str],
         raise RefusedError(msg)
     lock = path.parent / "state" / LOCK
     lock.parent.mkdir(parents=True, exist_ok=True)
+    choice.self_ignore(lock.parent)
     try:
         handle = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
     except FileExistsError as exc:
