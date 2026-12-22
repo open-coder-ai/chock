@@ -57,7 +57,7 @@ _KEPT = "sessions already started, resumed ones included, keep it on until they 
 UPGRADED = (
     "chock: this plugin was rebuilt over a 1.4 plugin, so its earlier guardrails stay on unless you had switched them "
     "off; to move it to the new rules (on only when chosen) a person runs "
-    "`chock bundle on --keep-current --scope user` in their own shell."
+    "`chock bundle on --keep-current` in their own shell."
 )
 
 

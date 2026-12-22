@@ -26,13 +26,15 @@ class Installed:
     recommended: frozenset[str] = frozenset()
     #: Members it keeps on as a 1.4 plugin did (`chock install` rebuilt it over one).
     upgraded: tuple[str, ...] = ()
+    #: Its install marker cannot say, so its hooks run every member.
+    damaged: bool = False
 
 
-def _upgraded(folder: Path, ids: list[str]) -> tuple[str, ...]:
+def _upgraded(folder: Path, ids: list[str]) -> tuple[tuple[str, ...], bool]:
     try:
-        return choice.carried(folder / choice.MARKER_NAME)
+        return choice.carried(folder / choice.MARKER_NAME), False
     except (OSError, ValueError, RecursionError):
-        return tuple(ids)  # its hooks run every member
+        return tuple(ids), True
 
 
 def _installed_at(folder: Path, client: str, marker: dict) -> Installed:
@@ -41,8 +43,8 @@ def _installed_at(folder: Path, client: str, marker: dict) -> Installed:
         rows = [(str(m["id"]), str(m["label"])) for m in data["members"]]
         marked = frozenset(str(m["id"]) for m in data["members"] if m.get("recommended") is True)
         new = data.get("default") == choice.OFF_BY_DEFAULT
-        kept = _upgraded(folder, [i for i, _ in rows]) if new else ()
-        return Installed(folder.name, client, folder, rows, new, marked, kept)
+        kept, damaged = _upgraded(folder, [i for i, _ in rows]) if new else ((), False)
+        return Installed(folder.name, client, folder, rows, new, marked, kept, damaged)
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
         rows = [(str(p.get("id")), _OLD_BUILD) for p in marker.get("policies", []) if isinstance(p, dict)]
         return Installed(folder.name, client, folder, rows)
@@ -57,8 +59,10 @@ def installed() -> list[Installed]:
         if not parent.is_dir():
             continue
         for folder in sorted(p for p in parent.iterdir() if p.is_dir() and not p.name.startswith(".")):
-            marker = package.read_marker(folder)
-            if marker is not None and marker.get("client") == client_id:
+            if not (folder / package.MARKER).is_file():
+                continue
+            marker = package.read_marker(folder) or {}  # one that cannot be read still names a plugin that runs
+            if marker.get("client", client_id) == client_id:
                 found.append(_installed_at(folder, client_id, marker))
     return found
 

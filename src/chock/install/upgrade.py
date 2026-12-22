@@ -7,21 +7,26 @@ import os
 from pathlib import Path
 
 from chock.guardrails import choice
-from chock.guardrails.plugin import MEMBERS
 
 NOTE = (
     "this replaces a plugin whose guardrails were on unless switched off (chock 1.4), so they stay that way; "
-    "`chock bundle on --keep-current --scope user` moves to the new rules"
+    "`chock bundle on --keep-current` moves to the new rules"
 )
+#: The first engine whose plugins ship every member off.
+_OFF_BY_DEFAULT_SINCE = (1, 5)
 
 
-def _ran(folder: Path, ids: list[str]) -> set[str]:
-    """The members the build in `folder` keeps on unless switched off; every one of `ids` when it cannot say."""
+def _ran(marker: Path, ids: list[str]) -> set[str]:
+    """What the build with this install marker keeps on unless switched off; every one of `ids` when it cannot say.
+
+    Only the marker is read: 1.4's own guard protected it, not the member list beside it.
+    """
     try:
-        listed = json.loads((folder / MEMBERS).read_text(encoding="utf-8"))
-        if listed.get("default") == choice.OFF_BY_DEFAULT:
-            return set(choice.carried(folder / choice.MARKER_NAME))
-        return {str(m["id"]) for m in listed["members"]} or set(ids)
+        record = json.loads(marker.read_text(encoding="utf-8"))
+        major, minor = record["marker"]["engine"]["version"].split(".")[:2]
+        if (int(major), int(minor)) < _OFF_BY_DEFAULT_SINCE:
+            return {str(p["id"]) for p in record["policies"]} or set(ids)
+        return set(choice.carried(marker))
     except (OSError, ValueError, KeyError, TypeError, AttributeError, RecursionError):
         return set(ids)
 
@@ -32,5 +37,5 @@ def kept(target: Path, ids: list[str]) -> list[str]:
     A replacement that stopped half way leaves the earlier plugin beside an absent `target`, so that one is read too.
     """
     folders = [target] if os.path.lexists(target / choice.MARKER_NAME) else target.parent.glob(f".{target.name}.old-*")
-    found = [_ran(folder, ids) for folder in folders if os.path.lexists(folder / choice.MARKER_NAME)]
-    return sorted(set().union(*found))
+    markers = [folder / choice.MARKER_NAME for folder in folders]
+    return sorted(set().union(*(_ran(marker, ids) for marker in markers if os.path.lexists(marker))))

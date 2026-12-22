@@ -7,6 +7,7 @@ Stdlib only.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import stat
@@ -56,32 +57,36 @@ def _target(scope: str) -> tuple[Path, Path | None]:
     return root / choice.FILENAME, root
 
 
-def _existing(path: Path, root: Path | None) -> dict[str, dict[str, str]]:
-    """What the file already says; an unreadable, linked or odd one is refused, never replaced."""
+def _existing(path: Path, root: Path | None) -> tuple[dict[str, dict[str, str]], str | None]:
+    """(what the file says, the sha256 of the very bytes that said it); an unreadable or odd one is refused."""
     if os.path.lexists(path):
         if not path.is_file():
             msg = f"{path} is a folder or a special file, so it is left as it is"
             raise RefusedError(msg)
         try:
-            return ts.read(path)
-        except ts.ToggleError as exc:
+            data = path.read_bytes()
+            return ts.parse_bytes(data), hashlib.sha256(data).hexdigest()
+        except (OSError, ts.ToggleError) as exc:
             msg = f"{path} cannot be read, so it is left as it is: {exc}"
             raise RefusedError(msg) from exc
     try:
-        return choice.seed(root) if root else {}  # a deleted working file is rebuilt from HEAD, not from nothing
+        return choice.seed(root) if root else {}, None  # a deleted working file is rebuilt from HEAD, not from nothing
     except (choice.GitError, ts.ToggleError) as exc:
         msg = f"what is committed cannot be read, so nothing is written: {exc}"
         raise RefusedError(msg) from exc
 
 
-def _write(path: Path, bundles: dict[str, dict[str, str]]) -> None:
+def _write(path: Path, bundles: dict[str, dict[str, str]]) -> str:
+    """Write the file whole; returns the sha256 of what was written."""
     mode = stat.S_IMODE(path.stat().st_mode) if path.exists() else None
     scratch = path.with_name(f"{path.name}.{os.getpid()}.tmp")
+    text = json.dumps({"version": ts.VERSION, "bundles": bundles}, indent=2, sort_keys=True) + "\n"
     with open(scratch, "x", encoding="utf-8", newline="\n") as out:
-        out.write(json.dumps({"version": ts.VERSION, "bundles": bundles}, indent=2, sort_keys=True) + "\n")
+        out.write(text)
     if mode is not None:
         os.chmod(scratch, mode)  # the file stays as closed as the person made it
     os.replace(scratch, path)
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
 def add(members: choice.Listing, ids: list[str], scope: str) -> tuple[list[str], list[str]]:
@@ -95,16 +100,16 @@ def add(members: choice.Listing, ids: list[str], scope: str) -> tuple[list[str],
         msg = f"{path} is or sits behind a link"
         raise RefusedError(msg)
     with choice.locked(path.parent / "state"):
-        bundles = _existing(path, root)
+        bundles, read = _existing(path, root)
         entries = bundles.get(members.bundle, {})
         new = [i for i in dict.fromkeys(ids) if i not in entries]
         if new:
             bundles[members.bundle] = {**entries, **dict.fromkeys(new, ts.ON)}
-            # An upgraded plugin honours only a recorded `off`, so a record that matched is kept matching.
-            vouched = members.upgraded and os.path.lexists(path) and ts.drift(path) is None
-            _write(path, bundles)
+            # Another plugin may honour an `off` only once recorded, so a record that matched is kept matching.
+            vouched = read is not None and read == ts.recorded(path)
+            written = _write(path, bundles)
             if vouched:
-                ts.record_path(path).write_text(f"{ts.digest(path)}\n", encoding="utf-8")
+                ts.record_path(path).write_text(f"{written}\n", encoding="utf-8")
         return new, [i for i in dict.fromkeys(ids) if entries.get(i) == ts.OFF]
 
 

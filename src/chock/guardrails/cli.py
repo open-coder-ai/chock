@@ -44,25 +44,43 @@ def _bundle_for(policy_id: str, given: str | None, bundles: list[Installed]) -> 
     raise SystemExit(msg)
 
 
-def keep_current(bundle: str | None, scope: str | None) -> int:
-    """Move each upgraded plugin to the new rules: write `on` for every member that is on now, then forget it was 1.4."""
+def _recorded_offs(path: Path) -> dict[str, set[str]]:
+    """{bundle: members} the file switches off as 1.4 honoured it: valid, and as `chock bundle` last wrote it."""
+    if not path.is_file() or toggle.drift(path):
+        return {}
+    try:
+        return {b: {m for m, s in ms.items() if s == toggle.OFF} for b, ms in toggle.read(path).items()}
+    except toggle.ToggleError:
+        return {}
+
+
+def keep_current(bundle: str | None) -> int:
+    """Move each upgraded plugin to the new rules, in the user's own file whatever the current folder is.
+
+    `on` for every member it kept on, except those that file itself switches off; then it forgets it was 1.4.
+    """
     found = [b for b in installed() if b.upgraded and bundle in (None, b.name)]
     if not found:
         msg = "no installed chock bundle was rebuilt over a 1.4 plugin, so there is nothing to move"
         raise SystemExit(msg)
-    if scope is None:
-        msg = "--keep-current needs --scope user or --scope repo"
-        raise SystemExit(msg)
-    path, scope = scope_path(scope)
+    for item in found:
+        if item.damaged:
+            msg = f"{item.folder}: the install marker is damaged, so every guardrail stays on; run `chock install` again"
+            raise SystemExit(msg)
+    path, offs = toggle.user_path(), _recorded_offs(toggle.user_path())
     keeping: dict[str, set[str]] = {}
     for item in found:
-        keeping.setdefault(item.name, set()).update(chosen(item).on)
+        keeping.setdefault(item.name, set()).update({i for i, _ in item.members} & set(item.upgraded))
     for name, ids in keeping.items():
-        print(f"{name}: on now, to be written as on: {', '.join(sorted(ids)) or '(none)'}")
+        off = ids & offs.get(name, set())
+        ids -= off
+        print(f"{name}: to be written as on: {', '.join(sorted(ids)) or '(none)'}")
+        print(f"{name}: left off: {', '.join(sorted(off)) or '(none)'}")
+    print("Note: a repository with its own file may need the kept-off guards named there.")
     refuse_unvouched(path)
     try:
         with choice.locked(path.parent / "state"):
-            toggles = current(path, toggle.repo_root(Path.cwd()) if scope == toggle.REPO else None)
+            toggles = current(path, None)
             for name, ids in keeping.items():
                 toggles.setdefault(name, {}).update(dict.fromkeys(sorted(ids), toggle.ON))
             write(path, toggles)
@@ -76,8 +94,6 @@ def keep_current(bundle: str | None, scope: str | None) -> int:
         atomic(marker, json.dumps(record_of, indent=2, sort_keys=True) + "\n")
         print(f"{item.folder}: from now on only what a choice file says is on.")
     print("A client that keeps its own copy of the plugin keeps the earlier guardrails on until it updates that copy.")
-    if scope == toggle.REPO:
-        print(f"Outside this repository only your own {toggle.user_path()} counts now. Commit this repository's file.")
     return 0
 
 
@@ -226,14 +242,18 @@ def status() -> int:
         print("No chock bundle is installed in any client's default folder.")
     for item in bundles:
         print(f"\n{item.name} ({item.client}, {item.folder})")
-        if item.upgraded:
+        if item.damaged:
+            print("  warning: the install marker is damaged, so every guardrail is on; run `chock install` again")
+        elif item.upgraded:
             print(toggle.UPGRADED)
         width = max((len(i) for i, _ in item.members), default=0)
-        found = chosen(item) if item.off_by_default else None
+        found = chosen(item) if item.off_by_default and not item.damaged else None
         for line in found.bad if found else []:
             print(f"  warning: {line}: the recommended set and whatever HEAD holds are on")
         for policy_id, label in item.members:
-            if found is None:
+            if item.damaged:
+                state = toggle.ON
+            elif found is None:
                 state = legacy.state(toggles, item.name, policy_id)
             else:
                 state = toggle.ON if policy_id in found.on else toggle.OFF
@@ -249,8 +269,11 @@ def _on_or_off(args: argparse.Namespace) -> int:
     if keeping == (args.policy_id is not None):
         msg = "name one policy id" + (", or use --keep-current" if args.action == toggle.ON else "")
         raise SystemExit(msg)
+    if keeping and args.scope:
+        msg = "--keep-current writes your own file only, so it takes no --scope"
+        raise SystemExit(msg)
     if keeping:
-        return keep_current(args.bundle, args.scope)
+        return keep_current(args.bundle)
     return switch(args.policy_id, args.action, args.bundle, args.scope)
 
 
