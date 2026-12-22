@@ -1,6 +1,6 @@
 id: chock-guardrails-protect
 name: "Guardrails toggle protection"
-version: "1.2.0"
+version: "1.3.0"
 description: >
   Built into every chock bundle and never switched off: refuses an agent's write to .chock/guardrails.json
   and ~/.chock/guardrails.json (and their record and the session binding, .chock/state/guardrails-session-*.json), the
@@ -8,8 +8,41 @@ description: >
   command (best effort) or an Edit/Write (links followed, case ignored), and an agent's `chock bundle on|off`.
   Also refuses an agent's `chock install --trust-local` and its write to an install marker
   (chock.selection.json), which would accept custom code for a person, and its write to the decision log's
-  settings (.chock/chock-log.json, ~/.chock/chock-log.json), raising or lowering. Reads pass. A person changes the
-  file with `chock bundle on|off`, and accepts custom code, in their own shell.
+  settings (.chock/chock-log.json, ~/.chock/chock-log.json), raising or lowering. Also refuses deleting, moving,
+  replacing or changing the permissions of a .chock folder, its guardrails.json or anything under its state folder, in
+  the repository and the home folder (other content of a .chock folder is not guarded); a file put at such a folder's
+  place; a recursive delete of a parent holding one, and any delete or move with a bracket glob where a settings
+  folder is in reach; a recursive delete of a folder holding a .chock folder up to two levels down (among at most
+  2,000 entries); `git clean -x` or `git stash --all` where a .chock/state folder exists and is not excluded (`git
+  clean -X` even when excluded); `git clean` or `git stash -u` where a .chock/state folder is not surely ignored
+  (no .gitignore of its own, and no exact line for it or its .chock folder in the repository's top .gitignore or
+  info/exclude, or a `!` line there naming .chock), or where .chock/guardrails.json or .chock/chock-log.json exists and is not tracked, decided by looking for its
+  path in the git index, a linked worktree's included (an index over 4 MB, unreadable, changed earlier on the line, or
+  of version 4 with prefix-compressed names counts as not tracked; an option or variable that points git at another
+  index or folder refuses any such clean); `chock bundle` with any action but status or
+  help, or with its action not spelled out; and, run from an installed plugin, a change to or a run of anything under
+  that plugin's folder, except a single plain `python3 <plugin>/scripts/chock_on.py ...`, which can only turn a
+  guardrail on. A person makes the other changes
+  in their own shell. It reads command text and what exists on disk, runs nothing, and is not a boundary.
+  A line over 50,000 characters or 2,000 commands, with a brace list in a word over 4,096 characters, or holding a
+  NUL byte, is refused unread. It is given the command only and runs in the folder the client starts hooks in, so a
+  folder the agent changed to on an earlier call is not known to it.
+  Known wrong refusals, accepted: on a line that names a settings file or .chock folder, almost any program that is
+  not a plain reader, and any read behind a variable, redirection, loop, shell or interpreter; a name that is only
+  text in a message the first rule reads as a command; a clean or stash limited to other paths on a line that is not
+  simple; a glob delete where the folder holds .chock; and copying the plugin's folder out. A plain read, a filter fed
+  by a pipe, or an `rm`, `rmdir` or `mv` with plain options and literal folders that lie elsewhere (a glob is judged
+  by what it matches on disk then), on a line with no variable, redirection, grouping, comment, backslash or shell
+  option, passes.
+  It misses: `git reset --hard`, plain `git stash`, `git checkout .` and `git restore .` on a tracked settings file
+  (the turn-end check on a settings file changed during the session is the backstop) and other git commands that move
+  HEAD; a tree copied or unpacked over the repository (`cp -r other/. .`, `tar -x`); a recursive permission change on
+  a folder above; names read from a file; `make` and package-script targets; `at` and `crontab`; a patch applied from
+  a file; a script written elsewhere and run later; a name code builds from character codes, base64 or an encoded
+  PowerShell command; `node -e` or other code removing the plugin's folder without naming it; `Start-Process chock`;
+  a switch action held in a variable set elsewhere; a glob naming a folder that holds a repository; the client's
+  own plugin uninstall and `pip uninstall chock`; a delete of the filesystem root; and a settings folder more than two
+  levels below the deleted folder that is neither above where the command runs nor in the home folder.
 artifact: hook
 enforcement: block
 hook:
