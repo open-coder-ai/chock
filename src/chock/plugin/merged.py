@@ -11,7 +11,7 @@ from typing import Any
 from chock import __version__, yamlio
 from chock.compile.compiler import _load_manifest
 from chock.install import package
-from chock.plugin import bundle_build, deprecation
+from chock.plugin import bundle_build
 from chock.plugin.bundle_build import Member
 from chock.plugin.clients import CLIENTS
 from chock.scaffold.add import locate
@@ -23,7 +23,7 @@ _DIGEST_LEN = 12
 
 
 class MembershipError(ValueError):
-    """A membership file that cannot be built from, or that the deprecation notices contradict."""
+    """A membership file that cannot be built from."""
 
 
 def settings() -> dict[str, Any]:
@@ -64,30 +64,9 @@ def load(repo_root: Path) -> list[Plugin] | None:
     return [_plugin(doc, name) for name in data["plugins"]]
 
 
-def mismatches(plugins: list[Plugin]) -> list[str]:
-    """Every deprecation notice naming a new plugin, or a member to turn on there, that `plugins` do not have."""
-    members = {p.name: set(p.ids) for p in plugins}
-    named = set(settings()["plugins"])
-    found = []
-    for policy_id, (group, turn_on) in sorted(deprecation.replacements().items()):
-        if group not in named and not turn_on:
-            continue
-        if group not in members:
-            found.append(f"{policy_id}: names the plugin {group!r}, which the membership file does not have")
-        elif turn_on and turn_on not in members[group]:
-            found.append(f"{policy_id}: says to turn on {turn_on!r} in {group!r}, which does not list it")
-    return found
-
-
 def consistent(repo_root: Path) -> list[Plugin]:
-    """The plugins to build (none without a membership file), refused when the deprecation notices contradict it."""
-    plugins = load(repo_root)
-    if plugins is None:
-        return []
-    if wrong := mismatches(plugins):
-        msg = "the deprecation notices and the membership file disagree:\n  " + "\n  ".join(wrong)
-        raise MembershipError(msg)
-    return plugins
+    """The plugins to build: none without a membership file."""
+    return load(repo_root) or []
 
 
 def members(repo_root: Path, plugin: Plugin) -> list[Member]:
