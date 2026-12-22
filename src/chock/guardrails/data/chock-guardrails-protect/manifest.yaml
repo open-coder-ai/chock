@@ -14,8 +14,9 @@ description: >
   place; a recursive delete of a parent holding one, and any delete or move with a bracket glob where a settings
   folder is in reach; a recursive delete of a folder holding a .chock folder up to two levels down (among at most
   2,000 entries); `git clean -x` or `git stash --all` where a .chock/state folder exists and is not excluded (`git
-  clean -X` even when excluded); `git clean` or `git stash -u` where a .chock/state folder has no .gitignore of its
-  own, or where .chock/guardrails.json or .chock/chock-log.json exists and is not tracked, decided by looking for its
+  clean -X` even when excluded); `git clean` or `git stash -u` where a .chock/state folder is not surely ignored
+  (no .gitignore of its own, and no exact line for it or its .chock folder in the repository's top .gitignore or
+  info/exclude, or a `!` line there naming .chock), or where .chock/guardrails.json or .chock/chock-log.json exists and is not tracked, decided by looking for its
   path in the git index, a linked worktree's included (an index over 4 MB, unreadable, changed earlier on the line, or
   of version 4 with prefix-compressed names counts as not tracked; an option or variable that points git at another
   index or folder refuses any such clean); `chock bundle` with any action but status or

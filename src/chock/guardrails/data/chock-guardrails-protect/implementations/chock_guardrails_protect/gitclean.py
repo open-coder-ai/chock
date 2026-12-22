@@ -111,16 +111,53 @@ def _settings(folder: str) -> tuple[tuple[str, ...], str | None]:
     return tuple(found), None
 
 
+def _git_folder(root: str) -> str:
+    """The folder that holds this work tree's index: `.git`, or the one a linked worktree's `.git` file names."""
+    git = os.path.join(root, ".git")
+    if os.path.isfile(git):
+        git = os.path.join(root, Path(git).read_text(encoding="utf-8").removeprefix("gitdir:").strip())
+    return git
+
+
+@functools.lru_cache(maxsize=16)
+def _ignore_lines(root: str) -> frozenset[str]:
+    """Lines of the top `.gitignore` and `info/exclude`; none where one is unsure or a line re-includes `.chock`."""
+    found: set[str] = set()
+    try:
+        git = _git_folder(root)
+        common = os.path.join(git, "commondir")  # a linked worktree shares the main one's exclude file
+        if os.path.isfile(common):
+            git = os.path.join(git, Path(common).read_text(encoding="utf-8").strip())
+        for file in (os.path.join(root, ".gitignore"), os.path.join(git, "info", "exclude")):
+            if not os.path.lexists(file):
+                continue
+            if os.path.getsize(file) > _INDEX_CAP:
+                return frozenset()
+            found.update(line.strip() for line in Path(file).read_text(encoding="utf-8").splitlines())
+    except (OSError, ValueError):
+        return frozenset()
+    return frozenset() if any(line.startswith("!") and ".chock" in line for line in found) else frozenset(found)
+
+
+def _ignored(state: str, root: str | None) -> bool:
+    """Whether git leaves a state folder alone: its own `.gitignore`, or a line at the top for it or its `.chock`."""
+    if os.path.isfile(os.path.join(state, ".gitignore")):
+        return True
+    if root is None:
+        return False
+    path = os.path.relpath(state, root).replace(os.sep, "/")
+    forms = (path, path.removesuffix("/state"))
+    wanted = {f"{lead}{form}{tail}" for form in forms for lead in ("", "/") for tail in ("", "/")}
+    return not wanted.isdisjoint(_ignore_lines(root))
+
+
 @functools.lru_cache(maxsize=64)
 def _tracked(file: str, root: str | None) -> bool:
     """Whether the index names a file; unsure (no index, too large, prefix-compressed names) means no."""
     if root is None:
         return False
-    git = os.path.join(root, ".git")
     try:
-        if os.path.isfile(git):  # a linked worktree: the file names the folder that holds its index
-            git = os.path.join(root, Path(git).read_text(encoding="utf-8").removeprefix("gitdir:").strip())
-        index = os.path.join(git, "index")
+        index = os.path.join(_git_folder(root), "index")
         if not os.path.isfile(index) or os.path.getsize(index) > _INDEX_CAP:
             return False
         data = Path(index).read_bytes()
@@ -139,7 +176,7 @@ def _takes(folder: str, mode: str, *, stale: bool) -> bool:
     """Whether a command of this mode run in `folder` can remove what is protected."""
     found, root = _settings(folder)
     states = [os.path.join(f, "state") for f in found if os.path.isdir(os.path.join(f, "state"))]
-    if mode != "plain" or any(not os.path.isfile(os.path.join(s, ".gitignore")) for s in states):
+    if mode != "plain" or not all(_ignored(s, root) for s in states):
         return bool(states)
     files = [os.path.join(f, name) for f in found for name in ("guardrails.json", "chock-log.json")]
     return any(os.path.isfile(f) and (stale or not _tracked(f, root)) for f in files)

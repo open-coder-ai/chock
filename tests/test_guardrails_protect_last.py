@@ -95,6 +95,49 @@ def test_an_unignored_state_folder_or_untracked_log_settings_stop_a_clean(repo: 
     assert _run(command, repo, home).returncode == 1, "log settings untracked"
 
 
+def _adopted(repo: Path, ignored: str, where: str = ".gitignore") -> Path:
+    """The layout `chock` scaffolds: the state folder ignored from the top, with no `.gitignore` of its own."""
+    (repo / ".chock" / "state" / ".gitignore").unlink()
+    (repo / where).write_text(ignored, encoding="utf-8")
+    return repo
+
+
+@pytest.mark.parametrize(
+    ("ignored", "where"),
+    [
+        (".chock/state/\n", ".gitignore"),
+        ("build/\n/.chock/state  \n", ".gitignore"),
+        (".chock/\n", ".gitignore"),
+        (".chock/state/\n", ".git/info/exclude"),
+    ],
+    ids=["scaffold", "anchored", "whole-folder", "exclude-file"],
+)
+@pytest.mark.parametrize("command", UNTRACKED)
+def test_a_state_folder_ignored_from_the_top_does_not_stop_a_clean(
+    repo: Path, command: str, ignored: str, where: str
+) -> None:
+    assert _run(command, _adopted(repo, ignored, where), repo.parents[1]).returncode == 0
+
+
+@pytest.mark.parametrize("ignored", [".chock/state/\n!.chock/state/x\n", "build/\n", ".chock/state/x\n"])
+@pytest.mark.parametrize("command", UNTRACKED)
+def test_a_state_folder_not_surely_ignored_stops_a_clean(repo: Path, command: str, ignored: str) -> None:
+    assert _run(command, _adopted(repo, ignored), repo.parents[1]).returncode == 1
+
+
+def test_a_clean_of_ignored_files_takes_the_state_folder_all_the_same(repo: Path) -> None:
+    assert _run("git clean -fdx", _adopted(repo, ".chock/state/\n"), repo.parents[1]).returncode == 1
+
+
+def test_a_nested_state_folder_needs_a_line_for_its_own_path(repo: Path) -> None:
+    nested = repo / "pkg" / ".chock" / "state"
+    nested.mkdir(parents=True)
+    _adopted(repo, ".chock/state/\n")
+    assert _run("git clean -fd", repo / "pkg", repo.parents[1]).returncode == 1
+    (repo / ".gitignore").write_text(".chock/state/\npkg/.chock/state/\n", encoding="utf-8")
+    assert _run("git clean -fd", repo / "pkg", repo.parents[1]).returncode == 0
+
+
 @pytest.mark.parametrize("command", UNTRACKED)
 def test_a_linked_worktree_reads_its_own_index(repo: Path, command: str) -> None:
     linked = repo.parent / "linked"
