@@ -68,8 +68,8 @@ INSTALLED = sorted(s.value for s in INSTALLED_SURFACES)
 COMMANDS = list(EVERYDAY)
 
 ALT = (
-    "chock — governance-as-code for AI coding agents: write a rule once and every agent obeys "
-    "it. A policy compiles to whatever control each agent actually supports. "
+    "chock — governance-as-code for AI coding agents: write a policy once and each agent gets "
+    "the strongest control it supports. A policy compiles to whatever control each agent actually supports. "
     f"{len(AGENTS)} agents ({', '.join(AGENTS)}); {len(SURFACES)} enforcement surfaces "
     f"({', '.join(SURFACES)}), of which {len(INSTALLED)} are installed by chock sync "
     f"({', '.join(INSTALLED)}); {len(COMMANDS)} everyday commands ({', '.join(COMMANDS)}). "
@@ -82,12 +82,12 @@ CARD = card(
     pill=f"v{VERSION} · APACHE-2.0",
     badge_art=chock_mark(64, 58, 38),
     eyebrow="— GOVERNANCE AS CODE",
-    head1="Write the rule once.",
-    head2="Every agent obeys it.",
+    head1="Write a policy once.",
+    head2="Compile it per agent.",
     blurb=[
         "A policy compiles to whatever control each agent",
         "actually supports — git hooks, CI gates, native",
-        "pre-execution hooks, AGENTS.md. Not prose to ignore.",
+        "pre-execution hooks and AGENTS.md rules.",
     ],
     api_label="THE EVERYDAY LOOP",
     api_lines=["chock add protect-main-branch", "chock sync"],

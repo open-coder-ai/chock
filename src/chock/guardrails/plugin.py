@@ -11,7 +11,7 @@ import yaml
 
 from chock.gate.runner import chain, journal
 from chock.gate.write_gate import STOP_FLAG
-from chock.guardrails import add, chock_bundle_log, choice, memory, toggle, toggle_state
+from chock.guardrails import add, chock_bundle_log, choice, memory, session_text, toggle, toggle_state
 from chock.plugin.store import SCRIPTS_TEMPLATE
 from chock.resources import package_data_dir
 
@@ -26,6 +26,8 @@ WRAPPER_JOURNAL = SCRIPTS_TEMPLATE.format(name="chock_journal.py")
 WRAPPER_CHAIN = SCRIPTS_TEMPLATE.format(name="chock_chain.py")
 WRAPPER_CHOICE = SCRIPTS_TEMPLATE.format(name="chock_bundle_choice.py")
 WRAPPER_MEMORY = SCRIPTS_TEMPLATE.format(name="chock_bundle_memory.py")
+WRAPPER_START = SCRIPTS_TEMPLATE.format(name="chock_bundle_start.py")
+START_FIELDS = SCRIPTS_TEMPLATE.format(name="chock_bundle_start.json")
 HELPER = SCRIPTS_TEMPLATE.format(name=toggle.HELPER_NAME)
 _CHAIN_IMPORT = "from .chain import "
 MEMBERS = SCRIPTS_TEMPLATE.format(name=choice.MEMBERS_NAME)
@@ -166,6 +168,8 @@ def files(
         Path(WRAPPER_CHOICE): Path(choice.__file__).read_text(encoding="utf-8"),
         Path(WRAPPER_MEMORY): Path(memory.__file__).read_text(encoding="utf-8"),
         Path(HELPER): Path(add.__file__).read_text(encoding="utf-8"),
+        Path(WRAPPER_START): Path(session_text.__file__).read_text(encoding="utf-8"),
+        Path(START_FIELDS): (_DATA / "session-start.json").read_text(encoding="utf-8"),
         Path(WRAPPER_LOG): Path(chock_bundle_log.__file__).read_text(encoding="utf-8"),
         Path(WRAPPER_STATE): Path(toggle_state.__file__).read_text(encoding="utf-8"),
         Path(WRAPPER_JOURNAL): wrapper_journal(),
