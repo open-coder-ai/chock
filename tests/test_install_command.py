@@ -9,7 +9,17 @@ import subprocess
 from pathlib import Path
 
 import pytest
-from bundle_fixtures import ADVISORY_ID, GATE_ID, GUARD_ID, MARKER, denies, hook_commands, project, run_command
+from bundle_fixtures import (
+    ADVISORY_ID,
+    GATE_ID,
+    GUARD_ID,
+    MARKER,
+    choose_all,
+    denies,
+    hook_commands,
+    project,
+    run_command,
+)
 from install_fixtures import make_catalog, selection, side_commit, write_selection
 from multi_support import seen_through
 
@@ -79,10 +89,13 @@ def test_each_member_hook_is_wired_exactly_once_per_event(catalog, tmp_path: Pat
     assert not any(ADVISORY_ID in c for c in commands)
 
 
-def test_the_installed_plugin_denies_what_its_members_deny(catalog, tmp_path: Path) -> None:
+def test_the_installed_plugin_denies_what_its_members_deny(
+    catalog, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     root, ref = catalog
     dest = tmp_path / "market"
     assert _run(tmp_path, selection(root, ref), dest) == 0
+    choose_all(tmp_path / "home", _plugin(dest), monkeypatch)
     commands = hook_commands(json.loads((_plugin(dest) / "hooks" / "hooks.json").read_text(encoding="utf-8")))
     repo = project(tmp_path)
 

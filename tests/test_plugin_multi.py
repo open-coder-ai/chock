@@ -10,7 +10,17 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from bundle_fixtures import ADVISORY_ID, GUARD_ID, bundle, hook_commands, make_members, project, run_command, write
+from bundle_fixtures import (
+    ADVISORY_ID,
+    GUARD_ID,
+    bundle,
+    choose_all,
+    hook_commands,
+    make_members,
+    project,
+    run_command,
+    write,
+)
 from runtime_payloads import DENY_ON_THE_WIRE, PAYLOADS
 
 from chock.gate.multi import load_index, off_from_argv, root_from_argv
@@ -75,13 +85,16 @@ def test_a_single_policy_plugin_folds_to_a_one_member_index_of_its_per_policy_ho
 
 
 @pytest.mark.parametrize("client", RUNNABLE)
-def test_a_built_plugin_answers_as_its_per_policy_hooks_do(tmp_path: Path, client: str) -> None:
+def test_a_built_plugin_answers_as_its_per_policy_hooks_do(
+    tmp_path: Path, client: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
     members = make_members(tmp_path, with_advisory=True)
     repo = project(tmp_path)
     answers = {}
     for folded in (False, True):
         out = tmp_path / ("folded" if folded else "per-policy")
         _install(client, merged_files(client, bundle(members), members, tmp_path, folded=folded), out)
+        choose_all(tmp_path / "home", out, monkeypatch)
         commands = hook_commands(json.loads((out / CLIENTS[client].layout()[1]).read_text(encoding="utf-8")))
         assert any("--multi" in c for c in commands) == folded
         answers[folded] = {c: _verdicts(client, out, repo, c) for c in ("rm -rf /", "ls -la")}
@@ -245,19 +258,21 @@ def test_the_flags_are_read_from_the_command_line() -> None:
     assert ADVISORY_ID
 
 
-def test_an_absent_or_failed_toggle_lookup_leaves_every_member_on(tmp_path: Path, monkeypatch) -> None:
-    from chock.guardrails import toggle
+def test_a_failed_toggle_lookup_leaves_every_member_on(tmp_path: Path, monkeypatch) -> None:
+    from chock.guardrails import choice, toggle
 
     index = tmp_path / "index.json"
     index.write_text(json.dumps({"members": [{"argv": [], "files": {}, "member": "mem-one"}]}), encoding="utf-8")
     payload = json.dumps({"cwd": str(tmp_path), "session_id": "s"}).encode("utf-8")
     argv = ["--bundle", "bun-dle", "--members", "adapter.py", "--multi", str(index)]
-    off = {"bun-dle": {"mem-one": "off"}}
-    monkeypatch.setattr(toggle, "load", lambda _start: (tmp_path / "g.json", "repo", off, None))
+    listed = choice.Listing("bun-dle", ("mem-one",), ())
+    found = choice.Choice(set(), [], {}, set())
+    monkeypatch.setattr(toggle, "_members", lambda: listed)
+    monkeypatch.setattr(choice, "effective", lambda *_a, **_k: (set(), found))
     assert toggle.wrapped(argv, payload)[-2:] == ["--off", "mem-one"]
-    monkeypatch.setattr(toggle, "load", lambda _start: (None, None, off, None))
+    monkeypatch.setattr(choice, "effective", lambda *_a, **_k: (_ for _ in ()).throw(OSError("unreadable")))
     assert "--off" not in toggle.wrapped(argv, payload)
-    monkeypatch.setattr(toggle, "load", lambda _start: (_ for _ in ()).throw(OSError("unreadable")))
+    monkeypatch.setattr(toggle, "_members", lambda: (_ for _ in ()).throw(OSError("no list")))
     assert "--off" not in toggle.wrapped(argv, payload)
 
 

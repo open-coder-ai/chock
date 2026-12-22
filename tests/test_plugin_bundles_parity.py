@@ -8,7 +8,17 @@ from pathlib import Path
 
 import client_payloads
 import pytest
-from bundle_fixtures import ALL_ROOTS, BUNDLE_ID, MARKER, bundle, hook_commands, make_members, project, write
+from bundle_fixtures import (
+    ALL_ROOTS,
+    BUNDLE_ID,
+    MARKER,
+    bundle,
+    choose_all,
+    hook_commands,
+    make_members,
+    project,
+    write,
+)
 from conftest import run_hook_command
 
 from chock.plugin import gate_package, hook_dir
@@ -78,7 +88,9 @@ def _outcomes(package: Path, repo: Path, payload: str) -> bool:
 
 
 @pytest.mark.parametrize("client", MERGED_CLIENTS)
-def test_a_merged_bundle_refuses_exactly_what_its_members_refuse_alone(tmp_path: Path, client: str) -> None:
+def test_a_merged_bundle_refuses_exactly_what_its_members_refuse_alone(
+    tmp_path: Path, client: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
     members = make_members(tmp_path)
     dist = tmp_path / "dist" / client
     alone = [
@@ -89,6 +101,7 @@ def test_a_merged_bundle_refuses_exactly_what_its_members_refuse_alone(tmp_path:
     ]
     merged_tree = merged_files(client, bundle(members), members, tmp_path)
     merged = write(dist / BUNDLE_ID, hook_dir.resolve_root(merged_tree, dist / BUNDLE_ID))
+    choose_all(tmp_path / "home", merged, monkeypatch)  # a member alone has no choice file; in a bundle it is chosen
     repo = project(tmp_path)
     cases = {
         # grok ships no gate: agentseam records neither a write vocabulary nor a blocking Stop for it.

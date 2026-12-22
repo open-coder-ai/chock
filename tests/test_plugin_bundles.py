@@ -16,6 +16,7 @@ from bundle_fixtures import (
     SIBLING,
     build_claude_tree,
     bundle,
+    choose_all,
     denies,
     hook_commands,
     judging_commands,
@@ -87,10 +88,13 @@ def _blocked(installed: list[tuple[Path, str]], repo: Path, payload: dict) -> bo
     return any(denies(run_command(command, pkg, repo, payload)) for pkg, command in installed)
 
 
-def test_one_claude_bundle_install_denies_what_each_member_alone_denies(tmp_path: Path) -> None:
+def test_one_claude_bundle_install_denies_what_each_member_alone_denies(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     members = make_members(tmp_path)
     out = tmp_path / "dist"
     build_claude_tree(tmp_path, members, out)
+    choose_all(tmp_path / "home", out / BUNDLE_ID, monkeypatch)
     repo = project(tmp_path)
     for payload, alone in ((WRITE, GATE_ID), (RM, GUARD_ID)):
         assert _blocked(_installed_hooks(out, alone), repo, payload), f"{alone} alone must deny"
@@ -175,8 +179,11 @@ def test_the_merged_manifest_is_the_bundles_own_and_states_each_member(tmp_path:
     assert f"{GUARD_ID}: " in manifest["description"] and f"{GATE_ID}: " in manifest["description"]
 
 
-def test_a_merged_codex_bundle_denies_what_each_member_alone_denies(tmp_path: Path) -> None:
+def test_a_merged_codex_bundle_denies_what_each_member_alone_denies(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     out, _ = _merged(tmp_path, "codex")
+    choose_all(tmp_path / "home", out, monkeypatch)
     repo = project(tmp_path)
     commands = hook_commands(json.loads((out / "hooks" / "hooks.json").read_text(encoding="utf-8")))
     for payload in (WRITE, RM):

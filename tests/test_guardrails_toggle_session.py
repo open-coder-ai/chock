@@ -1,4 +1,4 @@
-"""F17 / D14 A: an `off` is honoured only by a session that started after its file's record last changed."""
+"""A removal waits for the next session: what a session saw on stays on until another one starts."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ from types import SimpleNamespace
 import client_payloads
 import pytest
 from bundle_fixtures import BUNDLE_ID, GATE_ID, GUARD_ID
-from guardrails_support import MERGED_CLIENTS, any_refused, build, outcomes, set_toggles, shell
+from guardrails_support import MERGED_CLIENTS, TOGGLE, any_refused, build, outcomes, set_toggles, shell
 
 from chock.gate.session_log import session_id_of
 from chock.guardrails import toggle, toggle_state
@@ -17,6 +17,8 @@ from chock.guardrails.plugin import WRAPPER_STATE
 
 RM = "rm -rf /"
 START = "--session-start"
+ON = {BUNDLE_ID: {GUARD_ID: "on"}}
+NONE = {BUNDLE_ID: {}}
 
 
 @pytest.fixture
@@ -35,95 +37,85 @@ def _start(commands: list[str], plugin: Path, repo: Path, home: Path, session: s
 
 
 @pytest.mark.parametrize("client", MERGED_CLIENTS)
-def test_an_off_written_during_the_session_waits_for_the_next_session(tmp_path: Path, home: Path, client: str) -> None:
+def test_a_removal_written_during_the_session_waits_for_the_next_session(
+    tmp_path: Path, home: Path, client: str
+) -> None:
     plugin, repo, commands = build(tmp_path, client)
     mine = client_payloads.in_session(shell(client, repo, RM), "one")
-    assert any_refused(commands, plugin, repo, mine, home), "on by default"
-    set_toggles(repo, {BUNDLE_ID: {GUARD_ID: "off"}})  # the F17 forgery: a file with a matching record
-    assert any_refused(commands, plugin, repo, mine, home), "the session that saw no file stays on"
+    set_toggles(repo, ON)
+    assert any_refused(commands, plugin, repo, mine, home)
+    set_toggles(repo, NONE)
+    assert any_refused(commands, plugin, repo, mine, home), "the session that saw it on stays on"
     assert not any_refused(commands, plugin, repo, client_payloads.in_session(mine, "two"), home), (
         "the next session honours it"
     )
 
 
-def test_a_session_keeps_the_off_it_started_with_and_ignores_every_later_edit(tmp_path: Path, home: Path) -> None:
+def test_a_session_keeps_every_member_it_saw_on_through_later_edits(tmp_path: Path, home: Path) -> None:
     plugin, repo, commands = build(tmp_path, "claude")
     mine = client_payloads.in_session(shell("claude", repo, RM), "one")
-    set_toggles(repo, {BUNDLE_ID: {GUARD_ID: "off"}})
-    assert not any_refused(commands, plugin, repo, mine, home), "off before the session: honoured"
-    set_toggles(repo, {BUNDLE_ID: {GUARD_ID: "off", GATE_ID: "off"}})
-    procs = outcomes(commands, plugin, repo, mine, home)
-    assert any_refused(commands, plugin, repo, mine, home), "the record moved: every member is on again"
-    assert any("changed during this session" in p.stderr for p in procs)
+    assert not any_refused(commands, plugin, repo, mine, home), "nothing chosen"
+    set_toggles(repo, ON)
+    assert any_refused(commands, plugin, repo, mine, home), "an on applies at once"
+    set_toggles(repo, {BUNDLE_ID: {GUARD_ID: "off", GATE_ID: "on"}})
+    assert any_refused(commands, plugin, repo, mine, home)
     assert not any_refused(commands, plugin, repo, client_payloads.in_session(mine, "two"), home)
 
 
-def test_the_user_file_binds_the_same_way(tmp_path: Path, home: Path) -> None:
+def test_the_user_file_is_held_the_same_way(tmp_path: Path, home: Path) -> None:
     plugin, repo, commands = build(tmp_path, "claude")
     outside = tmp_path / "scratch"
     outside.mkdir()
     mine = client_payloads.in_session(shell("claude", outside, RM), "one")
+    set_toggles(home, ON)
     assert any_refused(commands, plugin, outside, mine, home)
-    set_toggles(home, {BUNDLE_ID: {GUARD_ID: "off"}})
+    set_toggles(home, NONE)
     assert any_refused(commands, plugin, outside, mine, home)
     assert not any_refused(commands, plugin, outside, client_payloads.in_session(mine, "two"), home)
 
 
-def test_a_session_start_lists_every_member_that_is_off_by_scope(tmp_path: Path, home: Path) -> None:
-    plugin, repo, commands = build(tmp_path, "claude")
-    quiet = _start(commands, plugin, repo, home, "quiet")
-    assert quiet.stdout.strip() in ("", "{}"), quiet.stdout
-    set_toggles(repo, {BUNDLE_ID: {GUARD_ID: "off"}})
-    set_toggles(home, {BUNDLE_ID: {GATE_ID: "off"}})
-    out = json.loads(_start(commands, plugin, repo, home, "one").stdout)["hookSpecificOutput"]["additionalContext"]
-    assert f"repo ({repo / toggle.FILENAME}): {BUNDLE_ID}/{GUARD_ID}" in out
-    assert f"user ({home / toggle.FILENAME}) (not applied here: the repository's own file governs): " in out
-    assert f"{BUNDLE_ID}/{GATE_ID}" in out
-    assert "not a security boundary" in out
-
-
-def _notice(commands, plugin, repo, home, session) -> str:
-    out = json.loads(_start(commands, plugin, repo, home, session).stdout)
+def _notice(commands, plugin, repo, home, session, source: str = "startup") -> str:
+    out = json.loads(_start(commands, plugin, repo, home, session, source).stdout)
     return out["hookSpecificOutput"]["additionalContext"]
 
 
-def test_a_session_start_does_not_list_an_uncommitted_repo_off_as_off(tmp_path: Path, home: Path) -> None:
+def test_a_session_start_lists_every_member_that_is_on_from_both_files(tmp_path: Path, home: Path) -> None:
     plugin, repo, commands = build(tmp_path, "claude")
-    set_toggles(repo, {BUNDLE_ID: {GUARD_ID: "off"}}, committed=False)
+    assert "0 of 2 guardrails on" in _notice(commands, plugin, repo, home, "quiet")
+    set_toggles(repo, ON)
+    set_toggles(home, {BUNDLE_ID: {GATE_ID: "on"}})
+    assert f"2 of 2 guardrails on: {GUARD_ID}, {GATE_ID}." in _notice(commands, plugin, repo, home, "one")
+
+
+def test_a_session_start_says_an_uncommitted_removal_is_still_on(tmp_path: Path, home: Path) -> None:
+    plugin, repo, commands = build(tmp_path, "claude")
+    set_toggles(repo, ON)
+    set_toggles(repo, NONE, committed=False)
     out = _notice(commands, plugin, repo, home, "one")
-    assert "switched off for this session" not in out
-    assert f"repo ({repo / toggle.FILENAME}): {BUNDLE_ID}/{GUARD_ID}" in out
-    assert "stay on" in out and toggle.UNCOMMITTED in out
+    assert f"on until the removal is committed: {GUARD_ID}." in out
 
 
-def test_a_session_start_lists_a_committed_repo_off_and_an_uncommitted_user_off(tmp_path: Path, home: Path) -> None:
-    plugin, repo, commands = build(tmp_path, "claude")
-    outside = tmp_path / "scratch"
-    outside.mkdir()
-    set_toggles(repo, {BUNDLE_ID: {GUARD_ID: "off"}})
-    set_toggles(home, {BUNDLE_ID: {GATE_ID: "off"}}, committed=False)
-    assert toggle.UNCOMMITTED not in _notice(commands, plugin, repo, home, "one")
-    out = _notice(commands, plugin, outside, home, "two")
-    assert "switched off for this session" in out and toggle.UNCOMMITTED not in out
-    assert f"user ({home / toggle.FILENAME}): {BUNDLE_ID}/{GATE_ID}" in out
-
-
-def test_a_session_start_binds_the_session_and_a_compaction_does_not_rebind_it(tmp_path: Path, home: Path) -> None:
+def test_a_compaction_does_not_start_again_and_a_resume_does(tmp_path: Path, home: Path) -> None:
     plugin, repo, commands = build(tmp_path, "claude")
     mine = client_payloads.in_session(shell("claude", repo, RM), "one")
+    set_toggles(repo, ON)
     _start(commands, plugin, repo, home, "one")
-    set_toggles(repo, {BUNDLE_ID: {GUARD_ID: "off"}})
+    set_toggles(repo, NONE)
     _start(commands, plugin, repo, home, "one", source="compact")
     assert any_refused(commands, plugin, repo, mine, home), "a compaction is not a new session"
     _start(commands, plugin, repo, home, "one", source="resume")
     assert not any_refused(commands, plugin, repo, mine, home), "a resumed session starts again"
 
 
-def test_a_client_without_a_session_id_honours_no_off_until_a_session_start(tmp_path: Path, home: Path) -> None:
+def test_a_client_without_a_session_id_holds_only_what_a_session_start_saw(tmp_path: Path, home: Path) -> None:
     plugin, repo, commands = build(tmp_path, "claude")
     nameless = shell("claude", repo, RM)
-    set_toggles(repo, {BUNDLE_ID: {GUARD_ID: "off"}})
-    assert any_refused(commands, plugin, repo, nameless, home), "no id to bind: every member stays on"
+    set_toggles(repo, ON)
+    _start(commands, plugin, repo, home, "")
+    set_toggles(repo, NONE)
+    assert any_refused(commands, plugin, repo, nameless, home), "held since the session start"
+    _start(commands, plugin, repo, home, "")
+    assert not any_refused(commands, plugin, repo, nameless, home)
 
 
 @pytest.mark.parametrize(
@@ -142,12 +134,13 @@ def test_the_session_id_is_the_one_the_session_log_keeps(raw: dict) -> None:
     assert toggle.session_id(json.dumps(raw).encode()) == session_id_of(event)
 
 
-def test_a_change_of_directory_does_not_start_a_new_binding(tmp_path: Path, home: Path) -> None:
+def test_a_change_of_directory_does_not_drop_what_the_session_saw(tmp_path: Path, home: Path) -> None:
     plugin, repo, commands = build(tmp_path, "claude")
     outside = tmp_path / "scratch"
     outside.mkdir()
+    set_toggles(repo, ON)
     assert any_refused(commands, plugin, repo, client_payloads.in_session(shell("claude", repo, RM), "one"), home)
-    set_toggles(home, {BUNDLE_ID: {GUARD_ID: "off"}})
+    (repo / TOGGLE).unlink()
     assert any_refused(commands, plugin, outside, client_payloads.in_session(shell("claude", outside, RM), "one"), home)
 
 

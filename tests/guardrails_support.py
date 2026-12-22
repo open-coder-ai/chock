@@ -20,11 +20,14 @@ MERGED_CLIENTS = sorted(CLIENTS)
 TOGGLE = ".chock/guardrails.json"
 
 
-def build(tmp_path: Path, client: str) -> tuple[Path, Path, list[str]]:
+def build(
+    tmp_path: Path, client: str, recommended: tuple[str, ...] = (), *, with_advisory: bool = False
+) -> tuple[Path, Path, list[str]]:
     """(plugin folder, project repo, every hook command) for a merged demo bundle in `client`'s format."""
-    members = make_members(tmp_path)
+    members = make_members(tmp_path, with_advisory=with_advisory)
     folder = tmp_path / "dist" / client / BUNDLE_ID
-    out = write(folder, hook_dir.resolve_root(merged_files(client, bundle(members), members, tmp_path), folder))
+    record_of = {**bundle(members), "recommended": list(recommended)}
+    out = write(folder, hook_dir.resolve_root(merged_files(client, record_of, members, tmp_path), folder))
     hooks = next(p for p in out.rglob("hooks.json"))
     return out, project(tmp_path), hook_commands(json.loads(hooks.read_text(encoding="utf-8")))
 

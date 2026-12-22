@@ -13,7 +13,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
-from bundle_fixtures import GUARD_ID, bundle, hook_commands, make_members, project, write
+from bundle_fixtures import GUARD_ID, bundle, choose_all, hook_commands, make_members, project, write
 from multi_support import seen_through
 from runtime_payloads import DENY_ON_THE_WIRE, PAYLOADS
 
@@ -66,9 +66,10 @@ def test_the_windows_command_has_no_quote_or_space_in_any_argument_and_escapes_e
 
 
 def test_git_sh_runs_the_alias_after_cmd_strips_the_carets_and_the_guard_denies(
-    tmp_path: Path, on_windows: None
+    tmp_path: Path, on_windows: None, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     out, commands = _package(tmp_path, tmp_path / "pkg")
+    choose_all(tmp_path / "home", out, monkeypatch)
     repo = project(tmp_path)
 
     def answers(shell: str) -> list[subprocess.CompletedProcess]:

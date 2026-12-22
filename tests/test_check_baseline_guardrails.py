@@ -48,6 +48,10 @@ def _repo(tmp_path: Path, text: str | None) -> Path:
         (_file({P: "off"}), "{broken", []),
         (None, None, []),
         (_file({P: "on"}), None, [GUARDRAILS.fallback]),
+        (_file({P: "on"}), _file(), [f"{B}/{P}: on -> off"]),
+        (_file({P: "on"}), "{broken", [f"{B}/{P}: on -> off"]),
+        (_file({P: "on", "other-one": "on"}), _file({"other-one": "on"}), [f"{B}/{P}: on -> off"]),
+        (_file(), _file({P: "on"}), []),
     ],
 )
 def test_what_counts_as_switched_off(base: str | None, head: str | None, found: list[str]) -> None:

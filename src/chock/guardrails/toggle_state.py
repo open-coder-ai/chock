@@ -1,14 +1,11 @@
-"""The toggle file's format and a session's binding to the files it saw. Stdlib only: shipped beside the wrapper."""
+"""The toggle file's format, a session's id and the record `chock bundle` keeps. Stdlib only: shipped beside the wrapper."""
 
 from __future__ import annotations
 
-import contextlib
 import hashlib
 import json
 import os
 import re
-import time
-from collections.abc import Callable
 from pathlib import Path
 
 VERSION = 1
@@ -20,9 +17,6 @@ _TOP_KEYS = frozenset({"version", "bundles"})
 SESSION_ID_KEYS = ("session_id", "sessionId", "conversation_id", "conversationId")
 SESSION_ID_MAX = 128
 SESSION_UNKNOWN = "unknown"
-BOUND_NAME = "guardrails-session-{}.json"
-BOUND_PRUNE_SECONDS = 7 * 24 * 3600
-UNSEEN = [None, None]
 #: The built-in self-protection: never a catalog member, so an entry naming it switches nothing.
 PROTECT_ID = "chock-guardrails-protect"
 DELETED = "it was deleted after `chock bundle` wrote it"
@@ -35,7 +29,7 @@ RECORD_PARTS = ("state", "guardrails.sha256")
 
 
 class ToggleError(ValueError):
-    """A toggle file that does not say, unambiguously, which members are off."""
+    """A toggle file that does not say, unambiguously, which members are on or off."""
 
 
 def _require_object(value: object, where: str) -> dict:
@@ -77,7 +71,7 @@ def parse(text: str) -> dict[str, dict[str, str]]:
 
 
 def read(path: Path) -> dict[str, dict[str, str]]:
-    """The parsed file at `path`; ToggleError for anything unreadable, so it reads as all on."""
+    """The parsed file at `path`; ToggleError for anything unreadable."""
     try:
         text = path.read_text(encoding="utf-8")
     except (OSError, UnicodeDecodeError) as exc:
@@ -101,49 +95,6 @@ def session_id(payload: bytes) -> str:
     given = next((raw[key] for key in SESSION_ID_KEYS if raw.get(key)), "")
     stem = "".join(c for c in str(given) if c.isalnum() or c in "._-").lstrip(".")
     return stem[:SESSION_ID_MAX] or SESSION_UNKNOWN
-
-
-def keep(path: Path, states: dict[str, list], *, replace: bool) -> None:
-    """Write the binding whole or not at all; without `replace`, an existing one wins. Best effort: never raises."""
-    scratch = path.with_name(f"{path.name}.{os.getpid()}.tmp")
-    try:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        scratch.write_text(json.dumps(states), encoding="utf-8")
-        if replace:
-            os.replace(scratch, path)
-            cutoff = time.time() - BOUND_PRUNE_SECONDS
-            for old in path.parent.glob(BOUND_NAME.format("*")):
-                if old.stat().st_mtime < cutoff:
-                    old.unlink()
-        else:
-            os.link(scratch, path)
-    except OSError:  # no binding is kept: the session then reads every file as changed
-        pass
-    finally:
-        with contextlib.suppress(OSError):
-            scratch.unlink()
-
-
-def bind(folder: Path, states: dict[str, list], session: str, *, fresh: bool) -> dict | None:
-    """The files' states this session is bound to in `folder`, or None when it is bound to none.
-
-    A session start (`fresh`) binds anew. Any other first hook binds the session to what it sees, an absent file
-    included, when the client names the session; one that does not stays unbound until a session start.
-    """
-    path = folder / BOUND_NAME.format(session)
-    if fresh or (session != SESSION_UNKNOWN and not path.exists()):
-        keep(path, states, replace=fresh)
-    try:
-        bound = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return None
-    return bound if isinstance(bound, dict) else None
-
-
-def moved(states: dict[str, list], bound: dict | None) -> list[Path]:
-    """Every file in `states` whose state is not the one the session was bound to (an unbound file always is)."""
-    held = bound or {}
-    return [Path(file) for file, state in states.items() if held.get(file, UNSEEN) != state]
 
 
 def record_path(toggle_file: Path) -> Path:
@@ -187,35 +138,6 @@ def has_off(path: Path) -> bool:
         return False
 
 
-def listed_off(
-    paths: list[Path],
-    governing: Path | None,
-    user: Path,
-    vouch: Callable[[Path, dict], tuple[dict, list[str]]] | None = None,
-) -> tuple[list[str], list[str]]:
-    """(one line per recorded file in `paths` that switches a member off, one per file whose offs `vouch` held back).
-
-    `governing` is the file that applies here; `vouch(path, toggles)` is (the toggles still off, the offs it dropped).
-    """
-    lines, held = [], []
-    for path in paths:
-        if not os.path.lexists(path) or drift(path):
-            continue
-        try:
-            toggles = read(path)
-        except ToggleError:
-            continue
-        dropped = []
-        if vouch is not None:
-            toggles, dropped = vouch(path, toggles)
-        shadowed = "" if governing in (None, path) else " (not applied here: the repository's own file governs)"
-        kept = sorted(d for d in dropped if d.split("/", 1)[1] != PROTECT_ID)
-        for found, into in ((_offs(toggles), lines), (kept, held)):
-            if found:
-                into.append(f"{'user' if path == user else 'repo'} ({path}){shadowed}: {', '.join(found)}")
-    return lines, held
-
-
 def off_in_index(toggles: dict[str, dict[str, str]], bundle: str, rest: list[str]) -> list[str]:
     """The members of `bundle` switched off that the index in `rest` (`--multi <path>`) names; the adapter holds it to its pin."""
     try:
@@ -224,7 +146,3 @@ def off_in_index(toggles: dict[str, dict[str, str]], bundle: str, rest: list[str
     except (OSError, ValueError, KeyError, TypeError, IndexError, AttributeError):
         return []
     return [m for m, s in toggles.get(bundle, {}).items() if s == OFF and m in named]
-
-
-def _offs(toggles: dict[str, dict[str, str]]) -> list[str]:
-    return sorted(f"{b}/{i}" for b, ms in toggles.items() for i, s in ms.items() if s == OFF and i != PROTECT_ID)

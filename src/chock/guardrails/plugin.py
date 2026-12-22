@@ -11,7 +11,7 @@ import yaml
 
 from chock.gate.runner import chain, journal
 from chock.gate.write_gate import STOP_FLAG
-from chock.guardrails import chock_bundle_log, toggle, toggle_state
+from chock.guardrails import add, chock_bundle_log, choice, toggle, toggle_state
 from chock.plugin.store import SCRIPTS_TEMPLATE
 
 _DATA = Path(__file__).resolve().parent / "data"
@@ -23,8 +23,10 @@ WRAPPER_LOG = SCRIPTS_TEMPLATE.format(name="chock_bundle_log.py")
 WRAPPER_STATE = SCRIPTS_TEMPLATE.format(name="chock_bundle_state.py")
 WRAPPER_JOURNAL = SCRIPTS_TEMPLATE.format(name="chock_journal.py")
 WRAPPER_CHAIN = SCRIPTS_TEMPLATE.format(name="chock_chain.py")
+WRAPPER_CHOICE = SCRIPTS_TEMPLATE.format(name="chock_bundle_choice.py")
+HELPER = SCRIPTS_TEMPLATE.format(name=toggle.HELPER_NAME)
 _CHAIN_IMPORT = "from .chain import "
-MEMBERS = SCRIPTS_TEMPLATE.format(name="chock_bundle.json")
+MEMBERS = SCRIPTS_TEMPLATE.format(name=choice.MEMBERS_NAME)
 
 
 class WrapError(ValueError):
@@ -120,9 +122,11 @@ def _cell(text: str) -> str:
     return " ".join(text.split()).replace("|", "\\|")
 
 
-def skill(bundle: str, rows: list[tuple[str, str]]) -> str:
-    """The bundle's own "customize guardrails" skill, listing each member and its label."""
-    table = "\n".join(f"| `{policy_id}` | {_cell(label)} |" for policy_id, label in rows)
+def skill(bundle: str, rows: list[tuple[str, str]], recommended: frozenset[str] = frozenset()) -> str:
+    """The bundle's own "customize guardrails" skill, listing each member, its label and whether it is recommended."""
+    table = "\n".join(
+        f"| `{policy_id}` | {_cell(label)} | {'yes' if policy_id in recommended else ''} |" for policy_id, label in rows
+    )
     template = (_DATA / SKILL_NAME / "SKILL.md.tmpl").read_text(encoding="utf-8")
     return template.replace("__MEMBERS__", table).replace("__BUNDLE__", bundle)
 
@@ -136,15 +140,23 @@ def wrapper_journal() -> str:
     return text.replace(_CHAIN_IMPORT, "from chock_chain import ")
 
 
-def files(bundle: str, rows: list[tuple[str, str]], skill_template: str) -> dict[Path, str]:
-    """The wrapper, the member list `chock bundle status` reads, and the skill, by path inside the plugin."""
-    members = {"bundle": bundle, "members": [{"id": i, "label": label} for i, label in rows]}
+def files(
+    bundle: str, rows: list[tuple[str, str]], skill_template: str, recommended: frozenset[str] = frozenset()
+) -> dict[Path, str]:
+    """The wrapper, the helper, the member list `chock bundle status` reads, and the skill, by path inside the plugin."""
+    members = {
+        "bundle": bundle,
+        "default": choice.OFF_BY_DEFAULT,
+        "members": [{"id": i, "label": label, "recommended": i in recommended} for i, label in rows],
+    }
     return {
         Path(WRAPPER): Path(toggle.__file__).read_text(encoding="utf-8"),
+        Path(WRAPPER_CHOICE): Path(choice.__file__).read_text(encoding="utf-8"),
+        Path(HELPER): Path(add.__file__).read_text(encoding="utf-8"),
         Path(WRAPPER_LOG): Path(chock_bundle_log.__file__).read_text(encoding="utf-8"),
         Path(WRAPPER_STATE): Path(toggle_state.__file__).read_text(encoding="utf-8"),
         Path(WRAPPER_JOURNAL): wrapper_journal(),
         Path(WRAPPER_CHAIN): Path(chain.__file__).read_text(encoding="utf-8"),
         Path(MEMBERS): json.dumps(members, indent=2) + "\n",
-        Path(skill_template.format(name=SKILL_NAME)): skill(bundle, rows),
+        Path(skill_template.format(name=SKILL_NAME)): skill(bundle, rows, recommended),
     }
