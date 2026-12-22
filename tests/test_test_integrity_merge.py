@@ -82,6 +82,15 @@ def test_what_main_already_removed_merges(tmp_path: Path, on_main: dict) -> None
     assert judged(tmp_path, repo) == "allow"
 
 
+def test_a_test_file_new_on_main_merges_and_its_assertions_pay_for_nothing(tmp_path: Path) -> None:
+    """New on main, absent from HEAD and the merge base: judged there, so neither side of the count is ours."""
+    repo = forked(tmp_path, {C: TEST_A + "    assert True\n"})
+    merging(repo, "main")
+    assert judged(tmp_path, repo) == "allow"
+    resolve(repo, {A: WEAK_A})
+    assert judged(tmp_path, repo) == "block"
+
+
 def test_an_agent_may_merge_main(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     repo = forked(tmp_path, {A: None})
     merging(repo, "main")
