@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import fnmatch
 import functools
 import itertools
@@ -65,7 +66,11 @@ def views(command: str) -> list[str]:
     """The line as written and, where it has backslashes, with them read as Windows separators."""
     text = _ANSI.sub(lambda m: m[1].encode("latin-1", "replace").decode("unicode_escape", "ignore"), command)
     text = text.replace("\\\r\n", "").replace("\\\n", "").replace("`", " ` ")
-    return [text, text.replace("\\", "/")] if "\\" in text else [text]
+    text = re.sub(r"[<>]\(", " ; ", text)  # a process substitution runs what it holds
+    found = [text, text.replace("\\", "/")] if "\\" in text else [text]
+    if "|" in text and ("\\n" in text or "\\t" in text):  # piped on, an escape ends a word
+        found.append(re.sub(r"\\[nt]", " ", text))
+    return found
 
 
 def segments(tokens: list[str]) -> list[tuple[list[str], list[str]]]:
@@ -122,6 +127,8 @@ def expanded(words: list[str], limit: int) -> list[str]:
 
 def place(word: str, cwd: Path) -> str:
     """A word with the home and working folder put in, from `cwd`."""
+    if not word.startswith(("~", "$")) and "\\" not in word:  # nothing to put in
+        return os.path.normpath(os.path.join(cwd, word))
     home = os.path.expanduser("~")
     text = _PWD.sub(lambda _: str(cwd), _HOME.sub(lambda _: home, word.replace("\\", "/")))
     return os.path.normpath(os.path.join(cwd, text))
@@ -144,7 +151,23 @@ def holds(path: str, cwd: Path) -> bool:
     if os.path.dirname(real) == real:
         return False
     below = real.rstrip("/") + "/"
-    return os.path.isdir(os.path.join(real, FOLDER)) or any(a.startswith(below) for a in anchors(cwd))
+    return os.path.isdir(os.path.join(real, FOLDER)) or any(a.startswith(below) for a in anchors(cwd)) or _nests(real)
+
+
+def _nests(folder: str) -> bool:
+    """Whether a `.chock` folder lies up to two levels down, looking at no more than 2,000 entries."""
+    todo, left = [(folder, 0)], 2_000
+    while todo and left > 0:
+        at, deep = todo.pop()
+        with contextlib.suppress(OSError), os.scandir(at) as found:
+            for entry in itertools.islice(found, left):
+                left -= 1
+                if entry.is_dir(follow_symlinks=False):
+                    if entry.name == FOLDER:
+                        return True
+                    if deep < 2:  # noqa: PLR2004 -- the bound the docstring states
+                        todo.append((entry.path, deep + 1))
+    return False
 
 
 def in_plugin(path: str) -> bool:
@@ -156,6 +179,15 @@ def in_plugin(path: str) -> bool:
     return len(parts) >= len(wanted) and all(
         w == p or (GLOB.search(p) is not None and fnmatch.fnmatchcase(w, p))
         for w, p in zip(wanted, parts, strict=False)
+    )
+
+
+def spells_parent(path: str, *, every: bool) -> bool:
+    """Whether a glob can name the plugin's folder or one above it, a hidden name only where its dot is given."""
+    parts, wanted = path.split("/"), PLUGIN.split("/")
+    return len(parts) <= len(wanted) and all(
+        fnmatch.fnmatchcase(w, p) and (w[:1] != "." or p[:1] == "." or every)
+        for p, w in zip(parts, wanted, strict=False)
     )
 
 

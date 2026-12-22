@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import fnmatch
+import functools
+import itertools
 import os
 import re
 from pathlib import Path
@@ -25,6 +27,8 @@ _OPTION = re.compile(r"-[rRfvind]+|--(?:recursive|force|verbose)?")
 _ANYWHERE = frozenset({"chock.selection.json", "chock-log.json"})
 #: What makes one word several names, or a glob more than `*` and `?`.
 _LISTED = re.compile(r"[,\[\]!^]")
+#: Past these the line is not simple: glob words on it, and entries in a folder one of them names.
+_MOST_GLOBS, _MOST_ENTRIES = 16, 2_000
 
 
 def filters(name: str, args: list[str]) -> bool:
@@ -37,8 +41,8 @@ def filters(name: str, args: list[str]) -> bool:
 
 
 def _segments(command: str) -> list[tuple[list[str], bool]]:
-    """(words, fed by a pipe) of each command; none where a quoted word holds a separator or quotes do not match."""
-    if any(set(";&|") & set(quoted) for quoted in _QUOTED.findall(command)):
+    """(words, fed by a pipe) of each command; none with an empty or separating quoted word, or unmatched quotes."""
+    if any(len(quoted) == 2 or set(";&|") & set(quoted) for quoted in _QUOTED.findall(command)):  # noqa: PLR2004
         return []
     try:
         found: list[tuple[list[str], bool]] = [([], False)]
@@ -82,18 +86,28 @@ def _clear(word: str, cwd: Path) -> bool:
     real = os.path.realpath(os.path.join(here, folder))
     if real != os.path.normpath(os.path.join(here, folder)) or not os.path.isdir(real) or not _elsewhere(real, cwd):
         return False
+    names = [last]
     if GLOB.search(last):  # what it matches on disk now
-        hidden = last.startswith(".")
-        names = [n for n in os.listdir(real) if (hidden or not n.startswith(".")) and fnmatch.fnmatch(n, last)]
-    else:
-        names = [last]
-    for name in names:
-        full = os.path.join(real, name)
-        if MENTION.fullmatch(name) or name.lower() in _ANYWHERE:
+        hidden, listed = last.startswith("."), _listed(real)
+        if len(listed) > _MOST_ENTRIES:
             return False
-        if (os.path.isdir(full) or os.path.islink(full)) and not _elsewhere(os.path.realpath(full), cwd):
-            return False
-    return True
+        names = [n for n in listed if (hidden or not n.startswith(".")) and fnmatch.fnmatch(n, last)]
+    return all(_passes(real, name, cwd) for name in names)
+
+
+@functools.lru_cache(maxsize=16)
+def _listed(folder: str) -> tuple[str, ...]:
+    with os.scandir(folder) as found:
+        return tuple(entry.name for entry in itertools.islice(found, _MOST_ENTRIES + 1))
+
+
+@functools.lru_cache(maxsize=4096)
+def _passes(folder: str, name: str, cwd: Path) -> bool:
+    """Whether one name in a folder is neither protected nor a way to what is."""
+    if MENTION.fullmatch(name) or name.lower() in _ANYWHERE:
+        return False
+    full = os.path.join(folder, name)
+    return not (os.path.isdir(full) or os.path.islink(full)) or _elsewhere(os.path.realpath(full), cwd)
 
 
 def _deletes(name: str, args: list[str], cwd: Path) -> bool:
@@ -109,6 +123,8 @@ def allows(command: str, cwd: Path, *, deletes: bool) -> bool:
     if NOT_SIMPLE.search(command):
         return False
     lines = _segments(command)
+    if sum(bool(GLOB.search(w)) for words, _ in lines for w in words) > _MOST_GLOBS:
+        return False
     for words, piped in lines:
         name, args = words[0].lower(), words[1:]
         reads = _reads(name, args) or (piped and filters(name, args))

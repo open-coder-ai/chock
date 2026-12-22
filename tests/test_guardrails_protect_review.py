@@ -179,6 +179,7 @@ def repo(tmp_path: Path) -> Path:
     (tmp_path / "home" / ".chock" / "state").mkdir(parents=True)
     (root / ".chock" / "guardrails.json").write_text("{}", encoding="utf-8")
     (root / ".chock" / "state" / "guardrails.sha256").write_text("x", encoding="utf-8")
+    (root / ".chock" / "state" / ".gitignore").write_text("*\n", encoding="utf-8")  # as chock writes it
     (root / ".gitignore").write_text(".chock/state/\n", encoding="utf-8")
     (root / "src" / "a.py").write_text("x = 1\n", encoding="utf-8")
     _git(root, "init", "-q")

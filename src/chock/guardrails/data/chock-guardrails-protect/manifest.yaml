@@ -12,11 +12,13 @@ description: >
   replacing or changing the permissions of a .chock folder, its guardrails.json or anything under its state folder, in
   the repository and the home folder (other content of a .chock folder is not guarded); a file put at such a folder's
   place; a recursive delete of a parent holding one, and any delete or move with a bracket glob where a settings
-  folder is in reach; `git clean -x` or `git stash --all` where a .chock/state folder
-  exists and is not excluded (`git clean -X` even when excluded); `git clean` or `git stash -u` only where
-  .chock/guardrails.json exists and is not tracked, decided by looking for its path in .git/index (a .git file, or an
-  index over 4 MB or unreadable, or one changed earlier on the line, counts as not tracked; an option or variable
-  that points git at another index or folder refuses any such clean); `chock bundle` with any action but status or
+  folder is in reach; a recursive delete of a folder holding a .chock folder up to two levels down (among at most
+  2,000 entries); `git clean -x` or `git stash --all` where a .chock/state folder exists and is not excluded (`git
+  clean -X` even when excluded); `git clean` or `git stash -u` where a .chock/state folder has no .gitignore of its
+  own, or where .chock/guardrails.json or .chock/chock-log.json exists and is not tracked, decided by looking for its
+  path in the git index, a linked worktree's included (an index over 4 MB, unreadable, changed earlier on the line, or
+  of version 4 with prefix-compressed names counts as not tracked; an option or variable that points git at another
+  index or folder refuses any such clean); `chock bundle` with any action but status or
   help, or with its action not spelled out; and, run from an installed plugin, a change to or a run of anything under
   that plugin's folder, except a single plain `python3 <plugin>/scripts/chock_on.py ...`, which can only turn a
   guardrail on. A person makes the other changes
@@ -35,9 +37,11 @@ description: >
   (the turn-end check on a settings file changed during the session is the backstop) and other git commands that move
   HEAD; a tree copied or unpacked over the repository (`cp -r other/. .`, `tar -x`); a recursive permission change on
   a folder above; names read from a file; `make` and package-script targets; `at` and `crontab`; a patch applied from
-  a file; a script written elsewhere and run later; a name code builds from character codes or base64; the client's
-  own plugin uninstall and `pip uninstall chock`; a delete of the filesystem root; and a settings folder deeper than
-  the deleted folder that is neither above where the command runs nor in the home folder.
+  a file; a script written elsewhere and run later; a name code builds from character codes, base64 or an encoded
+  PowerShell command; `node -e` or other code removing the plugin's folder without naming it; `Start-Process chock`;
+  a switch action held in a variable set elsewhere; a glob naming a folder that holds a repository; the client's
+  own plugin uninstall and `pip uninstall chock`; a delete of the filesystem root; and a settings folder more than two
+  levels below the deleted folder that is neither above where the command runs nor in the home folder.
 artifact: hook
 enforcement: block
 hook:

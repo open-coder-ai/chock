@@ -10,7 +10,7 @@ from pathlib import Path
 
 from . import gitclean, switch
 from .helper import adds_only
-from .names import fold, glob_is, real_path
+from .names import braces, fold, glob_is, real_path
 from .simple import NOT_SIMPLE, filters
 from .words import (
     ASSIGNMENT,
@@ -28,6 +28,7 @@ from .words import (
     place,
     program,
     segments,
+    spells_parent,
     views,
 )
 
@@ -53,10 +54,12 @@ _DELETERS = frozenset(
 _RECURSIVE = re.compile(r"-(?!force$)[a-qs-z]*r[a-z]*$|--recursive|--delete|--remove|/s$|/mir$|/purge$", re.IGNORECASE)
 _LISTERS = frozenset({"ls", "dir", "gci", "get-childitem", "find", "for"})
 _HIDDEN = re.compile(r"-[1hilrst]*a[1ahilrst]*|--all|--almost-all|-force|(?:.*/)?\.\*", re.IGNORECASE)
-_FILTERS = frozenset({"-name", "-iname", "-path", "-ipath", "-regex", "-empty", "-newer"})
+_FILTERS = frozenset({"-name", "-iname", "-path", "-ipath", "-regex", "-empty"})
 #: A `find` filter that can reach what a settings folder holds, a session's note among it.
 _HELD = re.compile(r"\.chock|guardrails|\.seen|state")
 _NOTE = "guardrails-session-on-x.seen"
+#: `git -c` settings whose value is a command git runs.
+_RUNS = re.compile(r"(?:alias\.|core\.(?:pager|editor|sshcommand)=|diff\.external=)", re.IGNORECASE)
 #: Options of a shell that change what a glob reaches.
 _OPTIONS = frozenset({"shopt", "set", "setopt", "unsetopt"})
 #: After one of these the text cannot tell which folder the next command runs in.
@@ -107,7 +110,7 @@ def _run_text(found: list[tuple[list[str], list[str]]]) -> list[str]:
         elif any(basename(w) in switch.SHELLS for w in words):
             texts += [w for w in args if any(c.isspace() for c in w)]
         else:
-            texts += [w.partition("=")[2] for w in words if w.startswith("alias.")]
+            texts += [w.partition("=")[2] for w in words if _RUNS.match(w)]
     return [t.lstrip("!") for t in texts]
 
 
@@ -165,7 +168,8 @@ def _removes_parent(words: list[str], cwd: Path, bases: list[Path], marks: set[s
     name, args = basename(words[start]), words[start + 1 :]
     if name == "find":
         return _finds(args, cwd, bases, fed="fed" in marks)
-    targets = [p for t in _targets(name, args) for p in t.split(",") if p]  # PowerShell reads a comma as a list
+    listed = (braces(t) if "{" in t else t.split(",") for t in _targets(name, args))  # or a PowerShell list
+    targets = [p for spelt in listed for p in spelt if p]
     # a bracket glob can spell any name, so none is allowed where a settings folder is in reach
     spelled = any("[" in t for t in targets) and any(map(anchors, bases))
     if not spelled and name not in ("mv", "move-item") and not any(_RECURSIVE.match(a) for a in args):
@@ -173,7 +177,8 @@ def _removes_parent(words: list[str], cwd: Path, bases: list[Path], marks: set[s
     if spelled or ("lost" in marks and any(not t.startswith(("/", "~")) for t in targets)):
         return True
     literal = [t for t in targets if t != "{}" and not t.startswith("$")]
-    if not literal and "hidden" in marks and holds(str(cwd), cwd):
+    inside = "fed" in marks and any(FOLDER in b.parts for b in bases)  # a listing of `.chock` piped on
+    if not literal and (inside or ("hidden" in marks and holds(str(cwd), cwd))):
         return True
     every = "options" in marks
     return any(_reaches(place(t, b), cwd, every=every) for t in targets for b in bases)
@@ -182,6 +187,8 @@ def _removes_parent(words: list[str], cwd: Path, bases: list[Path], marks: set[s
 def _reaches(path: str, cwd: Path, *, every: bool) -> bool:
     """Whether a path, or a glob that takes hidden names, takes in a folder that holds what is protected."""
     last = os.path.basename(path)
+    if GLOB.search(path) and PLUGIN and spells_parent(path, every=every):
+        return True
     if GLOB.search(last):
         hidden = every or last.startswith(".")
         return hidden and fnmatch.fnmatchcase(FOLDER, last) and holds(os.path.dirname(path), cwd)

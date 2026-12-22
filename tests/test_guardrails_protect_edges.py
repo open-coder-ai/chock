@@ -145,6 +145,7 @@ def repo(tmp_path: Path) -> Path:
     for file in (".chock/guardrails.json", "docs/guardrails.json", MARKER, "build/x", "x"):
         (root / file).write_text("{}", encoding="utf-8")
     (root / "alias").symlink_to(root / ".chock")
+    (root / ".chock" / "state" / ".gitignore").write_text("*\n", encoding="utf-8")  # as chock writes it
     (root / ".gitignore").write_text(".chock/state/\n", encoding="utf-8")
     _git(root, "init", "-q")
     _git(root, "add", ".chock/guardrails.json", "x", ".gitignore")

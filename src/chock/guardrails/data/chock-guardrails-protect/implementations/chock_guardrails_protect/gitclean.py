@@ -112,18 +112,21 @@ def _settings(folder: str) -> tuple[tuple[str, ...], str | None]:
 
 
 @functools.lru_cache(maxsize=64)
-def _tracked(settings: str, root: str | None) -> bool:
-    """Whether the index names the settings file; unsure (no index, a `.git` file, too large) means no."""
+def _tracked(file: str, root: str | None) -> bool:
+    """Whether the index names a file; unsure (no index, too large, prefix-compressed names) means no."""
     if root is None:
         return False
-    index = os.path.join(root, ".git", "index")
+    git = os.path.join(root, ".git")
     try:
+        if os.path.isfile(git):  # a linked worktree: the file names the folder that holds its index
+            git = os.path.join(root, Path(git).read_text(encoding="utf-8").removeprefix("gitdir:").strip())
+        index = os.path.join(git, "index")
         if not os.path.isfile(index) or os.path.getsize(index) > _INDEX_CAP:
             return False
         data = Path(index).read_bytes()
-    except OSError:
+    except (OSError, ValueError):
         return False
-    name = os.path.relpath(os.path.join(settings, "guardrails.json"), root).replace(os.sep, "/").encode()
+    name = os.path.relpath(file, root).replace(os.sep, "/").encode()
     at = data.find(name + b"\0")
     while at >= 2:  # noqa: PLR2004 -- the entry's flags, which hold the name's length, come first
         if int.from_bytes(data[at - 2 : at], "big") & _LENGTH_BITS == len(name):
@@ -135,9 +138,11 @@ def _tracked(settings: str, root: str | None) -> bool:
 def _takes(folder: str, mode: str, *, stale: bool) -> bool:
     """Whether a command of this mode run in `folder` can remove what is protected."""
     found, root = _settings(folder)
-    if mode != "plain":
-        return any(os.path.isdir(os.path.join(f, "state")) for f in found)
-    return any(os.path.isfile(os.path.join(f, "guardrails.json")) and (stale or not _tracked(f, root)) for f in found)
+    states = [os.path.join(f, "state") for f in found if os.path.isdir(os.path.join(f, "state"))]
+    if mode != "plain" or any(not os.path.isfile(os.path.join(s, ".gitignore")) for s in states):
+        return bool(states)
+    files = [os.path.join(f, name) for f in found for name in ("guardrails.json", "chock-log.json")]
+    return any(os.path.isfile(f) and (stale or not _tracked(f, root)) for f in files)
 
 
 @functools.lru_cache(maxsize=1024)

@@ -152,6 +152,7 @@ def _repo(root: Path, *, settings: str) -> Path:
     if settings != "none":
         (root / ".chock" / "state").mkdir(parents=True)
         (root / SETTINGS).write_text("{}", encoding="utf-8")
+        (root / ".chock" / "state" / ".gitignore").write_text("*\n", encoding="utf-8")  # as chock writes it
         (root / ".gitignore").write_text(".chock/state/\n", encoding="utf-8")
     _git(root, "add", "src", *([".gitignore"] if settings != "none" else []))
     if settings == "tracked":
