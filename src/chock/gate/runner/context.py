@@ -26,12 +26,18 @@ class GateResult:
     #: What a script gate itself chose (`ask` or `warn`) when it did not simply refuse; the
     #: gate's declared action still caps it. Empty means "whatever the gate declares".
     verdict: str = ""
+    #: A refusal a person's `CHOCK_ALLOW` answers like an ask: what it refuses has no line to carry a waiver.
+    confirmable: bool = False
     #: Counts a gate log record carries beside the verdict (a script gate's new and baseline findings).
     detail: dict[str, int] = field(default_factory=dict)
     #: Rule id (a script finding's optional `rule`) -> how many new findings carried it.
     rules: dict[str, int] = field(default_factory=dict)
     #: The new findings themselves (a script gate's), for the GitHub annotations; never read for a verdict.
     findings: list[dict] = field(default_factory=list)
+
+    def asks(self, verdict: str) -> bool:
+        """Whether a person can answer this outcome: an ask, or a block marked confirmable."""
+        return verdict == "ask" or (self.confirmable and verdict == "block")
 
 
 def _is_outside(path: str) -> bool:

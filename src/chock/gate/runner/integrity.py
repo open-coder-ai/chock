@@ -36,6 +36,11 @@ _ASK_MESSAGE = (
     "Tests were removed or moved and the change does not prove it harmless. Each line below says what was seen. "
     "Confirm the same cases are still tested."
 )
+#: A deleted file has no line to carry a waiver, so a person confirms it with `CHOCK_ALLOW`.
+_DELETED_MESSAGE = (
+    "Test files were deleted and nothing else was found. A person confirms that the deletions are right; "
+    "a deleted file has no line to carry a waiver."
+)
 #: Above this many files a side is not analysed, so the work never grows past what plain counting costs.
 _FILE_LIMIT = 100
 _EXPECTED_MESSAGE = (
@@ -203,9 +208,9 @@ def _weakened(ctx: GateContext, params: dict, event: str, hits: Callable) -> Gat
 
     heads = {path: frozenset(ctx.committed_blob(path).splitlines()) if agent else None for path in change.files}
     files = [p for p in change.files if not any(_waived(n, added[n], waived_added, heads[p]) for n in added_spans[p])]
-    refused, asked = _deletions(ctx, change)
+    gone_files, asked = _deletions(ctx, change)
     stopped, unsure = _stopped(ctx, change, files)
-    refused, asked = refused + stopped, asked + unsure + _dropped_imports(ctx, change, files)
+    refused, asked = gone_files + stopped, asked + unsure + _dropped_imports(ctx, change, files)
     gained: list[str] = []
     lost: list[str] = []
     values: list[str] = []
@@ -238,11 +243,19 @@ def _weakened(ctx: GateContext, params: dict, event: str, hits: Callable) -> Gat
         else:
             refused.append(counted)
     values = values if params.get("ask_on_changed_expected") and not change.product else []
-    return _result(refused, asked, values, answerable=event in _ASKING_EVENTS and not ctx.turn_end)
+    answerable = event in _ASKING_EVENTS and not ctx.turn_end
+    return _result(refused, asked, values, deleted=gone_files, answerable=answerable)
 
 
-def _result(refused: list[str], asked: list[str], values: list[str], *, answerable: bool) -> GateResult:
-    """Block what is refused, and what is only asked where no answer can come; else ask, or allow."""
+def _result(
+    refused: list[str], asked: list[str], values: list[str], *, deleted: list[str], answerable: bool
+) -> GateResult:
+    """Block what is refused, and what is only asked where no answer can come; else ask, or allow.
+
+    A block for deleted files and nothing else is one a person can confirm.
+    """
+    if answerable and refused and refused == deleted and not (asked or values):
+        return GateResult(allowed=False, message=_DELETED_MESSAGE, matches=refused, confirmable=True)
     if not answerable:
         refused, asked, values = refused + asked + values, [], []
     if refused:

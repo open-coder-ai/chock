@@ -279,7 +279,7 @@ def _conclude(
     verdict = _verdict(result, declared, level)
     held = _verdict(result, declared)
     policy_id = _policy_id(gate_path)
-    answered = verdict == ACTION_ASK and event in _GIT_EVENTS and _ask_answered(policy_id, signal)
+    answered = result.asks(verdict) and event in _GIT_EVENTS and _ask_answered(policy_id, signal)
     who = _actor(signal, fields, hook=event in AGENT_EVENTS)
     extra = {**(_held_record(held, level) if held != verdict else {}), **who}
     if answered:

@@ -40,7 +40,7 @@ script-backed hook's ask or warn the same way (see `spec/script-backed-gates.md`
 **`ask` at a hook.** A hook cannot prompt, so an ask refuses until a person answers out of band:
 `CHOCK_ALLOW=<policy-id>[,<policy-id>...]` in the environment of that one command, and the
 command is not an agent's. The ids are exact (no wildcard), `CHOCK_ALLOW` overrides nothing but
-an `ask`, and an agent commit ignores it. A refusal prints the reason, then the override to run.
+an `ask` (and `test_integrity`'s deleted files, below), and an agent commit ignores it. A refusal prints the reason, then the override to run.
 
 **Agent commits.** A commit or push is an agent's when `CHOCK_AGENT_COMMIT` is truthy, or
 `CLAUDECODE=1`, or `AI_AGENT` is non-empty, or any variable named under `agent_commit_env:` in
@@ -204,13 +204,7 @@ Extracted names are lowercased and compared against a lowercased allowlist.
 
 Blocks a deleted test file, a **net** loss of assertions (matching lines in test files), a vacuous assertion, a `return` put first in a test,
 a test renamed out of collection and dropped `parametrize` rows. Comments, docstrings, imports and a deleted empty file do not count. Tests merged, moved or deleted
-with their code, and helper files, ask at commit, push and `tool_use`; at `ci` and Stop these and expected values block. A file over 200,000 characters, or over 100 test files, is only counted.
-
-At a merge's commit a test file is not judged when all of these hold: the branch left it as the merge base has it, the
-other parent changed it, the index takes that parent's version (or deletion), and `origin/main` or `origin/master` holds
-both that parent and that version. The parents are read from `MERGE_HEAD`, or from git's `GITHEAD_<sha>` variables before
-a clean merge's own commit. Everything else is judged against `HEAD` as before: a file both sides changed, a removal made
-while resolving, a parent that only local branches hold, a squash merge, and a repository with no such ref.
+with their code, and helper files, ask at commit, push and `tool_use`; at `ci` and Stop these and expected values block. A file over 200,000 characters, or over 100 test files, is only counted. When deleted test files are the only finding, the block at a git hook takes a person's `CHOCK_ALLOW` (above). At a merge's commit a file is not judged when the branch left it as the merge base has it, the other parent changed it, the index takes that parent's version, and `origin/main` or `origin/master` holds both the parent and that version (parents: `MERGE_HEAD`, or `GITHEAD_<sha>` before a clean merge's own commit). A file both sides changed, a squash merge and a repository without that ref are judged as before.
 Still misses: a comment-like line in a multi-line string, template literal or YAML block scalar; a block comment closed on a `//` line; code in a docstring without `>>>`; skip markers,
 `if False:`, `or True`, widened `raises`, runner ignore settings, a NUL byte, rewritten snapshots, a test renamed and edited at once, multi-line expected values.
 
