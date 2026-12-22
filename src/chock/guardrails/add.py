@@ -101,7 +101,11 @@ def add(members: choice.Listing, ids: list[str], scope: str) -> tuple[list[str],
         new = [i for i in dict.fromkeys(ids) if i not in entries]
         if new:
             bundles[members.bundle] = {**entries, **dict.fromkeys(new, ts.ON)}
+            # An upgraded plugin honours only a recorded `off`, so a record that matched is kept matching.
+            vouched = members.upgraded and os.path.lexists(path) and ts.drift(path) is None
             _write(path, bundles)
+            if vouched:
+                ts.record_path(path).write_text(f"{ts.digest(path)}\n", encoding="utf-8")
         return new, [i for i in dict.fromkeys(ids) if entries.get(i) == ts.OFF]
 
 

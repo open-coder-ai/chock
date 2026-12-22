@@ -54,6 +54,11 @@ _NO_ID = (
     "chock: this client sends no session id, so nothing is remembered: a removal from your own file counts at once."
 )
 _KEPT = "sessions already started, resumed ones included, keep it on until they end"
+UPGRADED = (
+    "chock: this plugin was rebuilt over a 1.4 plugin, so its earlier guardrails stay on unless you had switched them "
+    "off; to move it to the new rules (on only when chosen) a person runs "
+    "`chock bundle on --keep-current --scope user` in their own shell."
+)
 
 
 def _members() -> choice.Listing:
@@ -141,6 +146,8 @@ def notice(members: choice.Listing, on: set[str], found: choice.Choice, trouble:
         )
     if found.uncommitted:
         lines.append(f"chock: on until the removal is committed: {', '.join(sorted(found.uncommitted))}.")
+    if members.upgraded:
+        lines.append(UPGRADED)
     total = len(members.ids)
     if on:
         lines.append(f"chock: {len(on)} of {total} guardrails on: {', '.join(sorted(on))}.")

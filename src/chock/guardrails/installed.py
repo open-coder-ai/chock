@@ -24,6 +24,15 @@ class Installed:
     #: Its member list says `default: off`; without it, the plugin's own wrapper reads an absent entry as on.
     off_by_default: bool = False
     recommended: frozenset[str] = frozenset()
+    #: Members it keeps on as a 1.4 plugin did (`chock install` rebuilt it over one).
+    upgraded: tuple[str, ...] = ()
+
+
+def _upgraded(folder: Path, ids: list[str]) -> tuple[str, ...]:
+    try:
+        return choice.carried(folder / choice.MARKER_NAME)
+    except (OSError, ValueError, RecursionError):
+        return tuple(ids)  # its hooks run every member
 
 
 def _installed_at(folder: Path, client: str, marker: dict) -> Installed:
@@ -31,7 +40,9 @@ def _installed_at(folder: Path, client: str, marker: dict) -> Installed:
         data = json.loads((folder / MEMBERS).read_text(encoding="utf-8"))
         rows = [(str(m["id"]), str(m["label"])) for m in data["members"]]
         marked = frozenset(str(m["id"]) for m in data["members"] if m.get("recommended") is True)
-        return Installed(folder.name, client, folder, rows, data.get("default") == choice.OFF_BY_DEFAULT, marked)
+        new = data.get("default") == choice.OFF_BY_DEFAULT
+        kept = _upgraded(folder, [i for i, _ in rows]) if new else ()
+        return Installed(folder.name, client, folder, rows, new, marked, kept)
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
         rows = [(str(p.get("id")), _OLD_BUILD) for p in marker.get("policies", []) if isinstance(p, dict)]
         return Installed(folder.name, client, folder, rows)
@@ -60,4 +71,5 @@ def older(bundles: list[Installed]) -> bool:
 def chosen(item: Installed) -> choice.Choice:
     """What the choice files here turn on for `item`."""
     listed = tuple(i for i, _ in item.members)
-    return choice.chosen([Path.cwd()], choice.Listing(item.name, listed, tuple(sorted(item.recommended))))
+    members = choice.Listing(item.name, listed, tuple(sorted(item.recommended)), item.upgraded)
+    return choice.chosen([Path.cwd()], members)

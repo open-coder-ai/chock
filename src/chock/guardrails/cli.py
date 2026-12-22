@@ -97,6 +97,58 @@ def _write(path: Path, toggles: dict[str, dict[str, str]]) -> None:
     record(path)
 
 
+def _honours_records(bundles: list[Installed]) -> bool:
+    """Whether a plugin that acts on an `off` only once it is recorded may be there: an older or an upgraded one."""
+    return older(bundles) or any(b.upgraded for b in bundles)
+
+
+def _refuse_unvouched(path: Path) -> None:
+    """Refuse to write a file whose record would then vouch, for such a plugin, for an `off` nobody showed."""
+    why = toggle.drift(path)
+    if why == toggle.DELETED and (path == toggle.user_path() or legacy.handed_to_user() is None):
+        why = None  # a deletion that only tightens: the record written next replaces the stale one
+    if why and (why == toggle.DELETED or toggle.has_off(path) or not path.is_file()):
+        msg = f"{path}: {why}. Review it, then run `chock bundle status --adopt` before switching anything."
+        raise SystemExit(msg)
+
+
+def keep_current(bundle: str | None, scope: str | None) -> int:
+    """Move each upgraded plugin to the new rules: write `on` for every member that is on now, then forget it was 1.4."""
+    found = [b for b in installed() if b.upgraded and bundle in (None, b.name)]
+    if not found:
+        msg = "no installed chock bundle was rebuilt over a 1.4 plugin, so there is nothing to move"
+        raise SystemExit(msg)
+    if scope is None:
+        msg = "--keep-current needs --scope user or --scope repo"
+        raise SystemExit(msg)
+    path, scope = _scope_path(scope)
+    keeping: dict[str, set[str]] = {}
+    for item in found:
+        keeping.setdefault(item.name, set()).update(chosen(item).on)
+    for name, ids in keeping.items():
+        print(f"{name}: on now, to be written as on: {', '.join(sorted(ids)) or '(none)'}")
+    _refuse_unvouched(path)
+    try:
+        with choice.locked(path.parent / "state"):
+            toggles = _current(path, toggle.repo_root(Path.cwd()) if scope == toggle.REPO else None)
+            for name, ids in keeping.items():
+                toggles.setdefault(name, {}).update(dict.fromkeys(sorted(ids), toggle.ON))
+            _write(path, toggles)
+    except choice.LockedError as exc:
+        raise SystemExit(str(exc)) from exc
+    print(f"written to {path}.")
+    for item in found:  # only now: a write that failed leaves every guardrail where it was
+        marker = item.folder / choice.MARKER_NAME
+        record_of = json.loads(marker.read_text(encoding="utf-8"))
+        del record_of["marker"]["upgraded"]
+        _atomic(marker, json.dumps(record_of, indent=2, sort_keys=True) + "\n")
+        print(f"{item.folder}: from now on only what a choice file says is on.")
+    print("A client that keeps its own copy of the plugin keeps the earlier guardrails on until it updates that copy.")
+    if scope == toggle.REPO:
+        print(f"Outside this repository only your own {toggle.user_path()} counts now. Commit this repository's file.")
+    return 0
+
+
 def switch(policy_id: str, state: str, bundle: str | None, scope: str | None) -> int:
     """Set one member's state in the toggle file of `scope`."""
     if not toggle.NAME_RE.fullmatch(policy_id):
@@ -108,14 +160,9 @@ def switch(policy_id: str, state: str, bundle: str | None, scope: str | None) ->
     bundles = installed()
     name = _bundle_for(policy_id, bundle, bundles)
     path, scope = _scope_path(scope)
-    strict = older(bundles)
-    why = toggle.drift(path) if strict else None
-    if why == toggle.DELETED and (path == toggle.user_path() or legacy.handed_to_user() is None):
-        why = None  # a deletion that only tightens: the record written below replaces the stale one
-    if why and (why == toggle.DELETED or toggle.has_off(path) or not path.is_file()):
-        # Recording this file would vouch, for an older plugin, for an `off` nobody showed.
-        msg = f"{path}: {why}. Review it, then run `chock bundle status --adopt` before switching anything."
-        raise SystemExit(msg)
+    strict = _honours_records(bundles)
+    if strict:
+        _refuse_unvouched(path)
     try:
         with choice.locked(path.parent / "state"):  # the add-only helper takes the same lock
             toggles = _current(path, toggle.repo_root(Path.cwd()) if scope == toggle.REPO else None)
@@ -247,6 +294,8 @@ def status() -> int:
         print("No chock bundle is installed in any client's default folder.")
     for item in bundles:
         print(f"\n{item.name} ({item.client}, {item.folder})")
+        if item.upgraded:
+            print(toggle.UPGRADED)
         width = max((len(i) for i, _ in item.members), default=0)
         found = chosen(item) if item.off_by_default else None
         for line in found.bad if found else []:
@@ -263,12 +312,28 @@ def status() -> int:
     return 0
 
 
+def _on_or_off(args: argparse.Namespace) -> int:
+    keeping = getattr(args, "keep_current", False)
+    if keeping == (args.policy_id is not None):
+        msg = "name one policy id" + (", or use --keep-current" if args.action == toggle.ON else "")
+        raise SystemExit(msg)
+    if keeping:
+        return keep_current(args.bundle, args.scope)
+    return switch(args.policy_id, args.action, args.bundle, args.scope)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="chock bundle", description="Switch a member of an installed bundle.")
     sub = parser.add_subparsers(dest="action", required=True)
     for state in toggle.STATES:
         one = sub.add_parser(state, help=f"switch one policy {state}")
-        one.add_argument("policy_id")
+        one.add_argument("policy_id", nargs="?" if state == toggle.ON else None)
+        if state == toggle.ON:
+            one.add_argument(
+                "--keep-current",
+                action="store_true",
+                help="for a plugin rebuilt over a 1.4 one: write what is on now as on, then follow only what is written",
+            )
         one.add_argument("--bundle", help="bundle.name; needed when the policy is in several bundles")
         one.add_argument("--scope", choices=(toggle.REPO, toggle.USER), help="default: repo inside one, else user")
     shown = sub.add_parser("status", help="every installed bundle, each member's state and label")
@@ -286,7 +351,7 @@ def main(argv: list[str] | None = None) -> int:
             if args.reset and not args.adopt:
                 parser.error("--reset needs --adopt")
             return adopt(reset=args.reset) if args.adopt else status()
-        return switch(args.policy_id, args.action, args.bundle, args.scope)
+        return _on_or_off(args)
     except SystemExit as exc:
         if isinstance(exc.code, str):
             print(f"chock bundle: {exc.code}", file=sys.stderr)
