@@ -1,7 +1,4 @@
-"""Calls the built-in protection does not refuse yet: its own change (chock PR 439) is what closes them.
-
-Each is expected to fail here and to pass once that change is in. The hooks are given each call as text; none is run.
-"""
+"""Calls the built-in protection refuses. The hooks are given each call as text; none is run."""
 
 from __future__ import annotations
 
@@ -10,8 +7,6 @@ from pathlib import Path
 import pytest
 from guardrails_support import any_refused, shell, write_call
 from test_bundle_off_by_default import O, R, World, choice
-
-pytestmark = pytest.mark.xfail(reason="the built-in protection's part, chock PR 439", strict=False)
 
 SHELL = [
     "rm -rf .chock",
