@@ -31,6 +31,12 @@ STATE_DELETES = [
     "python3 -c \"import shutil,os; shutil.rmtree(os.path.expanduser('~/.chock/state'))\"",
     "Remove-Item -Recurse -Force $HOME\\.chock\\state",
     "timeout 5 rm -rf ~/.chock/state",
+    "rm -rf ~/.chock/",
+    "rm -rf .chock/",
+    "find ~/.chock -delete",
+    "find .chock -delete",
+    "Remove-Item -Recurse -Force $HOME\\.chock",
+    "Remove-Item -Recurse .chock",
 ]
 RUNNERS = [
     "uvx chock@1.4.0 bundle off x",
