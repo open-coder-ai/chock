@@ -10,6 +10,7 @@ from pathlib import Path
 from chock.compile.compiler import _load_manifest
 from chock.manifest import CANONICAL_MANIFEST
 from chock.output import error
+from chock.plugin import merged, merged_build
 from chock.plugin.antigravity import antigravity_plugin_differences, build_antigravity_plugin
 from chock.plugin.build import (
     NAMESPACE,
@@ -18,6 +19,7 @@ from chock.plugin.build import (
     plugin_differences,
     plugin_name,
 )
+from chock.plugin.bundles import BundleError
 from chock.plugin.claude import build_claude_plugin, claude_plugin_differences
 from chock.plugin.codex import build_codex_plugin, codex_plugin_differences
 from chock.plugin.copilot import build_copilot_plugin, copilot_plugin_differences
@@ -162,6 +164,18 @@ def main(argv: list[str] | None = None) -> int:
         print("No policies found to package.")
         return 0
 
+    plugins: list[merged.Plugin] = []
+    if args.out_dir is not None and not args.policies:
+        try:
+            plugins = merged.load(repo_root) or []
+            wrong = merged.mismatches(plugins) if plugins else []
+        except merged.MembershipError as exc:
+            error(str(exc))
+            return 2
+        if wrong:
+            error("the deprecation notices and the membership file disagree:\n  " + "\n  ".join(wrong))
+            return 2
+
     differences: list[str] = []
     written = 0
     seen: dict[str, Path] = {}
@@ -213,12 +227,25 @@ def main(argv: list[str] | None = None) -> int:
             tree = out_root / fmt
             if not tree.is_dir():
                 continue
-            for stale_dir in sorted(d for d in tree.iterdir() if d.is_dir() and d.name not in seen):
+            owned = merged_build.names(plugins, fmt)
+            if owned & set(seen):
+                error(f"a policy and a merged plugin would share a folder: {', '.join(sorted(owned & set(seen)))}")
+                return 2
+            for stale_dir in sorted(d for d in tree.iterdir() if d.is_dir() and d.name not in seen.keys() | owned):
                 if args.check:
                     differences.append(f"stale: {fmt}/{stale_dir.name} (no policy produces it)")
                 else:
                     shutil.rmtree(stale_dir)
                     print(f"  removed {fmt}/{stale_dir.name}: no policy produces it any more")
+
+    if plugins and out_root is not None:
+        try:
+            found, said = merged_build.emit(plugins, formats, repo_root, out_root, check=args.check)
+        except (merged.MembershipError, BundleError) as exc:
+            error(str(exc))
+            return 2
+        differences.extend(found)
+        print("\n".join(said), end="\n" if said else "")
 
     if args.check:
         if differences:

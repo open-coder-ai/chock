@@ -13,9 +13,9 @@ from pathlib import Path
 from agentseam import packaging
 
 from chock import evidence, vendors
-from chock.plugin import deprecation
+from chock.plugin import deprecation, merged
 from chock.plugin.bundle_grade import _GATE_FLAG, _GUARD_FLAG, events_for
-from chock.plugin.marketplace_core import CLAUDE_TREE, NEWLINE, _manifest_rel
+from chock.plugin.marketplace_core import CLAUDE_TREE, NEWLINE, is_merged, manifests
 from chock.vendors import CHOCK_AGENT
 
 CATALOG_PAGE = "PLUGINS.md"
@@ -137,15 +137,20 @@ def render_catalog_page(dist_root: Path, tree: str = CLAUDE_TREE) -> str:
     """The generated catalog: how many packages enforce, how many advise, which, and how."""
     dist_root = Path(dist_root)
     words = _CATALOG_WORDS.get(tree, _DEFAULT_CATALOG_WORDS)
-    rows = []
+    rows, combined = [], []
     enforcing = guards = gates = both = 0
     guard_events: list[str] = []
     gate_events: list[str] = []
-    manifest_rel = _manifest_rel(tree)
     hooks_rel = _hooks_rel(tree)
-    for manifest_path in sorted(dist_root.glob(f"{tree}/*/{manifest_rel}")):
+    for manifest_path in manifests(dist_root, tree):
         pkg = manifest_path.parent.parent
         data = json.loads(manifest_path.read_text(encoding="utf-8"))
+        if is_merged(pkg):
+            combined.append(
+                f"| [`{data['name']}`](./{tree}/{pkg.name}) | {data.get('version', '-')} "
+                f"| {merged.settings()['listing_posture']} | {_summary(data.get('description', ''))} |"
+            )
+            continue
         hooks_path = pkg / hooks_rel
         has_hook = deprecation.enforces(hooks_path)
         if has_hook:
@@ -178,6 +183,7 @@ def render_catalog_page(dist_root: Path, tree: str = CLAUDE_TREE) -> str:
         "",
         "| plugin | version | in this client | what it does |",
         "| :--- | :--- | :--- | :--- |",
+        *combined,
         *rows,
         "",
         f"Each name links to its full policy page in the [catalog]({CATALOG_DOCS}): what it",

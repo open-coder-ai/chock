@@ -5,9 +5,9 @@ from __future__ import annotations
 from pathlib import Path
 
 from chock.emit import write_generated
-from chock.plugin import deprecation
+from chock.plugin import deprecation, merged
 from chock.plugin.catalog_page import _CATALOG_WORDS, _DEFAULT_CATALOG_WORDS, CATALOG_DOCS, _hooks_rel, _summary
-from chock.plugin.marketplace_core import DESCRIPTION, NEWLINE, collect_entries
+from chock.plugin.marketplace_core import DESCRIPTION, NEWLINE, collect_entries, is_merged
 from chock.plugin.marketplace_devin import DEVIN_DESCRIPTION
 
 LLMS_TXT = Path("llms.txt")
@@ -25,11 +25,18 @@ def render_llms_txt(dist_root: Path, tree: str) -> str:
     hooks_rel = _hooks_rel(tree)
     lines = []
     enforcing = 0
+    combined = []
     for entry in collect_entries(dist_root, tree):
+        name = entry["name"]
+        if is_merged(dist_root / entry["source"]):
+            combined.append(
+                f"- [{name}]({entry['source']}): {merged.settings()['listing_posture']}; "
+                f"{_summary(entry['description'])}"
+            )
+            continue
         has_hook = deprecation.enforces(dist_root / entry["source"] / hooks_rel)
         enforcing += has_hook
         posture = words["row"] if has_hook else "advisory"
-        name = entry["name"]
         lines.append(f"- [{name}]({CATALOG_DOCS}/{name}/README.md): {posture}; {_summary(entry['description'])}")
     summary = words["summary"].format(enforcing=enforcing, advisory=len(lines) - enforcing)
     return (
@@ -37,7 +44,7 @@ def render_llms_txt(dist_root: Path, tree: str) -> str:
         .replace("__DESCRIPTION__", DEVIN_DESCRIPTION if tree == "devin" else DESCRIPTION)
         .replace("__TOTAL__", str(len(lines)))
         .replace("__SUMMARY__", summary)
-        .replace("__PLUGINS__", NEWLINE.join(lines))
+        .replace("__PLUGINS__", NEWLINE.join(combined + lines))
     )
 
 
