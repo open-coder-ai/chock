@@ -10,7 +10,7 @@ from agentseam import packaging
 
 from chock.compile.emitters.in_agent_hooks import cursor_hooks_file
 from chock.hooks import stop_check
-from chock.plugin import gate_package, guard_gate, multi_plugin, posture, store
+from chock.plugin import deprecation, gate_package, guard_gate, multi_plugin, posture, store
 from chock.plugin.build import (
     LICENSE_REL,
     _author,
@@ -161,7 +161,10 @@ def cursor_plugin_files(
         guard_gate.place(files, store.guard_files(policy_dir, script))
     if gate:
         guard_gate.place(files, gate_package.packaged_gate_files(policy_dir, gate, _SCRIPTS_TEMPLATE))
-    return multi_plugin.fold_files(files, Path(HOOKS_REL), "cursor") if folded else files
+    if not folded:
+        return files
+    files = multi_plugin.fold_files(files, Path(HOOKS_REL), "cursor")
+    return deprecation.mark(files, "cursor", str(policy_id), manifest_rel=_LAYOUT["manifest"])
 
 
 def stale_cursor_files(policy_dir: Path, manifest: dict[str, Any], repo_root: Path, out_dir: Path) -> list[Path]:
