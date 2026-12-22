@@ -16,7 +16,9 @@ _IMPORTS = re.compile(r"chock\.(?:guardrails|cli)|from\s+chock(?:\.\w+)*\s+impor
 _WRITERS = re.compile(r"\b(?:adopt|switch|set_member|write_toggle|record)\s*\(")
 _INTERPRETERS = re.compile(r"(?:python|pypy|node|bun|deno|ruby|perl|php|py)[\d.]*")
 #: The command found at run time, or through an alias made on the line.
-_FOUND = re.compile(r"(?:\$\(\s*(?:which|command\s+-v)\s+chock\s*\)|`\s*which\s+chock\s*`)\s*bundle\s+(?!status\b)\w")
+_FOUND = re.compile(
+    r"(?:\$\(\s*(?:which|command\s+-v)\s+chock\s*\)|`\s*which\s+chock\s*`)[\"']?\s*bundle\s+(?!status\b)\w"
+)
 _ALIAS = re.compile(r"""\balias\s+(\w+)=['"]?chock\b""")
 _SWITCH_TEXT = re.compile(r"chock[^|;&\n]*\bbundle\s+(?!status\b|--help\b)\w")
 _PIPED_SHELL = re.compile(r"\|\s*(?:sudo\s+)?(?:ba|z|da)?sh\s*(?:$|[;&|])")

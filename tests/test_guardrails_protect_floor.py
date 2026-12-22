@@ -119,6 +119,12 @@ ORDINARY = [
     "cat <<'EOF' > docs/notes.md\nThe file .chock/guardrails.json switches members; rm -rf .chock removes them.\nEOF",
     "gh pr create --title x --body-file - <<'EOF'\nAbout .chock/guardrails.json\nEOF",
     "find . -type d -empty -delete",
+    "sh -c 'cat .chock/guardrails.json'",
+    "zsh -c 'cat .chock/guardrails.json'",
+    "dash -c 'cat .chock/guardrails.json'",
+    'powershell -c "Get-Content .chock/guardrails.json"',
+    'echo "$(git log -1 -- .chock/guardrails.json)"',
+    "bash -c 'gh pr view 1; cat .chock/guardrails.json'",
 ]
 CAP_SECONDS = 1.0
 

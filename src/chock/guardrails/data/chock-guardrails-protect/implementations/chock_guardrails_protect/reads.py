@@ -5,6 +5,7 @@ Each one proves its case from the text and what exists on disk; anything it cann
 
 from __future__ import annotations
 
+import itertools
 import os
 import re
 
@@ -24,15 +25,16 @@ READERS = frozenset(
 #: git subcommands that leave the working tree's files as they are.
 GIT_READERS = frozenset({"status", "diff", "log", "show", "blame", "grep", "ls-files", "add", "commit", "rev-parse"})
 #: Words that change no file: a loop's header and end, a folder change.
-_NEUTRAL = frozenset({"", "for", "done", "fi", "esac", "}", "cd", "pushd", "popd", "true", "false"})
-_PROSE_FLAGS = re.compile(r"-[a-z]*m|--message|--title|--body")
+_NEUTRAL = frozenset({"", "for", "done", "fi", "esac", "}", "cd", "pushd", "popd", "true", "false", "[", "[["})
+_PROSE_FLAGS = re.compile(r"-[a-z]*m|--message|--title|--body|--notes")
+_PROSE_JOINED = re.compile(r"(--message|--title|--body|--notes)=([^$`]*)", re.DOTALL)
 _SED_PRINT = re.compile(r"(?:[\d$]+(?:,[\d$]+)?)?p|/[^/]*/p")
 _SED_FLAGS = frozenset({"-n", "-E", "-r"})
 _FIND_ACTIONS = ("-delete", "-exec", "-execdir", "-ok", "-okdir", "-fprint", "-fprint0", "-fprintf", "-fls")
-#: The one shape of interpreter code proven to read: load a JSON file and print all or part of it.
+#: The one shape of interpreter code proven to read: load JSON from a file or standard input and print it.
 _JSON_LOAD = re.compile(
     r"""\s*import\s+(?:json|sys)(?:\s*,\s*(?:json|sys))*\s*;\s*(?:print\()?\s*"""
-    r"""json\.load\(open\(['"][^'"]*['"]\)\)(?:\[[^\]\[()]*\])*\s*\)?\s*"""
+    r"""json\.load\((?:open\(['"][^'"]*['"]\)|sys\.stdin)\)(?:\[[^\]\[()]*\])*\s*\)?\s*"""
 )
 _SUBSTITUTION = re.compile(r"\$\(([^()]*)\)")
 #: Commands whose globs the shell expands, so what a glob can reach is what exists where it is used.
@@ -94,7 +96,7 @@ _SHAPES = {
     "find": _find_reads,
     "python": _python_reads,
     "python3": _python_reads,
-    **dict.fromkeys(("bash", "sh", "zsh", "dash"), _shell_reads),
+    **dict.fromkeys(("bash", "sh", "zsh", "dash", "pwsh", "powershell"), _shell_reads),
     "gh": _gh_reads,
     "git": _git_reads,
 }
@@ -118,7 +120,7 @@ def without_prose(words: tuple[str, ...]) -> tuple[str, ...]:
     """A git or gh segment with the text of its commit message, title or body blanked: text is not a path."""
     if command_of(words)[0] not in ("git", "gh"):
         return words
-    kept = list(words)
+    kept = [_PROSE_JOINED.sub(r"\1=", w) if _PROSE_JOINED.fullmatch(w) else w for w in words]
     for i, word in enumerate(words[:-1]):
         if _PROSE_FLAGS.fullmatch(word) and "$" not in words[i + 1] and "`" not in words[i + 1]:
             kept[i + 1] = ""
@@ -132,6 +134,9 @@ def copies_out(words: tuple[str, ...], place: Place) -> bool:
     paths = [a for a in args if not a.startswith("-")]
     if name in ("cp", "rsync") and len(paths) > 1 and all(re.fullmatch(r"-[arRpv]+", f) for f in flags):
         destination = paths[-1]
+    elif name == "copy-item" and {f.lower() for f in flags} <= {"-destination", "-path", "-literalpath", "-recurse"}:
+        named = [b for a, b in itertools.pairwise(args) if a.lower() == "-destination"]
+        destination = (named or paths[1:] or ["$"])[0]
     elif name == "tar" and args and re.fullmatch(r"-?c[vzjJ]*f", args[0]) and len(args) > 2:  # noqa: PLR2004
         destination = args[1]
         if any(f.startswith("--") for f in flags):

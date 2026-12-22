@@ -27,8 +27,18 @@ from .reads import (
     same_name_elsewhere,
     without_prose,
 )
-from .shell import ASSIGNMENT, EXE, command_of, joined, segments, split_redirects, unwrapped, without_heredocs
-from .where import FOLDER, Place, canonical, in_plugin, in_state, settings_folder
+from .shell import (
+    ASSIGNMENT,
+    EXE,
+    command_of,
+    joined,
+    quoted_lines,
+    segments,
+    split_redirects,
+    unwrapped,
+    without_heredocs,
+)
+from .where import FOLDER, MENTION, Place, canonical, in_plugin, in_state, settings_folder
 
 NAME = "guardrails.json"
 #: The sha256 `chock bundle` records of the file it wrote, under `.chock/state/`: protected as the file is.
@@ -57,11 +67,6 @@ EXECUTORS = frozenset(
 )  # fmt: skip
 #: Commands that can put a folder in place of `.chock`, with a toggle file inside it.
 FOLDER_WRITERS = frozenset({"mv", "cp", "ln", "rsync", "install", "tar", "unzip", "ditto", "move-item", "copy-item"})
-#: Commands whose quoted argument is itself a command line.
-_SHELLS = frozenset(
-    {"sh", "bash", "zsh", "dash", "ksh", "fish", "eval", "pwsh", "powershell", "cmd", "su", "script", "runuser"}
-)
-
 #: `chock` as a runner or installer spells it: bare, or with a version, extra or source after it.
 _CHOCK = re.compile(r"chock(?:[@=<>~!\[\s].*)?$")
 _CHOCK_MODULE = re.compile(r"-[a-z]*mchock(?:\..*)?$")
@@ -79,11 +84,13 @@ def names_folder(token: str, cwd: Path) -> bool:
     return base_is(fold(token), FOLDER) or base_is(real_path(token, cwd), FOLDER)
 
 
+@functools.lru_cache(maxsize=8192)
 def names_marker(token: str, cwd: Path) -> bool:
     """Whether a shell word can name an install marker: as written, folded, or through a link."""
     return MARKER in fold(token) or names_file(token, cwd, MARKER)
 
 
+@functools.lru_cache(maxsize=8192)
 def names_log(token: str, cwd: Path) -> bool:
     """Whether a shell word can name a log settings file: as written, folded, or through a link."""
     return LOG_SETTINGS in fold(token) or names_file(token, cwd, LOG_SETTINGS, folder=FOLDER)
@@ -101,7 +108,8 @@ def is_marker_path(path: str, root: Path) -> bool:
 
 def is_toggle_path(path: str, root: Path) -> bool:
     """Whether a written path is a toggle file, its record, a folder holding them or a file of the plugin."""
-    spellings = ["/".join(canonical(p) for p in form.split("/")) for form in (fold(path), real_path(path, root))]
+    forms = (fold(path), real_path(path, root), real_path(path, Path.cwd()))
+    spellings = ["/".join(canonical(p) for p in form.split("/")) for form in forms]
     if any(s == want or s.endswith("/" + want) for s in spellings for want in PROTECTED):
         return True
     if any(in_state(s) and (s.endswith(".seen") or f"/{SESSION}" in s) for s in spellings):
@@ -134,7 +142,8 @@ def _names_chock(words: tuple[str, ...]) -> bool:
 
 def _trusts_local(words: tuple[str, ...]) -> bool:
     """`chock ... --trust-local`, in any spelling argparse could read, with or without `=`."""
-    return _names_chock(words) and any(w.split("=", 1)[0].lower().startswith(TRUST_FLAG) for w in words)
+    runs = _names_chock(words) or _runs_chock([w.replace("\\", "/").lower() for w in words])
+    return runs and any(w.split("=", 1)[0].lower().startswith(TRUST_FLAG) for w in words)
 
 
 def _writes(words: tuple[str, ...], cwd: Path, names: Callable[[str, Path], bool]) -> bool:
@@ -151,9 +160,16 @@ def _writes(words: tuple[str, ...], cwd: Path, names: Callable[[str, Path], bool
     return not (name == "git" and sub in GIT_READERS)
 
 
-def _toggle_word(token: str, cwd: Path, *, command: str, place: Place) -> bool:
+def _acts_elsewhere(words: tuple[str, ...]) -> bool:
+    """Whether a segment may act beyond the words it names: a searching `find`, or anything naming `.chock`."""
+    return (unwrapped(words)[0] == "find" and not is_read(words)) or any(MENTION.search(w) for w in words)
+
+
+def _toggle_word(token: str, cwd: Path, *, words: tuple[str, ...], place: Place) -> bool:
     """`names_toggle`, less a same-named file elsewhere or a glob that cannot reach one."""
-    return names_toggle(token, cwd) and not same_name_elsewhere(token, command, place)
+    if not names_toggle(token, cwd):
+        return False
+    return _acts_elsewhere(words) or not same_name_elsewhere(token, unwrapped(words)[0], place)
 
 
 def _segment_refused(words: tuple[str, ...], cwd: Path, place: Place) -> bool:
@@ -164,7 +180,7 @@ def _segment_refused(words: tuple[str, ...], cwd: Path, place: Place) -> bool:
     folders = [a for a in args if name in FOLDER_WRITERS and names_folder(a, cwd)]
     if any(not glob_misses_folder(a, command, place) for a in folders):
         return True
-    return _writes(words, cwd, functools.partial(_toggle_word, command=command, place=place))
+    return _writes(words, cwd, functools.partial(_toggle_word, words=words, place=place))
 
 
 #: Text that a name fragment held in a variable or an escape could complete into a protected path.
@@ -212,11 +228,11 @@ def _floor(command: str, place: Place) -> bool:
         here = place.within(words)
         if _segment_refused(words, cwd, here) or _expanded_write(words, lowered):
             return True
-        if any(_toggle_word(w, cwd, command=unwrapped(words)[0], place=here) for w in words):
+        if any(_toggle_word(w, cwd, words=words, place=here) for w in words):
             named = True
-        blanked.update(w for w in words if names_toggle(w, cwd) and same_name_elsewhere(w, "rm", here))
-        name, args, _ = unwrapped(words)
-        if name in _SHELLS and any(_line_refused(w, here) for w in args if " " in w):
+        if not _acts_elsewhere(words):
+            blanked.update(w for w in words if names_toggle(w, cwd) and same_name_elsewhere(w, "rm", here))
+        if any(_line_refused(line, here) for line in quoted_lines(words)):
             return True
         place = place.after(words)
     for word in sorted(blanked, key=len, reverse=True):

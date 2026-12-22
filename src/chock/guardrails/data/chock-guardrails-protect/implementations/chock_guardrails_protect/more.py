@@ -26,7 +26,6 @@ _PLACERS = frozenset(
 _EVERYTHING = frozenset({"*", "**", ".*"})
 _NAMES = (FOLDER, "state", "guardrails.json", "guardrails.sha256", "guardrails-session-x.json")
 _RECURSIVE = re.compile(r"-[a-z]*r[a-z]*|--recursive|-recurse|/s", re.IGNORECASE)
-_HIDDEN_TOO = re.compile(r"\bls\s+-\w*a|(?<![\w/])\.\*|-force\b", re.IGNORECASE)
 _DELETE_CALL = re.compile(
     r"rmtree|rmsync|rmdir|removedirs|unlink|\brm_\w+|remove_(?:dir|entry)|delete\b"
     r"|\b(?:remove|rename|replace|move)\w*\s*\(",
@@ -85,6 +84,21 @@ def _find_takes(args: list[str], place: Place) -> bool:
     return any(_is_settings(s, place) or (matching and place.holds(s)) for s in starts or ["."])
 
 
+def _lists_hidden(command: str, place: Place) -> bool:
+    """Whether the line lists hidden entries (`ls -a`, `-Force`, `.*`) of a folder that holds the settings."""
+    for words in segments(command):
+        name, args, _ = unwrapped(words)
+        flags = [a.lower() for a in args if a.startswith("-")]
+        hidden = (name == "ls" and any("a" in f for f in flags if not f.startswith("--"))) or (
+            name in ("get-childitem", "gci", "dir") and "-force" in flags
+        )
+        if (hidden and place.holds(next((a for a in args if not a.startswith("-")), "."))) or (
+            ".*" in words and place.holds(".")
+        ):
+            return True
+    return False
+
+
 def _deletes(words: tuple[str, ...], place: Place, command: str) -> bool:
     name, args, fed = unwrapped(words)
     if name in ("git", "gio") and args[:1] in (["rm"], ["mv"], ["trash"]):
@@ -97,7 +111,7 @@ def _deletes(words: tuple[str, ...], place: Place, command: str) -> bool:
     if name in ("mv", "move", "move-item") and len(targets) > 1:
         targets = targets[:-1]
     if fed or not targets or any(_unknown(t, place) for t in targets):
-        if MENTION.search(command) or (_HIDDEN_TOO.search(command) and place.holds(".")):
+        if MENTION.search(command) or _lists_hidden(command, place):
             return True
         if fed or not targets:
             return False
@@ -163,6 +177,14 @@ def _plugin_use(words: tuple[str, ...], place: Place) -> bool:
     name, args, _ = unwrapped(words)
     paths = [a for a in args if not a.startswith("-")]
     return not (name in ("cp", "rsync", "tar") and paths and paths[-1] not in inside)
+
+
+def _fed_from_plugin(command: str, place: Place) -> bool:
+    """`xargs` running more than a reader on a line that lists the plugin's files."""
+    lines = segments(command)
+    if not PLUGIN or not any(unwrapped(s)[2] and not is_read(s) for s in lines):
+        return False
+    return any(in_plugin(p) for words in lines for w in words for p in place.paths(w))
 
 
 def _git_parts(args: list[str], place: Place) -> tuple[str, list[str], Place]:
@@ -237,6 +259,8 @@ def _code_in_plugin(command: str, place: Place) -> bool:
 def refused(command: str, place: Place) -> bool:
     """Whether a reading of the line does any of what is added on top of the floor."""
     if _code_takes(command, place) or _code_in_plugin(command, place) or state.refused(command, place):
+        return True
+    if _fed_from_plugin(command, place):
         return True
     for words in segments(command):
         here = place.within(words)

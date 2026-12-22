@@ -69,15 +69,17 @@ def real_path(token: str, cwd: Path) -> str:
 def names_file(token: str, cwd: Path, wanted: str, *, folder: str = "") -> bool:
     """Whether a word can name the file `wanted`: by that name, through a link, or by a glob that can reach it.
 
-    A glob that starts with a wildcard counts only where the file exists, or in a folder called `folder`.
+    A glob that spells none of the name (`*`, `*.json`) counts only where the file exists, or in `folder`.
     """
+    extension = os.path.splitext(wanted)[1]
     for spelling in braces(token.replace("\\", "/")):
         if fold(spelling).rsplit("/", 1)[-1] == wanted:
             return True
         parent, base = os.path.split(os.path.join(cwd, os.path.expanduser(spelling)))
         if base_is(base.lower(), wanted):
             inside = bool(folder) and os.path.basename(os.path.normpath(parent)).lower() == folder
-            if not base.startswith(("*", "?", "[")) or inside or os.path.isfile(os.path.join(parent, wanted)):
+            spelled = _GLOB.sub("", base.lower()).removesuffix(extension).strip(".]")
+            if spelled or inside or os.path.isfile(os.path.join(parent, wanted)):
                 return True
     return real_path(token, cwd).rsplit("/", 1)[-1] == wanted
 

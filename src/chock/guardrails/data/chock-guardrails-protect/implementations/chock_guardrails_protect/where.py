@@ -9,7 +9,7 @@ import re
 from pathlib import Path
 
 from .names import braces, can_name, resolved
-from .shell import unwrapped
+from .shell import basename, unwrapped
 
 FOLDER = ".chock"
 _CHANGE = frozenset({"cd", "chdir", "pushd", "set-location", "sl"})
@@ -19,6 +19,8 @@ _MAX_CHANGES = 4
 MENTION = re.compile(r"\.chock(?![\w.-])", re.IGNORECASE)
 _HOME = re.compile(r"^(?:~|\$HOME\b|\$\{HOME\}|\$env:USERPROFILE\b)", re.IGNORECASE)
 _PWD = re.compile(r"^(?:\$PWD\b|\$\{PWD\})")
+#: The 8.3 name Windows gives `.chock`.
+_SHORT_NAME = re.compile(r"chock~\d", re.IGNORECASE)
 _PLUGIN_VARIABLE = re.compile(r"^\$(?:env:)?\{?\w*PLUGIN_ROOT\}?", re.IGNORECASE)
 
 
@@ -37,6 +39,8 @@ def canonical(part: str) -> str:
     """A path part as Windows would open it: no stream name, no trailing dot or space; lower-cased."""
     if part in (".", ".."):
         return part
+    if _SHORT_NAME.fullmatch(part):
+        return FOLDER
     if len(part) > 2:  # noqa: PLR2004 -- a drive such as `c:` keeps its colon
         part = part.split(":", 1)[0]
     return (part.rstrip(". ") or part).lower()
@@ -52,8 +56,8 @@ def in_plugin(path: str) -> bool:
         return False
     home, cwd = Path(os.path.expanduser("~")).as_posix(), Path(os.getcwd()).as_posix()
     root = f"{PLUGIN}/scripts" if home == PLUGIN or f"{cwd}/".startswith(f"{PLUGIN}/") else PLUGIN
-    wanted = _parts(root)
-    return _parts(path)[: len(wanted)] == wanted
+    wanted, parts = _parts(root), _parts(path)
+    return len(parts) >= len(wanted) and all(map(can_name, parts, wanted))
 
 
 def settings_folder(path: str) -> bool:
@@ -124,10 +128,16 @@ class Place:
         return self.moved(next((a for a in args if not a.startswith("-")), ""))
 
     def within(self, words: tuple[str, ...]) -> Place:
-        """The place this segment itself runs in: `env -C folder` and `git -C folder` move it."""
-        for flag, folder in itertools.pairwise(words):
-            if flag == "-C" and ("env" in words or "git" in words):
+        """The place this segment itself runs in: `env -C`, `sudo -D` and `git -C` move it."""
+        if not any(word.startswith(("-C", "-D", "--chdir")) for word in words):
+            return self
+        flags = {"env": ("-C", "--chdir"), "git": ("-C",), "sudo": ("-D", "--chdir")}
+        wanted = {flag for word in words for flag in flags.get(basename(word), ())}
+        for flag, folder in itertools.pairwise([*words, ""]):
+            if flag in wanted:
                 return self.moved(folder)
+            if flag.partition("=")[0] in wanted and "=" in flag:
+                return self.moved(flag.partition("=")[2])
         return self
 
     def holds(self, word: str) -> bool:

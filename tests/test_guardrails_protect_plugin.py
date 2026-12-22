@@ -47,6 +47,9 @@ PLUGIN_CHANGES = [
     "cd __PLUGIN__/scripts && rm chock_bundle.json",
     "chmod -x __PLUGIN__/scripts/launch.sh",
     'echo x > "$CLAUDE_PLUGIN_ROOT/scripts/chock_bundle.json"',
+    "ls __PLUGIN__/scripts | xargs sed -i s/a/b/",
+    "find __PLUGIN__/scripts -name '*.json' | xargs sed -i s/a/b/",
+    "rm __PLUGIN_GLOB__/scripts/chock_bundle.json",
 ]
 PLUGIN_RUNS = [
     "python3 __PLUGIN__/scripts/chock_bundle.py --session-start __PLUGIN__/scripts/claude_code.py",
@@ -91,6 +94,7 @@ def installed(tmp_path_factory: pytest.TempPathFactory) -> tuple[Path, Path, Pat
 
 def _run(command: str, installed: tuple[Path, Path, Path, list[str]]) -> subprocess.CompletedProcess:
     plugin, repo, home, _ = installed
+    command = command.replace("__PLUGIN_GLOB__", f"{plugin.parent.parent.as_posix()}/*/*")
     env = {**os.environ, "CHOCK_RAW_COMMAND": command.replace("__PLUGIN__", plugin.as_posix()), "HOME": str(home)}
     guard = plugin / SCRIPTS / "chock-guardrails-protect.py"
     return subprocess.run(

@@ -16,7 +16,12 @@ _WRAPPERS = frozenset(
      "then", "else", "elif", "if", "while", "until", "{", "!"}
 )  # fmt: skip
 #: Flags of a wrapper or of xargs whose value is the next word.
-_VALUED = frozenset({"-u", "-n", "-i", "-p", "-d", "-l", "-g", "-s", "-c"})
+_VALUED = frozenset({"-u", "-n", "-i", "-p", "-d", "-l", "-g", "-s", "-c", "--chdir"})
+#: Commands whose quoted argument is itself a command line.
+_SHELLS = frozenset(
+    {"sh", "bash", "zsh", "dash", "ksh", "fish", "eval", "pwsh", "powershell", "cmd", "su", "script", "runuser",
+     "watch"}
+)  # fmt: skip
 _CONTINUED = re.compile(r"\\\r?\n")
 _ANSI_C = re.compile(r"\$'((?:[^'\\]|\\.)*)'")
 #: `${name:?}`, `${name:-word}` and friends stand for the variable.
@@ -74,6 +79,19 @@ def unwrapped(words: tuple[str, ...]) -> tuple[str, list[str], bool]:
             rest.pop(0)
         name, args = command_of(rest)
     return name, args, fed
+
+
+def quoted_lines(words: tuple[str, ...]) -> list[str]:
+    """The command lines a segment quotes for a shell, `watch`, a git alias or `git submodule foreach`."""
+    name, args, _ = unwrapped(words)
+    if name in _SHELLS:
+        return [a for a in args if " " in a]
+    if name != "git":
+        return []
+    found = [a.partition("=!")[2] for a in args if a.startswith("alias.") and "=!" in a]
+    if "submodule" in args and "foreach" in args:
+        found += [a for a in args[args.index("foreach") + 1 :] if " " in a]
+    return found
 
 
 def is_redirect(token: str) -> bool:

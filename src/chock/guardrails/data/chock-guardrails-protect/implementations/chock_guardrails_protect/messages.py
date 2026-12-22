@@ -12,7 +12,10 @@ REFUSED = (
     "the exact `chock bundle on|off <policy-id>` command to run in their own shell, and wait."
 )
 
-TOO_LONG = " This line is too long to check: split it, or write long text with a file tool."
+TOO_LONG = (
+    " This line is too long to check within the hook's time (over 50,000 characters or 2,000 commands), so it is "
+    "refused unread: split it, or write long text with a file tool."
+)
 
 INSTALL_REFUSED = (
     "chock: an agent may not accept custom policy code for a person: no `chock install --trust-local` and no write "
