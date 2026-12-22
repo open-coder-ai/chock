@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import fnmatch
 import functools
+import itertools
 import os
 import re
 import shlex
@@ -74,12 +75,14 @@ def segments(tokens: list[str]) -> list[tuple[list[str], list[str]]]:
 
 def program(words: list[str]) -> tuple[str, list[str]]:
     """The command's name (lower-cased, `.exe` dropped) and arguments, past assignments and shell keywords."""
-    start = 0
-    while start < len(words) and (words[start] in _KEYWORDS or ASSIGNMENT.match(words[start])):
-        start += 1
-    if start == len(words):
-        return "", []
-    return basename(words[start]), words[start + 1 :]
+    rest = list(itertools.dropwhile(_leads, words))
+    return (basename(rest[0]), rest[1:]) if rest else ("", [])
+
+
+@functools.lru_cache(maxsize=65536)
+def _leads(word: str) -> bool:
+    """Whether a word comes before a command's name."""
+    return word in _KEYWORDS or ASSIGNMENT.match(word) is not None
 
 
 @functools.lru_cache(maxsize=65536)
@@ -89,6 +92,8 @@ def basename(word: str) -> str:
 
 def expanded(words: list[str], limit: int) -> list[str]:
     """Words with `$name` set earlier on the line put in, never to more text in all than the line holds."""
+    if "$" not in "".join(words):
+        return words
     values: dict[str, str] = {}
     found = []
     for word in words:
@@ -122,6 +127,8 @@ def anchors(cwd: Path) -> list[str]:
 @functools.lru_cache(maxsize=65536)
 def holds(path: str, cwd: Path) -> bool:
     """Whether a folder holds a settings folder or the plugin. The filesystem root is left to other policies."""
+    if not os.path.lexists(path):  # nothing is under a folder that is not there
+        return False
     real = os.path.realpath(path)
     if os.path.dirname(real) == real:
         return False

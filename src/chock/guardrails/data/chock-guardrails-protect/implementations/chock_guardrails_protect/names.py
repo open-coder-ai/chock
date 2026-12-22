@@ -50,7 +50,7 @@ def glob_is(pattern: str, wanted: str) -> bool:
 @functools.lru_cache(maxsize=65536)
 def base_is(text: str, wanted: str) -> bool:
     """Whether the last segment of a folded path is `wanted`, or a glob or brace list that can name it."""
-    for spelling in braces(text):
+    for spelling in braces(text) if "{" in text else (text,):
         base = spelling.rstrip("/").rsplit("/", 1)[-1]
         if base == wanted or glob_is(base, wanted):
             return True

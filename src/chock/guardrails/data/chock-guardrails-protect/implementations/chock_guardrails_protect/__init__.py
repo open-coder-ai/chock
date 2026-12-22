@@ -62,13 +62,17 @@ FOLDER_WRITERS = frozenset({"mv", "cp", "ln", "rsync", "install", "tar", "unzip"
 _SEPARATORS = frozenset({";", "&", "&&", "|", "||", "|&", "(", ")", ";;"})
 _ASSIGNMENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*\+?=")
 _EXE = ".exe"
+_PATTERN = re.compile(r"[*?\[{]")
 
 
 @functools.lru_cache(maxsize=65536)
 def names_toggle(token: str, cwd: Path) -> bool:
     """Whether a shell word can name a toggle file or its record: as written, folded, or through a link."""
     texts = (fold(token), real_path(token, cwd))
-    return any(n in t for t in texts for n in NAMES) or any(base_is(t, s) for t in texts for s in SAMPLES)
+    if any(n in t for t in texts for n in NAMES):
+        return True
+    # only a glob or a brace list can name a file it does not spell
+    return any(_PATTERN.search(t) for t in texts) and any(base_is(t, s) for t in texts for s in SAMPLES)
 
 
 def names_folder(token: str, cwd: Path) -> bool:
@@ -112,7 +116,8 @@ def is_toggle_path(path: str, root: Path) -> bool:
 
 def _tokens(command: str) -> list[str]:
     """The line read twice, `#` opening a comment and `#` kept as text, so that a comment can hide nothing."""
-    return [*_shell_tokens(command), ";", *lex(command)]
+    commented, kept = _shell_tokens(command), lex(command)
+    return commented if commented == kept else [*commented, ";", *kept]
 
 
 @functools.lru_cache(maxsize=4)
@@ -140,9 +145,7 @@ def _segments(tokens: list[str]) -> list[list[str]]:
 
 def _command(words: list[str]) -> tuple[str, list[str]]:
     """The segment's command name (lower-cased, `.exe` dropped) and its arguments, past leading assignments."""
-    rest = list(words)
-    while rest and _ASSIGNMENT.match(rest[0]):
-        rest.pop(0)
+    rest = list(itertools.dropwhile(_ASSIGNMENT.match, words))
     if not rest:
         return "", []
     name = rest[0].replace("\\", "/").rsplit("/", 1)[-1].lower()
@@ -165,6 +168,8 @@ def _bundle_switch(name: str, args: list[str]) -> bool:
 
 def _split_redirects(words: list[str]) -> tuple[list[str], list[str]]:
     """(the words a command reads as arguments, the files its redirections write)."""
+    if ">" not in "".join(words):
+        return list(words), []
     plain: list[str] = []
     targets: list[str] = []
     skip = False
