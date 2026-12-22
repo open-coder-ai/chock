@@ -10,24 +10,49 @@ nothing is split across lines: a formatter at any width finds nothing to join or
 Keep it that way when editing.
 """
 
+# Horizon: a dark night sky, one sunrise, gold as the only accent. One dark picture
+# serves light and dark mode, so both theme names resolve to the same values.
+THEMES = ("light", "dark")
+
+GROUND = "#0B1220"
+PANEL = "#141E33"
+RAISED = "#1D2944"
+RESULT = "#24305C"
+WARNING = "#3A2D17"
+LINE = "#2C3A57"
+INK = "#FFFFFF"
+SOFT = "#D0DCF2"
+QUIET = "#B3C0DA"
+GOLD = "#FFDF99"  # headings and the one important word; never strength
+
+# Meaning, always beside a word or a sign that says the same.
+GOOD = {"text": "#9FE3C4", "fill": "#15352A"}
+PARTLY = {"text": "#F1CF9B", "fill": WARNING}
+BAD = {"text": "#F4B9B2", "fill": "#3D1F1D"}
+UNSURE = {"text": "#C9C5FF", "fill": "#2A2750"}
+
+# The sky of the covers: background from the top down, stars, earth's edge, sunrise.
+SKY = {"top": "#020417", "middle": "#101C40", "low": "#2C4A84"}
+STAR = "#B3CCFF"
+RIM = "#7AB4FF"
+SUN = ("#FFF9DB", "#FFCD83", "#B77150")
+EARTH = ("#FFFBE6", "#F4B568", "#638FDC", "#244276", "#070F29")
+
 # Enforcement is ordinal: advisory < in-agent < enforced. Never reorder these.
-ENFORCEMENT = {
-    "light": ["#86b6ef", "#2a78d6", "#104281"],
-    "dark": ["#9ec5f4", "#3987e5", "#184f95"],
-}
+# One blue, brighter is stronger; each step reads as text on GROUND and PANEL.
+_SCALE = ["#6288C4", "#7AB4FF", "#D3E5FF"]
+ENFORCEMENT = dict.fromkeys(THEMES, _SCALE)
 
-# agentseam grades five levels; the ramp is the same hue walked further.
-LEVELS = {
-    "light": ["#86b6ef", "#5598e7", "#2a78d6", "#1c5cab", "#104281"],
-    "dark": ["#9ec5f4", "#6da7ec", "#3987e5", "#256abf", "#184f95"],
-}
+# agentseam grades five levels; the same blue walked in smaller steps.
+_STEPS = ["#6288C4", "#6E9EE3", "#7AB4FF", "#A8CDFF", "#D3E5FF"]
+LEVELS = dict.fromkeys(THEMES, _STEPS)
 
-# Absence is not a low score, so it is never a ramp colour.
-NEUTRAL = {"light": "#d8d7d2", "dark": "#383835"}
+# Absence is not a low score, so it is a grey and never a step of the blue.
+NEUTRAL = dict.fromkeys(THEMES, "#929292")
 
-SURFACE = {"light": "#fcfcfb", "dark": "#1a1a19"}
-TEXT = {"light": "#0b0b0b", "dark": "#ffffff"}
-TEXT_SECONDARY = {"light": "#52514e", "dark": "#c3c2b7"}
+SURFACE = dict.fromkeys(THEMES, GROUND)
+TEXT = dict.fromkeys(THEMES, INK)
+TEXT_SECONDARY = dict.fromkeys(THEMES, QUIET)
 
 STROKE_WIDTH = 2
 CORNER = 4
@@ -36,8 +61,6 @@ GRID_OPACITY = 0.3
 
 SANS = "-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif"
 MONO = "ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace"
-
-THEMES = ("light", "dark")
 
 _XML = (("&", "&amp;"), ("<", "&lt;"), (">", "&gt;"), ('"', "&quot;"))
 
@@ -51,6 +74,10 @@ def theme(name):
         "surface": SURFACE[name],
         "text": TEXT[name],
         "secondary": TEXT_SECONDARY[name],
+        "panel": PANEL,
+        "raised": RAISED,
+        "line": LINE,
+        "gold": GOLD,
     }
 
 
