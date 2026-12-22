@@ -38,7 +38,8 @@ TRUST_FLAG = "--trust"
 REFUSED = (
     "chock: an agent may not change .chock/guardrails.json or ~/.chock/guardrails.json (or their .chock/state "
     "record or session binding), the files that switch "
-    "this bundle's guardrails on and off, nor run `chock bundle on|off` or `--adopt`. Reading is fine. Show the person "
+    "this bundle's guardrails on and off, nor run `chock bundle on|off` or `--adopt`, nor delete, move or rewrite a "
+    "`.chock` folder or this plugin's files. Reading is fine; a plain read on its own line passes. Show the person "
     "the exact `chock bundle on|off <policy-id>` command to run in their own shell, and wait."
 )
 
@@ -280,7 +281,9 @@ def refuses(command: str, cwd: Path) -> bool:
     segments = _segments(_tokens(command))
     if any(_segment_refused(words, cwd) or _expanded_write(words, command) for words in segments):
         return True
-    named = any(name in fold(command) for name in NAMES) or any(names_toggle(t, cwd) for t in {w for s in segments for w in s})
+    named = any(name in fold(command) for name in NAMES) or any(
+        names_toggle(t, cwd) for t in {w for s in segments for w in s}
+    )
     if not named:
         return False
     return "$(" in command or "`" in command or any(_command(s)[0] in EXECUTORS for s in segments)

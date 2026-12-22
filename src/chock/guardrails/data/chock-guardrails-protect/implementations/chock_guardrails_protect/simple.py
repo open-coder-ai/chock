@@ -52,7 +52,8 @@ def _reads(name: str, args: list[str]) -> bool:
 def _elsewhere(path: str, cwd: Path) -> bool:
     """Whether a real path is outside every settings folder and the plugin, and a parent of none."""
     parts = path.lower().split("/")
-    return not any(MENTION.fullmatch(p) or p == FOLDER for p in parts) and not in_plugin(path, cwd) and not holds(path, cwd)
+    named = any(MENTION.fullmatch(p) or p == FOLDER for p in parts)
+    return not (named or in_plugin(path, cwd) or holds(path, cwd))
 
 
 def _clear(word: str, cwd: Path) -> bool:

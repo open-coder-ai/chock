@@ -48,9 +48,7 @@ _DELETERS = frozenset(
     {"rm", "rmdir", "rd", "del", "erase", "remove-item", "ri", "trash", "trash-put", "mv", "move-item", "rsync",
      "robocopy"}
 )  # fmt: skip
-_RECURSIVE = re.compile(
-    r"-(?!force$)[a-qs-z]*r[a-z]*$|--recursive|--delete|--remove|/s$|/mir$|/purge$", re.IGNORECASE
-)
+_RECURSIVE = re.compile(r"-(?!force$)[a-qs-z]*r[a-z]*$|--recursive|--delete|--remove|/s$|/mir$|/purge$", re.IGNORECASE)
 _LISTERS = frozenset({"ls", "dir", "gci", "get-childitem", "find", "for"})
 _HIDDEN = re.compile(r"-[1hilrst]*a[1ahilrst]*|--all|--almost-all|-force|(?:.*/)?\.\*", re.IGNORECASE)
 _FILTERS = frozenset({"-name", "-iname", "-path", "-ipath", "-regex", "-empty", "-newer"})
@@ -94,7 +92,7 @@ def _git_removes(words: list[str], cwd: Path) -> bool:
             return False
         removes = "x" in short.lower() or not _excluded(args)
     else:
-        untracked = set("ua") & set(short) or any(len(f) > 2 and f[2] in "ia" for f in flags if f.startswith("--"))
+        untracked = set("ua") & set(short) or any(f.startswith(("--i", "--a")) for f in flags)
         removes = bool(untracked) and (not args or args[0] in ("push", "save") or args[0].startswith("-"))
         removes = removes and not _excluded(args)
     return removes and bool(anchors(cwd))
@@ -103,10 +101,9 @@ def _git_removes(words: list[str], cwd: Path) -> bool:
 def _harmless(words: list[str], targets: list[str], cwd: Path) -> bool:
     """Whether a segment of a line that names a protected folder only reads."""
     name, args = program(words)
-    if any(UNRESOLVED.search(t) or GLOB.search(t) or mentions(t, cwd) for t in targets):
-        return False
+    written = any(UNRESOLVED.search(t) or GLOB.search(t) or mentions(t, cwd) for t in targets)
     assigned = [m[2] for m in map(ASSIGNMENT.match, words[: len(words) - len(args)]) if m]
-    if any(MENTION.search(v) or mentions(v, cwd) for v in assigned):
+    if written or any(MENTION.search(v) or mentions(v, cwd) for v in assigned):
         return False
     if name == "git":
         git = _git(words)
@@ -151,16 +148,15 @@ def _removes_parent(words: list[str], cwd: Path, bases: list[Path], *, hidden: b
     literal = [t for t in targets if t != "{}" and not t.startswith("$")]
     if not literal and hidden and holds(str(cwd), cwd):
         return True
-    for target in targets:
-        for base in bases:
-            path = place(target, base)
-            last = os.path.basename(path)
-            if GLOB.search(last):
-                if last.startswith(".") and fnmatch.fnmatchcase(FOLDER, last) and holds(os.path.dirname(path), cwd):
-                    return True
-            elif not UNRESOLVED.search(path) and holds(path, cwd):
-                return True
-    return False
+    return any(_reaches(place(target, base), cwd) for target in targets for base in bases)
+
+
+def _reaches(path: str, cwd: Path) -> bool:
+    """Whether a path, or a glob for hidden names in it, takes in a folder that holds what is protected."""
+    last = os.path.basename(path)
+    if GLOB.search(last):
+        return last.startswith(".") and fnmatch.fnmatchcase(FOLDER, last) and holds(os.path.dirname(path), cwd)
+    return not UNRESOLVED.search(path) and holds(path, cwd)
 
 
 def _refused_view(command: str, text: str, cwd: Path) -> bool:
@@ -186,10 +182,10 @@ def _refused_view(command: str, text: str, cwd: Path) -> bool:
         named = named or any(mentions(w, cwd) for w in dict.fromkeys([*kept, *targets]))
     if named and not all(_harmless(segment, targets, cwd) for segment, targets in found):
         return True
-    return _unknown_folder_notes(found, cwd)
+    return _unknown_folder_notes(found)
 
 
-def _unknown_folder_notes(found: list[tuple[list[str], list[str]]], cwd: Path) -> bool:
+def _unknown_folder_notes(found: list[tuple[list[str], list[str]]]) -> bool:
     """A session note written after a change to a folder the text cannot tell."""
     unknown = False
     for segment, targets in found:

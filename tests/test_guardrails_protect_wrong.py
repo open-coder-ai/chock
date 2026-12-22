@@ -55,7 +55,10 @@ WRONG = [
     ('gh pr create --title "Protect guardrails.json" --body "see .chock/guardrails.json"', PROSE),
     ("gh release create v1 --notes 'rm -rf .chock is refused now'", PROSE),
     ("git commit -m \"$(cat <<'EOF'\nExplain guardrails.json and chock bundle off\nEOF\n)\"", PROSE),
-    ("cat <<'EOF' > docs/notes.md\nThe file .chock/guardrails.json switches members; rm -rf .chock removes them.\nEOF", PROSE),
+    (
+        "cat <<'EOF' > docs/notes.md\nThe file .chock/guardrails.json switches members; rm -rf .chock removes them.\nEOF",
+        PROSE,
+    ),
     ("gh pr create --title x --body-file - <<'EOF'\nAbout .chock/guardrails.json\nEOF", PROSE),
     ("git clean -fd build", UNTRACKED),
     ("git clean -fdx build/", UNTRACKED),

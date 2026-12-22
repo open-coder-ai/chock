@@ -1,4 +1,5 @@
-- The built-in protection of the toggle files (1.3.0) also refuses deleting or moving a `.chock` or
-  `.chock/state` folder, one-shot runner spellings of the switch, and a protected name put together
-  on the command line. It judges the paths a command writes or deletes, so globs, same-named files
-  elsewhere and reads pass. It never runs git, and its description lists what it cannot see.
+- The built-in protection of the toggle files (1.3.0) keeps its earlier rule as a floor and adds refusals:
+  deleting, moving or rewriting a `.chock` folder or the installed plugin, a parent delete or `git clean` that
+  takes one, and more spellings of the switch. A `#` comment no longer hides what follows it, and a very long line
+  is refused unread. A plain read, or a delete elsewhere, on a simple line now passes. Its description lists the
+  refusals that are wrong and what it misses.

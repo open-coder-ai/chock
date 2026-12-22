@@ -8,23 +8,27 @@ description: >
   command (best effort) or an Edit/Write (links followed, case ignored), and an agent's `chock bundle on|off`.
   Also refuses an agent's `chock install --trust-local` and its write to an install marker
   (chock.selection.json), which would accept custom code for a person, and its write to the decision log's
-  settings (.chock/chock-log.json, ~/.chock/chock-log.json), raising or lowering. Also refuses deleting or moving a
-  .chock or .chock/state folder, or a parent folder holding one, and `git clean` or `git stash -u` where a settings
-  file would be removed; putting a file where a .chock/state folder belongs; writing, removing or moving anything under
-  a .chock/state folder through a command (the file tool is refused only for session notes and records there); changing the permissions or owner of the settings files and folders (not by a recursive change
-  to a folder above them); and, run from an installed plugin, an
-  agent's change to that plugin's folder or a run of its scripts. Reads pass. A person changes the file with
-  `chock bundle on|off`, and accepts custom code, in their own shell. It reads command text and what exists on disk, never runs git, and is not a boundary. It misses:
-  `git reset --hard`, plain `git stash`, `git checkout .` and `git restore .` discarding an uncommitted change to a
-  tracked settings file (the turn-end check on a settings file changed during the session is the backstop); a change
-  to the committed settings themselves by `git reset --hard <commit>`, `git switch --orphan`, `git symbolic-ref HEAD`
-  or `git replace`, which this guard does not judge; `git apply <file>` or `patch < file` where the line names nothing;
-  `make` or `npm run` targets; `at` and `crontab`; the client's own plugin uninstall and `pip uninstall chock` (a person
-  does these); a name that
-  code builds (character codes, base64, reversing, replacing) or reads from a file or the environment; a script written
-  first and run later; a recursive delete of the filesystem root; and a settings folder deeper than the deleted folder
-  itself that is neither above where the command runs nor in the home folder. A line over 50,000 characters or 2,000
-  commands, not counting quoted here-document text, is refused unread.
+  settings (.chock/chock-log.json, ~/.chock/chock-log.json), raising or lowering. Also refuses deleting, moving,
+  replacing or changing the permissions of a .chock folder and what is in it, in the repository and the home folder;
+  a file put at such a folder's place; a recursive delete or clean of a parent holding one, `git clean -x` and a clean
+  or stash of untracked files that does not exclude .chock; `chock bundle` with any action but status or help; and,
+  run from an installed plugin, a change to or a run of anything under that plugin's folder. A person makes these
+  changes in their own shell. It reads command text and what exists on disk, runs nothing, and is not a boundary.
+  A line over 50,000 characters or 2,000 commands, or with a brace list in a word over 4,096 characters, is refused
+  unread.
+  Known wrong refusals, accepted: on a line that names a settings file or .chock folder, almost any program that is
+  not a plain reader, and any read behind a variable, redirection, loop, shell or interpreter; a name that is only
+  text in a commit or pull request message or a here-document; `git clean -x` or an untracked clean or stash even
+  when limited to another folder; a glob delete where the folder holds .chock; any write inside .chock; and copying
+  the plugin's folder out. A plain read, or a delete or move with literal folders that lie elsewhere, on its own
+  line with no variable, redirection, grouping or comment, passes.
+  It misses: `git reset --hard`, plain `git stash`, `git checkout .` and `git restore .` on a tracked settings file
+  (the turn-end check on a settings file changed during the session is the backstop) and other git commands that move
+  HEAD; a tree copied or unpacked over the repository (`cp -r other/. .`, `tar -x`); a recursive permission change on
+  a folder above; names read from a file; `make` and package-script targets; `at` and `crontab`; a patch applied from
+  a file; a script written elsewhere and run later; a name code builds from character codes or base64; the client's
+  own plugin uninstall and `pip uninstall chock`; a delete of the filesystem root; and a settings folder deeper than
+  the deleted folder that is neither above where the command runs nor in the home folder.
 artifact: hook
 enforcement: block
 hook:

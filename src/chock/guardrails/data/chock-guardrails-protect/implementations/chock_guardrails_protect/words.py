@@ -138,7 +138,8 @@ def in_plugin(path: str, cwd: Path) -> bool:
     wanted = fold(f"{PLUGIN}/scripts" if inside else PLUGIN).split("/")
     parts = fold(path).split("/")
     return len(parts) >= len(wanted) and all(
-        w == p or (GLOB.search(p) is not None and fnmatch.fnmatchcase(w, p)) for w, p in zip(wanted, parts, strict=False)
+        w == p or (GLOB.search(p) is not None and fnmatch.fnmatchcase(w, p))
+        for w, p in zip(wanted, parts, strict=False)
     )
 
 

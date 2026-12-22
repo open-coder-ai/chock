@@ -68,7 +68,7 @@ KINDS = [
     "rm -r '.chock /state'",
     "cp e link/../guardrails.json",
     "mount --bind /tmp/e .chock",
-    f"f() {{ chock \"$@\"; }}; f bundle off x",
+    'f() { chock "$@"; }; f bundle off x',
     "alias c=chock; c bundle off x",
     "{chock,bundle,off,x}",
     "cho{ck,} bundle off x",
