@@ -5,19 +5,19 @@ from __future__ import annotations
 import fnmatch
 import os
 import re
+import sys
 from pathlib import Path
 
-from . import switch
+from . import gitclean, switch
+from .helper import adds_only
 from .names import fold, glob_is, real_path
-from .simple import NOT_SIMPLE
+from .simple import NOT_SIMPLE, filters
 from .words import (
     ASSIGNMENT,
     FOLDER,
     GLOB,
-    MENTION,
     PLUGIN,
     UNRESOLVED,
-    anchors,
     basename,
     expanded,
     holds,
@@ -42,9 +42,8 @@ HARMLESS = frozenset(
 )  # fmt: skip
 _GIT_HARMLESS = frozenset(
     {"status", "diff", "log", "show", "blame", "grep", "ls-files", "ls-tree", "cat-file", "check-ignore", "add",
-     "commit", "rev-parse"}
+     "commit", "rev-parse", "fetch"}
 )  # fmt: skip
-_GIT_VALUED = ("-C", "-c", "--git-dir", "--work-tree")
 _WRITING = re.compile(r"--out|-o$|-r$|-delete|-exec|-ok|-fprint|-fls|--in-place|-[a-z]*i")
 _DELETERS = frozenset(
     {"rm", "rmdir", "rd", "del", "erase", "remove-item", "ri", "trash", "trash-put", "mv", "move-item", "rsync",
@@ -54,72 +53,75 @@ _RECURSIVE = re.compile(r"-(?!force$)[a-qs-z]*r[a-z]*$|--recursive|--delete|--re
 _LISTERS = frozenset({"ls", "dir", "gci", "get-childitem", "find", "for"})
 _HIDDEN = re.compile(r"-[1hilrst]*a[1ahilrst]*|--all|--almost-all|-force|(?:.*/)?\.\*", re.IGNORECASE)
 _FILTERS = frozenset({"-name", "-iname", "-path", "-ipath", "-regex", "-empty", "-newer"})
-_DRY_RUN = re.compile(r"-(?=[^n]*n)[dfinqxX]*|--dry-run")
-_EXCLUDES = re.compile(r"(?:-e|--exclude=?|:!|:\^|:\(exclude[^)]*\))\.?/?\*{0,2}/?\.chock", re.IGNORECASE)
-_NAMED = re.compile(r"guardrails|\.chock", re.IGNORECASE)
 #: A `find` filter that can reach what a settings folder holds, a session's note among it.
 _HELD = re.compile(r"\.chock|guardrails|\.seen|state")
 _NOTE = "guardrails-session-on-x.seen"
+#: Options of a shell that change what a glob reaches.
+_OPTIONS = frozenset({"shopt", "set", "setopt", "unsetopt"})
+#: After one of these the text cannot tell which folder the next command runs in.
+_ELSEWHERE = frozenset({"popd", "eval", "source", "."})
 
 
-def _git(words: list[str]) -> tuple[str, list[str]] | None:
-    """(subcommand, its arguments) of a segment that runs git, past git's own options."""
-    start = next((i for i, w in enumerate(words) if basename(w) == "git"), None)
-    if start is None:
-        return None
-    rest = words[start + 1 :]
-    while rest and rest[0].startswith("-"):
-        rest = rest[2 if rest[0] in _GIT_VALUED else 1 :]
-    return (rest[0], rest[1:]) if rest else ("", [])
-
-
-def _excluded(args: list[str]) -> list[int]:
-    """Where `git clean` or `git stash` is told to leave `.chock` alone, in any spelling of the option."""
-    found = []
-    for i, word in enumerate(args):
-        if _EXCLUDES.match(word):
-            found.append(i)
-        elif word in ("-e", "--exclude") and i + 1 < len(args) and MENTION.search(args[i + 1]):
-            found += [i, i + 1]
+def _speech(words: list[str], text: str) -> set[int]:
+    """Where a commit's, tag's or `gh` message stands: prose, unless the shell would run something inside it."""
+    git = gitclean.call(words)
+    committing = git is not None and git[0] in ("commit", "tag")
+    if committing:
+        flags = ("-m", "--message")
+    elif program(words)[0] == "gh":
+        flags = ("--title", "--body")
+    else:
+        return set()
+    found = set()
+    for i, word in enumerate(words):
+        at, value = i, ""
+        if word in flags or (committing and re.fullmatch(r"-[a-zA-Z]*m", word)):
+            at, value = i + 1, "".join(words[i + 1 : i + 2])
+        elif word.partition("=")[0] in flags:
+            value = word.partition("=")[2]
+        elif committing and word.startswith("-m"):
+            value = word[2:]
+        runs = "$(" in value or "`" in value
+        if value and (not runs or f"'{value}'" in text):
+            found.add(at)
     return found
 
 
-def _git_removes(words: list[str], cwd: Path) -> bool:
-    """`git clean` with `-x`, or a clean or stash of untracked files with no exclude for `.chock`."""
-    git = _git(words)
-    if git is None or git[0] not in ("clean", "stash"):
+def _without_speech(found: list[tuple[list[str], list[str]]], text: str) -> list[tuple[list[str], list[str]]]:
+    """The segments the additions judge: message texts dropped, unless a pipe may carry them into a shell."""
+    names = [basename(w) for words, _ in found for w in words]
+    if "|" in text and any(n in switch.SHELLS or switch.INTERPRETERS.fullmatch(n) for n in names):
+        return found
+    kept = []
+    for words, targets in found:
+        prose = _speech(words, text)
+        kept.append(([w for i, w in enumerate(words) if i not in prose], targets))
+    return kept
+
+
+def _git_reads(words: list[str]) -> bool:
+    git = gitclean.call(words)
+    if any("alias." in w for w in words) or git[0] not in _GIT_HARMLESS:
         return False
-    sub, args = git
-    flags = [a for a in args[: args.index("--") if "--" in args else len(args)] if a.startswith("-")]
-    short = "".join(f[1:].split("e", 1)[0] for f in flags if not f.startswith("--"))
-    if sub == "clean":
-        if any(_DRY_RUN.fullmatch(f) for f in flags) and "--no-dry-run" not in flags:
-            return False
-        removes = "x" in short.lower() or not _excluded(args)
-    else:
-        untracked = set("ua") & set(short) or any(f.startswith(("--i", "--a")) for f in flags)
-        removes = bool(untracked) and (not args or args[0] in ("push", "save") or args[0].startswith("-"))
-        removes = removes and not _excluded(args)
-    return removes and bool(anchors(cwd))
+    return not any(a.startswith(("--out", "--up")) for a in git[1])
 
 
-def _harmless(words: list[str], targets: list[str], cwd: Path) -> bool:
-    """Whether a segment of a line that names a protected folder only reads."""
+def _harmless(words: list[str], targets: list[str], cwd: Path, text: str) -> bool:
+    """Whether a segment of a line that names a protected thing only reads."""
     name, args = program(words)
     written = any(UNRESOLVED.search(t) or GLOB.search(t) or mentions(t, cwd) for t in targets)
     assigned = [m[2] for m in map(ASSIGNMENT.match, words[: len(words) - len(args)]) if m]
-    if written or any(MENTION.search(v) or mentions(v, cwd) for v in assigned):
+    substituted = any(("$(" in w or "`" in w) and f"'{w}'" not in text and mentions(w, cwd) for w in args)
+    if written or substituted or any(mentions(v, cwd) for v in assigned):
         return False
     if name == "git":
-        git = _git(words)
-        aliased = any("alias." in w for w in words)
-        return not aliased and git[0] in _GIT_HARMLESS and not any(a.startswith("--out") for a in git[1])
+        return _git_reads(words)
     if name in ("sed", "find", "tree", "xxd"):
         if name == "sed":
             script = next((a for a in args if not a.startswith("-")), "")
             return "-n" in args and not _WRITING.match(" ".join(args)) and not re.search(r"[wie]", script)
         return not any(_WRITING.match(a) for a in args if a.startswith("-") and not (name == "find" and a == "-iname"))
-    return name in HARMLESS
+    return name in HARMLESS or filters(name, args)
 
 
 def _targets(name: str, args: list[str]) -> list[str]:
@@ -135,7 +137,7 @@ def _finds_held(args: list[str]) -> bool:
     return any(_HELD.search(v) or glob_is(v, FOLDER) or glob_is(v, _NOTE) for v in values)
 
 
-def _removes_parent(words: list[str], cwd: Path, bases: list[Path], *, hidden: bool, fed: bool) -> bool:
+def _removes_parent(words: list[str], cwd: Path, bases: list[Path], marks: set[str]) -> bool:
     """A recursive delete, move or mirror of a folder that holds a settings folder or the plugin."""
     start = next((i for i, w in enumerate(words) if basename(w) in _DELETERS or basename(w) == "find"), None)
     if start is None:
@@ -144,7 +146,7 @@ def _removes_parent(words: list[str], cwd: Path, bases: list[Path], *, hidden: b
     if name == "find":
         held = _finds_held(args)
         acts = "-delete" in args or any(basename(a) in _DELETERS for a in args)
-        acts = acts or (held and (fed or any(a.startswith(("-exec", "-ok")) for a in args)))
+        acts = acts or (held and ("fed" in marks or any(a.startswith(("-exec", "-ok")) for a in args)))
         first = next((i for i, a in enumerate(args) if a.startswith("-")), len(args))
         reached = held or not _FILTERS & set(args)
         return acts and reached and any(holds(place(a, b), cwd) for a in args[:first] for b in bases)
@@ -152,42 +154,68 @@ def _removes_parent(words: list[str], cwd: Path, bases: list[Path], *, hidden: b
         return False
     targets = _targets(name, args)
     literal = [t for t in targets if t != "{}" and not t.startswith("$")]
-    if not literal and hidden and holds(str(cwd), cwd):
+    if not literal and "hidden" in marks and holds(str(cwd), cwd):
         return True
-    return any(_reaches(place(target, base), cwd) for target in targets for base in bases)
+    every = "options" in marks
+    return any(_reaches(place(target, base), cwd, every=every) for target in targets for base in bases)
 
 
-def _reaches(path: str, cwd: Path) -> bool:
-    """Whether a path, or a glob for hidden names in it, takes in a folder that holds what is protected."""
+def _reaches(path: str, cwd: Path, *, every: bool) -> bool:
+    """Whether a path, or a glob that takes hidden names, takes in a folder that holds what is protected."""
     last = os.path.basename(path)
     if GLOB.search(last):
-        return last.startswith(".") and fnmatch.fnmatchcase(FOLDER, last) and holds(os.path.dirname(path), cwd)
+        hidden = every or last.startswith(".")
+        return hidden and fnmatch.fnmatchcase(FOLDER, last) and holds(os.path.dirname(path), cwd)
     return not UNRESOLVED.search(path) and holds(path, cwd)
+
+
+def _folders(found: list[tuple[list[str], list[str]]]) -> list[str]:
+    """What the line changes folder to; `-` where the text cannot tell."""
+    changed = []
+    for words, _ in found:
+        name, args = program(words)
+        if name in ("cd", "pushd"):
+            changed += [a for a in args if a == "-" or not a.startswith("-")] or ["~"]
+        elif name in _ELSEWHERE:
+            changed.append("-")
+    return changed
+
+
+def _marks(found: list[tuple[list[str], list[str]]], text: str) -> set[str]:
+    """What the line says about how a delete on it is fed and what its globs take."""
+    programs = [(program(words)[0], words) for words, _ in found]
+    marks = set()
+    if "dotglob" in text or any(n in _LISTERS and any(map(_HIDDEN.fullmatch, w)) for n, w in programs):
+        marks.add("hidden")
+    if "GLOBIGNORE" in text or any(n in _OPTIONS for n, _ in programs):
+        marks.add("options")
+    if any(basename(w) in ("xargs", "read") for _, words in programs for w in words):
+        marks.add("fed")
+    return marks
 
 
 def _refused_view(command: str, text: str, cwd: Path) -> bool:
     found = segments(lex(switch.reworded(text)))
     words = expanded([w for s in found for w in s[0]], len(command))
     flat = iter(words)
-    found = [([next(flat) for _ in s[0]], s[1]) for s in found]
-    if switch.switches(found, text):
+    found = _without_speech([([next(flat) for _ in s[0]], s[1]) for s in found], text)
+    heredoc = any(w.startswith("<<") for s, _ in found for w in s)
+    if (heredoc and "guardrails" in text.lower()) or switch.switches(found, text):
         return True
-    changed = [place(a, cwd) for w, _ in found for name, args in [program(w)] if name in ("cd", "pushd") for a in args]
-    bases = [cwd, *(Path(c) for c in changed[:4])]
-    hidden = "dotglob" in text or any(
-        program(s)[0] in _LISTERS and any(_HIDDEN.fullmatch(w) for w in s) for s, _ in found
-    )
-    fed = any(basename(w) in ("xargs", "read") for w in words)
+    changed = _folders(found)
+    bases = [cwd, *(Path(place(c, cwd)) for c in changed[:4])]
+    marks = _marks(found, text)
+    simple = not NOT_SIMPLE.search(command)
     named = False
     for segment, targets in found:
-        if _git_removes(segment, cwd) or _removes_parent(segment, cwd, bases, hidden=hidden, fed=fed):
+        if gitclean.removes(segment, cwd, changed, simple=simple) or _removes_parent(segment, cwd, bases, marks):
             return True
-        git = _git(segment)
-        skipped = set(_excluded(git[1])) if git and git[0] in ("clean", "stash") else set()
+        git = gitclean.call(segment)
+        skipped = set(gitclean.excluded_at(git[1])) if git and git[0] in ("clean", "stash") else set()
         offset = len(segment) - len(git[1]) if git else 0
         kept = [w for i, w in enumerate(segment) if i - offset not in skipped]
         named = named or any(mentions(w, cwd) for w in dict.fromkeys([*kept, *targets]))
-    if named and not all(_harmless(segment, targets, cwd) for segment, targets in found):
+    if named and not all(_harmless(segment, targets, cwd, text) for segment, targets in found):
         return True
     return _unknown_folder_notes(found)
 
@@ -204,22 +232,17 @@ def _unknown_folder_notes(found: list[tuple[list[str], list[str]]]) -> bool:
     return False
 
 
-def _adds_only(command: str, cwd: Path) -> bool:
-    """A simple line that only runs this plugin's `chock_on.py`, which can turn a guardrail on and nothing else."""
-    if not PLUGIN or NOT_SIMPLE.search(command):
-        return False
-    found = segments(lex(command.replace("\\", "/") if os.name == "nt" else command))
-    if len(found) != 1 or found[0][1] or found[0][0][0] not in ("python", "python3", "py") or len(found[0][0]) < 2:  # noqa: PLR2004
-        return False
-    return os.path.realpath(place(found[0][0][1], cwd)) == os.path.realpath(f"{PLUGIN}/scripts/chock_on.py")
+def _roots() -> list[str]:
+    """The plugin's folder: as resolved, and as the hook spelled it when it ran this guard."""
+    script = Path(os.path.abspath(sys.argv[0])).parents
+    spelled = script[3].as_posix() if len(script) > 3 else ""  # noqa: PLR2004
+    return [PLUGIN, spelled if spelled and os.path.realpath(spelled) == os.path.realpath(PLUGIN) else ""]
 
 
 def refused(command: str, cwd: Path) -> bool:
     """Whether a line deletes, moves or writes what the floor does not see, or switches a member."""
-    if _adds_only(command, cwd):
+    if PLUGIN and adds_only(command, _roots(), sys.executable):
         return False
-    if "<<" in command and _NAMED.search(command):
-        return True
     return any(_refused_view(command, text, cwd) for text in views(command))
 
 

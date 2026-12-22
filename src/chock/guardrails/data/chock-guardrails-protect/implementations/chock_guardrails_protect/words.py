@@ -6,6 +6,7 @@ import fnmatch
 import functools
 import itertools
 import os
+import posixpath
 import re
 import shlex
 from pathlib import Path
@@ -16,6 +17,8 @@ FOLDER = ".chock"
 #: `.chock` as a path part anywhere in a word, or the short name Windows gives it.
 MENTION = re.compile(r"\.chock(?![\w-])|chock~\d", re.IGNORECASE)
 GLOB = re.compile(r"[*?\[]")
+#: The path part after a `.chock`, past what Windows ignores (dots, spaces, a stream name).
+_AFTER = re.compile(r"""[. ]*(?::[^/\\]*)?(?:[/\\]+([^/\\\s'"()+,;=|&<>]*))?""")
 UNRESOLVED = re.compile(r"[$`]")
 ASSIGNMENT = re.compile(r"^\$?([A-Za-z_]\w*)\+?=(.*)$", re.DOTALL)
 _REFERENCE = re.compile(r"\$\{?([A-Za-z_]\w*)\}?")
@@ -150,19 +153,45 @@ def in_plugin(path: str, cwd: Path) -> bool:
     )
 
 
+def _guarded_part(part: str) -> bool:
+    """Whether what follows `.chock/` can be the settings file or the state folder, or cannot be told."""
+    part = part.lower().split(":", 1)[0].rstrip(". ")
+    if not part or part in ("state", "guardrails.json") or UNRESOLVED.search(part):
+        return True
+    return glob_is(part, "state") or glob_is(part, "guardrails.json")
+
+
+def _protects(text: str) -> bool:
+    """Whether a text names a `.chock` folder itself, its settings file or its state: its other content is free."""
+    for found in MENTION.finditer(text):
+        after = _AFTER.match(text, found.end())
+        if after[1] is None or _guarded_part(after[1]):
+            return True
+        # code joining a name from pieces: `'.chock/guard' + 'rails.json'`
+        cut = text[after.end() : after.end() + 1] in ("'", '"', "+")
+        if cut and any(name.startswith(after[1].lower()) for name in ("state", "guardrails.json")):
+            return True
+    return False
+
+
 @functools.lru_cache(maxsize=65536)
 def mentions(word: str, cwd: Path) -> bool:
-    """Whether a word names a settings folder or the plugin: as text, through a glob, a brace list or a link."""
-    if any(MENTION.search(s) for s in braces(word)):
-        return True
+    """Whether a word names what is protected, or the plugin: as text, through a glob, a brace list or a link."""
+    for spelling in braces(word):
+        folded = posixpath.normpath(spelling.replace("\\", "/")) if ".." in spelling else spelling
+        if _protects(spelling) or _protects(folded):
+            return True
     if PLUGIN and (_PLUGIN_VARIABLE.search(word) or fold(PLUGIN) + "/" in fold(word) + "/"):
         return True
     text = word.replace("\\", "/")
     parts = text.lower().split("/")
-    spelled = [p for i, p in enumerate(parts) if p.startswith(".c") or (p.startswith(".") and i + 1 < len(parts))]
-    if any(glob_is(p, FOLDER) for p in spelled):
+    spelled = [
+        FOLDER if (p.startswith(".c") or (p.startswith(".") and i + 1 < len(parts))) and glob_is(p, FOLDER) else p
+        for i, p in enumerate(parts)
+    ]
+    if spelled != parts and _protects("/".join(spelled)):
         return True
     if not text or any(c.isspace() for c in text):
         return False
     real = real_path(text, cwd)
-    return f"/{FOLDER}/" in f"{real}/" or in_plugin(real, cwd)
+    return _protects(real) or in_plugin(real, cwd)

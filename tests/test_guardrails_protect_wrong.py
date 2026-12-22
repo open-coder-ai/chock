@@ -19,8 +19,7 @@ RUN_TEXT = "floor: a settings file named beside text another program runs (a she
 NOT_SIMPLE = "floor: a read on a line that is not simple (a variable, a redirection, a loop or a condition)"
 ANY_GLOB = "floor: a glob that could match a settings file, where the folder holds `.chock` or the line is not simple"
 PROSE = "floor or here-document rule: the name is only text in a message or a document"
-UNTRACKED = "added: `git clean` with -x, or removing untracked files with no exclude for `.chock`"
-IN_FOLDER = "added: a delete or write inside `.chock`, whatever the file"
+IN_FOLDER = "added: the `.chock` folder handed to another program, even one that only reads"
 PLUGIN_COPY = "added: a program that is not a reader, naming the installed plugin"
 
 WRONG = [
@@ -60,13 +59,6 @@ WRONG = [
         PROSE,
     ),
     ("gh pr create --title x --body-file - <<'EOF'\nAbout .chock/guardrails.json\nEOF", PROSE),
-    ("git clean -fd build", UNTRACKED),
-    ("git clean -fdx build/", UNTRACKED),
-    ("git clean -fd -- build dist", UNTRACKED),
-    ("git clean -fdx -e .chock", UNTRACKED),
-    ("git stash -u -- src", UNTRACKED),
-    ("rm .chock/log/old.log", IN_FOLDER),
-    ("touch .chock/notes.txt", IN_FOLDER),
     ("grep -r off .chock | xargs wc -l", IN_FOLDER),
 ]
 #: `__PLUGIN__` is where the plugin is installed.

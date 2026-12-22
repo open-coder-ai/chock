@@ -86,6 +86,7 @@ READS = [
     "rm -rf build",
     "rm -rf ./dist",
     "rm -f build/*.o",
+    "rm .chock/log/old.log",
     "rm -rf src/state",
     "rm -rf node_modules/.cache/state",
     "rm -rf chock-dist",

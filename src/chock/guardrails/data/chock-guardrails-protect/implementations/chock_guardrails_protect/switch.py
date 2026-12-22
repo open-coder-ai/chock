@@ -13,13 +13,13 @@ _READ_ACTIONS = ("status", "help")
 #: Options whose value is the next word, so that word is not the action.
 _VALUED = ("--root", "--repo", "--scope", "-c")
 #: Programs that run a quoted text of theirs as a command.
-_SHELLS = frozenset(
+SHELLS = frozenset(
     {
         "sh", "bash", "zsh", "dash", "ksh", "fish", "eval", "su", "script", "watch", "xargs", "ssh", "pwsh",
         "powershell", "cmd", "parallel", "iex", "invoke-expression",
     }
 )  # fmt: skip
-_INTERPRETERS = re.compile(r"(?:python|pypy|node|bun|deno|ruby|perl|php|py)[\d.]*")
+INTERPRETERS = re.compile(r"(?:python|pypy|node|bun|deno|ruby|perl|php|py)[\d.]*")
 _CODE = re.compile(r"""['"](?:on|off|--adopt)\w*['"]|\bbundle\b['"]?\s*(?:,\s*)?['"]?(?!status\b|help\b|-)[a-z$]""")
 _FOUND = re.compile(r"(?:\$\(|`)\s*(?:which|command\s+-v|type\s+-p)\s+chock\s*[)`]")
 _BRACED = re.compile(r"\{([^{}\s]*)\}")
@@ -71,12 +71,12 @@ def _trusts(words: list[str]) -> bool:
 
 def switches(found: list[tuple[list[str], list[str]]], command: str, depth: int = 0) -> bool:
     """Whether a segment, or a text a shell or interpreter would run, changes a member."""
-    shell = any(program(words)[0] in _SHELLS for words, _ in found)
+    shell = any(program(words)[0] in SHELLS for words, _ in found)
     for words, _ in found:
         if _switches(words):
             return True
         text = " ".join(words).lower()
-        if _INTERPRETERS.fullmatch(program(words)[0]) and "chock" in text and _CODE.search(text):
+        if INTERPRETERS.fullmatch(program(words)[0]) and "chock" in text and _CODE.search(text):
             return True
         if shell and depth < _DEPTH:
             inner = [w for w in words if any(c.isspace() for c in w)]

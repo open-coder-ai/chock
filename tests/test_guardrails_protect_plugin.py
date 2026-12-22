@@ -72,6 +72,7 @@ ORDINARY = [
     "rm -r src/state",
     "rm -r ~/other/state",
     "touch state",
+    "touch .chock/notes.txt",
     "mkdir -p .chock/state",
     "git reset --hard HEAD~1",
     "git switch --orphan fresh",

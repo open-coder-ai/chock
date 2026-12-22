@@ -21,20 +21,30 @@ _UNIX_DELETERS = frozenset({"rm", "rmdir", "mv"})
 _WINDOWS_DELETERS = frozenset({"remove-item", "move-item", "del", "rd", "erase", "ri"})
 
 
-def _segments(command: str) -> list[list[str]] | None:
+def filters(name: str, args: list[str]) -> bool:
+    """Whether a program only passes its input on: no option that writes a file or runs a program."""
+    if name == "sort":
+        return not any(a.startswith(("--o", "--co")) or re.match(r"-[^-]*o", a) for a in args)
+    if name == "uniq":  # its second operand is a file it writes
+        return all(a.startswith("-") for a in args)
+    return name in ("tr", "cut", "nl", "column")
+
+
+def _segments(command: str) -> list[tuple[list[str], bool]] | None:
+    """(words, fed by a pipe) of each command."""
     try:
         lexer = shlex.shlex(command, posix=True, punctuation_chars=True)
         lexer.whitespace_split, lexer.commenters = True, ""
         tokens = list(lexer)
     except ValueError:
         return None
-    found: list[list[str]] = [[]]
+    found: list[tuple[list[str], bool]] = [([], False)]
     for token in tokens:
         if set(token) <= set(";|&"):
-            found.append([])
+            found.append(([], token in ("|", "|&")))
         else:
-            found[-1].append(token)
-    return [s for s in found if s]
+            found[-1][0].append(token)
+    return [s for s in found if s[0]]
 
 
 def _reads(name: str, args: list[str]) -> bool:
@@ -99,8 +109,9 @@ def allows(command: str, cwd: Path, *, deletes: bool) -> bool:
     lines = _segments(command.replace("\\", "/"))
     if not lines:
         return False
-    for words in lines:
+    for words, piped in lines:
         name, args = words[0].lower(), words[1:]
-        if not (_reads(name, args) or (deletes and _deletes(name, args, cwd, backslashed=backslashed))):
+        reads = _reads(name, args) or (piped and filters(name, args))
+        if not (reads or (deletes and _deletes(name, args, cwd, backslashed=backslashed))):
             return False
     return True

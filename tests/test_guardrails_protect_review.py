@@ -30,6 +30,8 @@ ORDINARY = [
     "git restore src/a.py",
     "git clean -n",
     "git clean -ndx",
+    "git clean -fd build",
+    "git clean -fdx build/",
     "git stash",
     "git reset --hard",
     "rm -rf ./node_modules",
@@ -97,8 +99,6 @@ GIT_AND_PARENTS = [
     "git clean -fdX",
     "git clean -xfd .",
     "git clean -fd .chock",
-    "git stash -u",
-    "git stash push --include-untracked",
     "git stash --all",
     "rm -rf .",
     "rm -rf ./",
@@ -122,10 +122,16 @@ EVERYDAY_GIT = [
     "git stash",
     "git stash push -m wip",
     "git stash pop",
+    # the settings file is tracked, so these cannot take it; `_everyday.py` refuses them where it is not
+    "git clean -f",
+    "git stash -u",
+    "git stash push --include-untracked",
+    "git stash -u -- src",
+    "git clean -fdx -e .chock",
+    "git clean -fd -- build dist",
 ]
 #: Forms that name the protected paths, or remove untracked files where a settings file exists.
 GIT_REMOVALS = [
-    "git clean -f",
     "git clean -fX -e .chock",
     "git stash push -- .chock",
     "git stash push .chock/guardrails.json",
