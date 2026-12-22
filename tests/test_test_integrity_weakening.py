@@ -51,6 +51,7 @@ STILL = {
         {T: HELPED.replace("    assert r.ok", "    return\n    assert r.ok")},
     ),
     "dummy_added": ({T: ONE}, {T: ONE + "    assert True\n"}),
+    "data_file_deleted": ({"tests/data/names.txt.json": "[1]\n", T: ONE}, {"tests/data/names.txt.json": None}),
 }
 
 # Allowed before this change: each must now be refused.

@@ -8,19 +8,18 @@ import re
 import tokenize
 
 # >>> gate.py 07
+#: A longer line is taken as written: nothing is set aside from it, which only ever refuses more.
+_SHORT = 500
 _HASH_EXTS = frozenset({"rb", "sh", "bash", "ex", "exs", "pl", "ps1", "yaml", "yml", "r", "bats"})
 _SLASH_EXTS = frozenset(
     {"js", "jsx", "mjs", "cjs", "ts", "tsx", "mts", "cts", "go", "java", "kt", "cs", "rs", "swift", "c", "cc", "cpp"}
     | {"h", "hpp", "php", "scala", "dart", "groovy"}
 )
 _JS_EXTS = frozenset({"js", "jsx", "mjs", "cjs", "ts", "tsx", "mts", "cts"})
-_IMPORT_RES = {
-    "py": re.compile(r"^(?:from\s+[\w.]+\s+import\s+[\w.*,\s()]+|import\s+[\w.,\s]+)$"),
-    "js": re.compile(
-        r"""^(?:import\s+(?:[\w*{},\s$]+\s+from\s+)?['"][^'"]*['"]"""
-        r"""|(?:const|let|var)\s+[\w{}:,\s$]+=\s*require\(\s*['"][^'"]*['"]\s*\));?$"""
-    ),
-}
+#: Each is linear: no two neighbouring parts can take the same character.
+_PY_IMPORT_RE = re.compile(r"(?:from [\w.]+ )?import [\w.,*() ]+")
+_JS_IMPORT_RE = re.compile(r"""import [^;=()'"]*['"][^'"();]*['"];?""")
+_JS_REQUIRE_RE = re.compile(r"""(?:const|let|var) [^;=()'"]*=[ ]?require\(['"][^'"();]*['"]\);?""")
 _NODE_REQUIRE_RE = re.compile(r"\brequire\.(?:resolve|cache|main|extensions|context)\b")
 _LITERAL_RE = re.compile(
     r""""(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`"""
@@ -32,39 +31,54 @@ def _ext(path: str) -> str:
     return path.rsplit("/", 1)[-1].rsplit(".", 1)[-1].lower()
 
 
+def _is_docstring(node: ast.AST) -> bool:
+    """A string standing alone, unless it holds a doctest."""
+    if not (isinstance(node, ast.Expr) and isinstance(node.value, ast.Constant)):
+        return False
+    return isinstance(node.value.value, str) and ">>>" not in node.value.value
+
+
 def _py_blanked(text: str) -> list[str] | None:
-    """`text`'s lines without comments and docstrings; None when it does not parse."""
+    """`text`'s lines without comments and docstrings; None when the parser gives up or counts lines otherwise."""
     try:
-        tree = ast.parse(text)
-        tokens = list(tokenize.generate_tokens(io.StringIO(text).readline))
-    except (SyntaxError, ValueError, tokenize.TokenError, RecursionError):
+        return _without_prose(ast.parse(text), text)
+    except (SyntaxError, ValueError, RecursionError, MemoryError, IndexError, tokenize.TokenError):
         return None
+
+
+def _without_prose(tree: ast.Module, text: str) -> list[str]:
     lines = text.split("\n")
-    for token in tokens:
+    for token in tokenize.generate_tokens(io.StringIO(text).readline):
         if token.type == tokenize.COMMENT:
             row, col = token.start
             lines[row - 1] = lines[row - 1][:col]
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Expr) and isinstance(node.value, ast.Constant) and isinstance(node.value.value, str):
-            last = node.end_lineno or node.lineno
-            before = lines[node.lineno - 1].encode()[: node.col_offset]
-            after = lines[last - 1].encode()[node.end_col_offset :]
-            if not before.strip() and not after.strip():
-                lines[node.lineno - 1 : last] = [""] * (last - node.lineno + 1)
+    for node in filter(_is_docstring, ast.walk(tree)):
+        first, last = node.lineno - 1, (node.end_lineno or node.lineno) - 1
+        if len(lines[first]) > _SHORT or len(lines[last]) > _SHORT:
+            continue
+        before = lines[first].encode()[: node.col_offset]
+        after = lines[last].encode()[node.end_col_offset :]
+        if not before.strip() and not after.strip():
+            lines[first : last + 1] = [""] * (last - first + 1)
     return lines
 
 
 def _slash_blanked(text: str) -> list[str]:
     """Blank whole-line `//` and `/* */` comments; a comment opening after code is left alone."""
-    lines, inside = [], False
-    for line in text.split("\n"):
+    lines = ["" if line.lstrip().startswith("//") else line for line in text.split("\n")]
+    opened = None
+    for at, line in enumerate(lines):
         bare = line.strip()
-        if inside or bare.startswith("/*"):
-            end = bare.find("*/", 0 if inside else 2)
-            inside = end < 0
-            lines.append("" if inside else bare[end + 2 :])
-        else:
-            lines.append("" if bare.startswith("//") else line)
+        if opened is None and not bare.startswith("/*"):
+            continue
+        end = bare.find("*/", 2 if opened is None else 0)
+        opened = at if opened is None else opened
+        # A block is a comment only when it closes and every line after the first is starred.
+        if at > opened and not bare.startswith("*"):
+            opened = None
+        elif end >= 0:
+            lines[opened : at + 1] = [""] * (at - opened) + [bare[end + 2 :]]
+            opened = None
     return lines
 
 
@@ -81,10 +95,16 @@ def _blanked(path: str, text: str) -> list[str]:
 
 def _plain(path: str, line: str) -> str:
     """`line` stripped, with an import or a Node `require.` lookup taken out."""
-    bare, lang = line.strip(), "js" if _ext(path) in _JS_EXTS else _ext(path)
-    if lang in _IMPORT_RES and _IMPORT_RES[lang].match(bare):
+    bare, ext = line.strip(), _ext(path)
+    if len(bare) > _SHORT:
+        return bare
+    if ext == "py":
+        return "" if _PY_IMPORT_RE.fullmatch(bare) else bare
+    if ext not in _JS_EXTS:
+        return bare
+    if _JS_IMPORT_RE.fullmatch(bare) or _JS_REQUIRE_RE.fullmatch(bare):
         return ""
-    return _NODE_REQUIRE_RE.sub("_", bare) if lang == "js" else bare
+    return _NODE_REQUIRE_RE.sub("_", bare)
 
 
 def neutral_map(path: str, text: str) -> dict[str, str]:
@@ -101,4 +121,5 @@ def neutral(path: str, lines: list[str], known: dict[str, str]) -> list[str]:
 
 def masked(line: str) -> str:
     """`line` with every literal replaced, so two lines differing only in values compare equal."""
-    return _LITERAL_RE.sub("~", line.strip())
+    bare = line.strip()
+    return bare if len(bare) > _SHORT else _LITERAL_RE.sub("~", bare)

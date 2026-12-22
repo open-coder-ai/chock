@@ -68,6 +68,9 @@ class GateContext:
         self.own = tuple(own)
         self._rename_map: dict[str, str] | None = None
 
+    #: Set where the turn has ended: an ask there has nobody to answer it and nothing left to withhold.
+    turn_end = False
+
     def is_own(self, path: str) -> bool:
         """Whether `path` is in this policy's own source or compiled folder."""
         return bool(self.own) and path.startswith(self.own)

@@ -8,25 +8,29 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 
 from .actor import _waiver_pattern
-from .constants import HEAD_WAIVER_EVENTS
+from .constants import AGENT_COMMIT_EVENT, HEAD_WAIVER_EVENTS, TOOL_USE_EVENT
 from .context import GateContext, GateResult
-from .testpy import Run, forgiven, standing_in
 from .testrules import (
+    _HELPER_EXTS,
+    deleted_subject,
     file_uncollected,
     go_renamed_away,
-    holds_a_test,
-    is_data,
-    orphaned_lines,
-    removed_names,
+    holds_no_test,
     renamed_away,
     returns_early,
     rows_removed,
-    tests_the_deleted,
+    seen_restructure,
 )
 from .testtext import masked, neutral, neutral_map
 
 # >>> gate.py 10
 _DOC_RE = re.compile(r"\.(?:md|mdx|rst|adoc)$|(?:^|/)docs?/", re.IGNORECASE)
+#: Where an ask stops the change or reaches a person. At ci and the turn's end it would pass, so those block.
+_ASKING_EVENTS = frozenset({"commit", "push", AGENT_COMMIT_EVENT, TOOL_USE_EVENT})
+_ASK_MESSAGE = (
+    "Tests were removed or moved and the change does not prove it harmless. Each line below says what was seen. "
+    "Confirm the same cases are still tested."
+)
 _EXPECTED_MESSAGE = (
     "A test's expected value changed and no product file did. Confirm the new value is right. Any product edit "
     "in the same change silences this check, so it does not show the value is right."
@@ -51,13 +55,14 @@ def _waived(index: int, line: str, waivers: set[int], head: frozenset[str] | Non
 
 @dataclass
 class _Change:
-    """One change's test files, their two sides and their changed lines."""
+    """One change's test files, their two sides, and the other files it touches."""
 
     deleted: list[str]
     files: list[str]
+    #: Non-test, non-doc files: every one the change holds, those it edits, and those it deletes.
+    product: list[str]
+    edited: list[str]
     code_deleted: list[str]
-    code: list[str]
-    product: bool
     old: dict[str, str] = field(default_factory=dict)
     new: dict[str, str] = field(default_factory=dict)
 
@@ -67,60 +72,61 @@ def _read(ctx: GateContext, params: dict, hits: Callable) -> _Change:
     every = [path for path in ctx.changed_paths() if not path.startswith(".chock/")]
     paths = sorted({*deleted, *changed, *every})
     tests = {paths[i] for i in hits([(params["test_path_regex"], paths)])[0]}
-    code = [path for path in every if path not in tests and not _DOC_RE.search(path)]
+    product = [path for path in every if path not in tests and not _DOC_RE.search(path)]
     change = _Change(
         deleted=[path for path in deleted if path in tests],
         files=[path for path in changed if path in tests],
-        code_deleted=[path for path in deleted if path not in tests],
-        code=code,
-        product=bool(code),
+        product=product,
+        edited=[path for path in product if path in changed],
+        code_deleted=[path for path in deleted if path in product],
     )
     change.old = {path: ctx.head_blob(path) for path in change.files}
-    change.old |= {path: "" if is_data(path) else ctx.head_blob(path) for path in change.deleted}
     change.new = {path: ctx.staged_blob(path) for path in change.files}
     return change
 
 
-def _asserting(hits: Callable, pattern: str, change: _Change, lines: list[str]) -> set[str]:
-    """Which of `lines` and of every test file's neutral lines the assertion pattern matches."""
-    every = list(lines)
-    for path, text in (*change.old.items(), *change.new.items()):
-        every += neutral(path, text.split("\n"), neutral_map(path, text))
-    return {every[i].strip() for i in hits([(pattern, every)])[0]}
-
-
-def _deletions(change: _Change, asserting: set[str], orphaned: set[str]) -> list[str]:
-    matches = []
+def _deletions(ctx: GateContext, change: _Change) -> tuple[list[str], list[str]]:
+    """(refused, asked) deleted test files."""
+    refused, asked = [], []
     for path in change.deleted:
-        lines = neutral(path, change.old[path].split("\n"), neutral_map(path, change.old[path]))
-        if holds_a_test(path, lines, asserting) and not tests_the_deleted(path, change.code_deleted):
-            stated = [line.strip() for line in lines if line.strip() in asserting]
-            if not (stated and all(line in orphaned for line in stated)):
-                matches.append(f"{path}: test file deleted")
-    return matches
+        text = ctx.head_blob(path) if path.rsplit(".", 1)[-1] in _HELPER_EXTS else ""
+        if holds_no_test(path, text):
+            continue
+        subject = deleted_subject(path, change.code_deleted)
+        if subject:
+            asked.append(f"{path}: test file deleted along with {subject}")
+        else:
+            refused.append(f"{path}: test file deleted")
+    return refused, asked
 
 
 def _stopped(ctx: GateContext, change: _Change, files: list[str]) -> list[str]:
-    """Tests still in the change that no longer run."""
+    """Tests still in the change that no longer run; none when the parser gives up on what was written."""
     matches: list[str] = []
-    for path in files:
-        old, new = change.old[path], change.new[path]
-        matches += returns_early(path, old, new)
-        if path.endswith("_test.go"):
-            matches += [f"{path}: {reason}" for reason in go_renamed_away(old, new)]
-        was = ctx.renamed_from(path)
-        if was != path and file_uncollected(was, path, new):
-            matches.append(f"{path}: renamed from {was}, which the test runner no longer collects")
+    python = [path for path in files if path.endswith(".py")]
+    old, new = [(p, change.old[p]) for p in python], [(p, change.new[p]) for p in python]
+    try:
+        for path in files:
+            was = ctx.renamed_from(path)
+            matches += returns_early(path, change.old[path], change.new[path])
+            if path.endswith("_test.go"):
+                matches += [f"{path}: {why}" for why in go_renamed_away(change.old[path], change.new[path])]
+            if was != path and file_uncollected(was, path, change.new[path]):
+                matches.append(f"{path}: renamed from {was}, which the test runner no longer collects")
+        matches += renamed_away(old, new) + rows_removed(old, new)
+    except (RecursionError, MemoryError):
+        return matches
     return matches
 
 
 def _changed_values(path: str, added: list[str], removed: list[str]) -> list[str]:
     """An assertion removed and added back with only its literals different."""
     owed = Counter(masked(line) for line in removed)
+    gone = {line.strip() for line in removed}
     matches = []
     for line in added:
         key = masked(line)
-        if owed[key] and line.strip() not in {r.strip() for r in removed}:
+        if owed[key] and line.strip() not in gone:
             owed[key] -= 1
             matches.append(f"{path}: expected value changed: {line.strip()}")
     return matches
@@ -133,9 +139,6 @@ def _weakened(ctx: GateContext, params: dict, event: str, hits: Callable) -> Gat
     change = _read(ctx, params, hits)
     added_spans, added = _lines(change.files, ctx.net_added_lines)
     removed_spans, removed = _lines(change.files, ctx.removed_lines)
-    dummy_pattern = params.get("dummy_assertion_pattern")
-    jobs = [(pragma, added), (pragma, removed), (dummy_pattern, added)]
-    waived_added, waived_removed, dummy = hits(jobs)
     plain_added, plain_removed = [""] * len(added), [""] * len(removed)
     for path in change.files:
         for out, spans, lines, side in (
@@ -144,41 +147,53 @@ def _weakened(ctx: GateContext, params: dict, event: str, hits: Callable) -> Gat
         ):
             span = spans[path]
             out[span.start : span.stop] = neutral(path, [lines[n] for n in span], neutral_map(path, side[path]))
-    asserting = _asserting(hits, params["assertion_pattern"], change, [*plain_added, *plain_removed])
+    assertion, dummy_pattern = params["assertion_pattern"], params.get("dummy_assertion_pattern")
+    jobs = [(assertion, plain_added), (assertion, plain_removed), (pragma, added), (pragma, removed)]
+    jobs.append((dummy_pattern, added))
+    asserted_added, asserted_removed, waived_added, waived_removed, dummy = hits(jobs)
 
     heads = {path: frozenset(ctx.committed_blob(path).splitlines()) if agent else None for path in change.files}
     files = [p for p in change.files if not any(_waived(n, added[n], waived_added, heads[p]) for n in added_spans[p])]
-    old = [(p, change.old[p]) for p in files if p.endswith(".py")]
-    new = [(p, change.new[p]) for p in files if p.endswith(".py")]
-    runs = (Run(old, asserting), Run(new, asserting))
-    gone = removed_names(
-        [(ctx.head_blob(p), ctx.staged_blob(p)) for p in (*change.code, *change.code_deleted) if p.endswith(".py")]
-    )
-    every_old = [(p, t) for p, t in change.old.items() if p.endswith(".py")]
-    orphaned = orphaned_lines(every_old, new, gone)
-    covered = forgiven(*runs)
-    stand_ins = standing_in(*runs, {line.strip() for line in plain_removed if line.strip() in covered})
-
-    matches = _deletions(change, asserting, orphaned) + _stopped(ctx, change, files) + renamed_away(old, new)
-    if rows_removed(old, new, runs, gone):
-        matches.append("parametrize rows removed: fewer cases run")
-    added_count = removed_count = 0
+    refused, asked = _deletions(ctx, change)
+    refused += _stopped(ctx, change, files)
+    gained: list[str] = []
+    lost: list[str] = []
     values: list[str] = []
     for path in files:
-        gained = [plain_added[n] for n in added_spans[path] if plain_added[n] in asserting]
-        lost = [
+        more = [plain_added[n] for n in added_spans[path] if n in asserted_added]
+        fewer = [
             plain_removed[n]
             for n in removed_spans[path]
-            if plain_removed[n] in asserting and not _waived(n, removed[n], waived_removed, heads[path])
+            if n in asserted_removed and not _waived(n, removed[n], waived_removed, heads[path])
         ]
-        python = path.endswith(".py")
-        added_count += sum(1 for line in gained if not (python and line.strip() in stand_ins))
-        removed_count += sum(1 for line in lost if not (python and line.strip() in covered | orphaned))
-        values += _changed_values(path, gained, lost)
+        gained += more
+        lost += fewer
+        values += _changed_values(path, more, fewer)
         if any(n in dummy for n in added_spans[path]):
-            matches.append(f"{path}: vacuous assertion added")
-    if removed_count > added_count:
-        matches.append(f"assertions removed across tests: {removed_count} removed, {added_count} added")
-    if not matches and values and params.get("ask_on_changed_expected") and not change.product:
-        return GateResult(allowed=False, verdict="ask", message=_EXPECTED_MESSAGE, matches=values)
-    return GateResult(allowed=not matches, matches=matches)
+            refused.append(f"{path}: vacuous assertion added")
+    if len(lost) > len(gained):
+        counted = f"assertions removed across tests: {len(lost)} removed, {len(gained)} added"
+        product = [line for path in (*change.edited, *change.code_deleted) for line in ctx.removed_lines(path)]
+        inside = [added[n] for path in files for n in added_spans[path]]
+        #: An assertion that only moved cancels out of both sides, so one still in the new files counts as surviving.
+        held = {line.strip() for path in files for line in change.new[path].split("\n")}
+        surviving = gained + [line for line in lost if line.strip() in held]
+        why = seen_restructure(inside, surviving, lost, product, change.code_deleted)
+        if why:
+            asked.append(f"{counted}; {why}")
+        else:
+            refused.append(counted)
+    values = values if params.get("ask_on_changed_expected") and not change.product else []
+    return _result(refused, asked, values, answerable=event in _ASKING_EVENTS and not ctx.turn_end)
+
+
+def _result(refused: list[str], asked: list[str], values: list[str], *, answerable: bool) -> GateResult:
+    """Block what is refused, and what is only asked where no answer can come; else ask, or allow."""
+    if asked and not answerable:
+        refused, asked = refused + asked, []
+    if refused:
+        return GateResult(allowed=False, matches=refused + asked)
+    if not (asked or values):
+        return GateResult(allowed=True)
+    message = " ".join(text for text, on in ((_ASK_MESSAGE, asked), (_EXPECTED_MESSAGE, values)) if on)
+    return GateResult(allowed=False, verdict="ask", message=message, matches=asked + values)

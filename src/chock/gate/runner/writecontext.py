@@ -55,7 +55,7 @@ class WriteContext(GateContext):
         super().__init__(repo_root=repo_root, scope=scope, own=own, session=session, case_blind=case_blind)
         self._writes = dict(writes)
         self._added = dict(added or {})
-        self._stop = stop
+        self._stop = self.turn_end = stop
 
     def changed_paths(self) -> list[str]:
         """The writes, and what the tree already holds beyond HEAD: an earlier edit is part of this change."""

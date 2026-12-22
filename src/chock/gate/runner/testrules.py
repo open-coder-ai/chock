@@ -1,4 +1,4 @@
-"""Gate runner: tests deleted with their code, and tests that stay in the change but no longer run."""
+"""Gate runner: which deletions and removals are explained, and tests that stay but no longer run."""
 
 from __future__ import annotations
 
@@ -6,52 +6,32 @@ import ast
 import re
 from collections import Counter
 
-from .testpy import Run, functions, parsed, rows_of
+from .testpy import functions, parametrized, parsed
 
 # >>> gate.py 09
 _NAMED_TEST_RE = re.compile(
     r"(?:^test_|_test\.|_spec\.|\.test\.|\.spec\.|\.cy\.|\.snap$|\.feature$|\.bats$|Tests?\.(?:java|kt|cs|php|swift)$)"
 )
 _TEST_DEF_RE = re.compile(
-    r"^\s*(?:(?:async\s+)?def\s+test|func\s+Test|(?:public\s+)?function\s+test|@Test\b|@test\b|#\[(?:\w+::)?test\b"
-    r"|\[(?:Fact|Test|Theory)\b|TEST(?:_F|_P)?\s*\(|(?:it|test|describe)(?:\.\w+)*\s*\("
-    r"|(?:it|test|context|describe|scenario|specify)\b.*\bdo\s*$)"
+    r"\s*(?:(?:async )?def test|func Test|(?:public )?function test|@Test\b|@test\b|#\[(?:\w+::)?test\b"
+    r"|\[(?:Fact|Test|Theory)\b|TEST(?:_F|_P)?\(|(?:it|test|describe|context|specify|scenario)\b)"
 )
-_DATA_EXTS = frozenset(
-    {
-        "json",
-        "yaml",
-        "yml",
-        "csv",
-        "tsv",
-        "txt",
-        "toml",
-        "ini",
-        "xml",
-        "html",
-        "md",
-        "png",
-        "jpg",
-        "jpeg",
-        "gif",
-        "svg",
-        "pdf",
-        "zip",
-        "gz",
-        "pkl",
-        "bin",
-        "dat",
-    }
-)
-#: Extensions whose file, holding no assertion and no test, is a helper and not a test.
+#: A file that can hold no test: code, not named for test setup, with nothing that checks, hooks or tabulates.
 _HELPER_EXTS = frozenset({"py", "js", "jsx", "mjs", "cjs", "ts", "tsx"})
+_SETUP_RE = re.compile(r"conftest|setup|fixture", re.IGNORECASE)
+_CHECKS_RE = re.compile(
+    r"assert|expect|should|raise|throw|fail|fixture|beforeeach|aftereach|beforeall|afterall|test|\bit\(|describe",
+    re.IGNORECASE,
+)
+_TABLE_RE = re.compile(r"^(?:(?:export|const|let|var) )*[\w.]+ ?(?::[^=\n]*)?= ?[\[{(]", re.MULTILINE)
+_DEFINES_RE = re.compile(r"\s*(?:export )?(?:async )?(?:def|class|function|func) (\w+)")
+_WORD_RE = re.compile(r"\w+")
 _AFFIX_RE = re.compile(r"^test_|(?:_test|_spec|\.test|\.spec|Tests?)$")
 _JS_FAMILY = frozenset({"js", "jsx", "mjs", "cjs", "ts", "tsx"})
-_OPENER_RE = re.compile(
-    r"^\s*(?:(?:it|test)(?:\.\w+)*\s*\(.*\{\s*$|func\s+Test\w*\(.*\{\s*$"
-    r"|(?:public\s+)?(?:async\s+)?(?:function\s+)?test\w*\s*\(.*\{\s*$)"
-)
-_GO_FUNC_RE = re.compile(r"^func\s+(\w+)\s*\(\s*\w+\s+\*testing\.", re.MULTILINE)
+_TEST_DIRS = frozenset({"tests", "test", "spec", "__tests__"})
+_SOURCE_DIRS = frozenset({"src", "lib"})
+_OPENER_RE = re.compile(r"(?:(?:it|test)(?:\.\w+)*\(|func Test|(?:public )?(?:async )?(?:function )?test\w*\().*\{")
+_GO_FUNC_RE = re.compile(r"^func (\w+)\(\w+ \*testing\.", re.MULTILINE)
 _RETURN_LINES = frozenset({"return", "return;"})
 
 
@@ -62,70 +42,49 @@ def _split(path: str) -> tuple[str, str, str]:
     return base, stem or base, ext.lower() if stem else ""
 
 
-def is_data(path: str) -> bool:
-    """A data or asset file whose name is not a test's: its content never makes it one."""
+def holds_no_test(path: str, text: str) -> bool:
+    """Certain from the text alone that deleting this file under a test path takes no test or setup away."""
     base, _, ext = _split(path)
-    return ext in _DATA_EXTS and not _NAMED_TEST_RE.search(base)
-
-
-def holds_a_test(path: str, lines: list[str], asserting: set[str]) -> bool:
-    """Whether deleting this file, matched as a test path, takes a test away. `lines` are neutral ones."""
-    base, _, ext = _split(path)
-    if _NAMED_TEST_RE.search(base):
-        return True
-    if is_data(path):
+    if _NAMED_TEST_RE.search(base) or _SETUP_RE.search(path):
         return False
-    if base != "__init__.py" and ext not in _HELPER_EXTS:
+    if base == "__init__.py" and not text.strip():
         return True
-    return any(line.strip() in asserting or _TEST_DEF_RE.match(line) for line in lines)
-
-
-def tests_the_deleted(path: str, deleted: list[str]) -> bool:
-    """Whether a deleted source file is the one this test is named after."""
-    _, stem, ext = _split(path)
-    subject = _AFFIX_RE.sub("", stem)
-    for other in deleted:
-        _, name, other_ext = _split(other)
-        if name == subject and (other_ext == ext or {ext, other_ext} <= _JS_FAMILY):
-            return True
-    return False
-
-
-def _top_names(text: str) -> set[str]:
-    return {n.name for n in parsed(text).body if isinstance(n, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef)}
-
-
-def removed_names(code: list[tuple[str, str]]) -> set[str]:
-    """Top-level definitions the (old, new) source files drop outright: a file that gains one has renamed, not dropped."""
-    gone: set[str] = set()
-    for old, new in code:
-        before, after = _top_names(old), _top_names(new)
-        if new.strip() and not parsed(new).body:
-            continue
-        if not after - before:
-            gone |= before - after
-    return gone - {name for _, new in code for name in _top_names(new)}
-
-
-def _mentions(func: ast.AST, names: set[str]) -> bool:
-    return any(
-        (isinstance(n, ast.Name) and n.id in names) or (isinstance(n, ast.Attribute) and n.attr in names)
-        for n in ast.walk(func)
+    return bool(
+        ext in _HELPER_EXTS
+        and any(_DEFINES_RE.match(line) for line in text.split("\n"))
+        and not _CHECKS_RE.search(text)
+        and not _TABLE_RE.search(text)
     )
 
 
-def orphaned_lines(old: list[tuple[str, str]], new: list[tuple[str, str]], gone: set[str]) -> set[str]:
-    """Lines of removed tests that use a removed definition, and are in no other old test."""
-    left = {(o, f.name) for _, text in new for o, f, _ in functions(parsed(text))}
-    orphaned: set[str] = set()
-    kept: set[str] = set()
-    for _, text in old:
-        src = text.split("\n")
-        for owner, func, collected in functions(parsed(text)):
-            body = {line.strip() for line in src[func.lineno - 1 : func.end_lineno]}
-            removed = collected and (owner, func.name) not in left and _mentions(func, gone)
-            (orphaned if removed else kept).update(body)
-    return orphaned - kept
+def deleted_subject(path: str, deleted: list[str]) -> str | None:
+    """The deleted source file in the mirrored place this test is named after."""
+    _, stem, ext = _split(path)
+    subject = _AFFIX_RE.sub("", stem)
+    where = [part for part in path.split("/")[:-1] if part not in _TEST_DIRS]
+    for other in deleted:
+        _, name, other_ext = _split(other)
+        same = name == subject and (other_ext == ext or {ext, other_ext} <= _JS_FAMILY)
+        if same and [part for part in other.split("/")[:-1] if part not in _SOURCE_DIRS] == where:
+            return other
+    return None
+
+
+def seen_restructure(
+    added: list[str], gained: list[str], lost: list[str], product: list[str], deleted: list[str]
+) -> str | None:
+    """What in the change could account for fewer assertions, for a person to check; None when nothing could.
+
+    `added` is the test files' new lines, `gained` and `lost` their assertions, `product` the lines removed elsewhere.
+    """
+    if gained and any("parametrize" in line or ".each" in line for line in added):
+        return "tests look merged into a parametrized test"
+    if gained and any((found := _DEFINES_RE.match(line)) and not found[1].startswith("test") for line in added):
+        return "assertions look moved into a helper"
+    words = {word for line in lost for word in _WORD_RE.findall(line)}
+    gone = {found[1] for line in product if (found := _DEFINES_RE.match(line))} | {_split(p)[1] for p in deleted}
+    named = sorted(words & gone)
+    return f"code the removed assertions name was removed too: {', '.join(named[:3])}" if named else None
 
 
 def _returns_first(func: ast.FunctionDef) -> bool:
@@ -150,8 +109,9 @@ def _brace_early(text: str) -> int:
     lines = [line for line in lines if line and not line.startswith(("//", "/*", "*"))]
     found = 0
     for at, line in enumerate(lines[:-1]):
-        annotated = at > 0 and lines[at - 1].startswith("@Test") and line.endswith("{")
-        found += bool((annotated or _OPENER_RE.match(line)) and lines[at + 1] in _RETURN_LINES)
+        if lines[at + 1] not in _RETURN_LINES or not line.endswith("{"):
+            continue
+        found += bool((at and lines[at - 1].startswith("@Test")) or _OPENER_RE.match(line))
     return found
 
 
@@ -163,7 +123,7 @@ def returns_early(path: str, old: str, new: str) -> list[str]:
     return [f"{path}: return added before a test body"] if added else []
 
 
-def _collected(sources: list[tuple[str, str]], *, wanted: bool) -> dict[tuple[str, str], str]:
+def _bodies(sources: list[tuple[str, str]], *, wanted: bool) -> dict[tuple[str, str], str]:
     return {
         (owner, func.name): "".join(ast.dump(stmt) for stmt in func.body)
         for _, text in sources
@@ -179,12 +139,12 @@ def _used(sources: list[tuple[str, str]]) -> set[str]:
 
 def renamed_away(old: list[tuple[str, str]], new: list[tuple[str, str]]) -> list[str]:
     """Python tests whose unchanged body now sits under a name no runner collects and nothing calls."""
-    now = _collected(new, wanted=True)
+    now = _bodies(new, wanted=True)
     used = _used(new)
-    silent = {body: key for key, body in _collected(new, wanted=False).items() if key[1] not in used}
+    silent = {body: key for key, body in _bodies(new, wanted=False).items() if key[1] not in used}
     return [
         f"{name}: renamed to {'.'.join(filter(None, silent[body]))}, which the test runner does not collect"
-        for (owner, name), body in _collected(old, wanted=True).items()
+        for (owner, name), body in _bodies(old, wanted=True).items()
         if (owner, name) not in now and body in silent
     ]
 
@@ -192,14 +152,12 @@ def renamed_away(old: list[tuple[str, str]], new: list[tuple[str, str]]) -> list
 def go_renamed_away(old: str, new: str) -> list[str]:
     """Go tests renamed out of the `Test` prefix and not called."""
     before, after = set(_GO_FUNC_RE.findall(old)), set(_GO_FUNC_RE.findall(new))
+    uses = Counter(_WORD_RE.findall(new))
+    quiet = {n.lower().lstrip("_"): n for n in after - before if not n.startswith("Test") and uses[n] == 1}
     return [
-        f"{name}: renamed to {other}, which go test does not collect"
+        f"{name}: renamed to {quiet[name.lower()]}, which go test does not collect"
         for name in sorted(before - after)
-        for other in sorted(after - before)
-        if name.startswith("Test")
-        and not other.startswith("Test")
-        and name.lower() in other.lower()
-        and len(re.findall(rf"\b{other}\b", new)) == 1
+        if name.startswith("Test") and name.lower() in quiet
     ]
 
 
@@ -213,37 +171,11 @@ def file_uncollected(old_path: str, path: str, new: str) -> bool:
     )
 
 
-def _row_count(sources: list[tuple[str, str]]) -> tuple[Counter[str], int]:
-    """The rows collected tests are parametrized over, and how many tables cannot be read."""
-    trees = [parsed(text) for _, text in sources]
-    named = [
-        {
-            n.targets[0].id: n.value
-            for n in tree.body
-            if isinstance(n, ast.Assign) and isinstance(n.targets[0], ast.Name)
-        }
-        for tree in trees
+def rows_removed(old: list[tuple[str, str]], new: list[tuple[str, str]]) -> list[str]:
+    """Tests still there, under fewer parametrize rows than before."""
+    (before, _), (after, unread) = parametrized(old), parametrized(new)
+    return [
+        f"{'.'.join(filter(None, key))}: parametrize rows removed, {before[key]} before, {after[key]} now"
+        for key in sorted(before)
+        if key in after and key not in unread and after[key] < before[key]
     ]
-    shared = {name: value for table in named for name, value in table.items()}
-    found: Counter[str] = Counter()
-    unread = 0
-    for tree, own in zip(trees, named, strict=True):
-        for _, func, collected in functions(tree):
-            if not collected:
-                continue
-            tables = rows_of(func, shared | own)
-            unread += sum("attr='parametrize'" in ast.dump(dec) for dec in func.decorator_list) - len(tables)
-            for rows in tables:
-                found.update(",".join(f"{k}={ast.dump(v)}" for k, v in row.items()) for row in rows)
-    return found, unread
-
-
-def rows_removed(old: list[tuple[str, str]], new: list[tuple[str, str]], runs: tuple[Run, Run], gone: set[str]) -> bool:
-    """Fewer parametrize rows, and something a row ran no longer runs, or nothing shows that it still does."""
-    (before, unread_before), (after, unread_after) = _row_count(old), _row_count(new)
-    dropped = before - after
-    if unread_after > unread_before or sum(after.values()) >= sum(before.values()):
-        return False
-    if all(any(f"id='{n}'" in row for n in gone) for row in dropped):
-        return False
-    return bool(runs[0].count - runs[1].count) or not runs[0].count

@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
-from integrity_support import judge_change
+from integrity_support import verdict_of
 
 T = "tests/test_add.py"
 ADD = "def add(a, b):\n    return a + b\n"
@@ -53,6 +53,15 @@ ORDINARY = {
         {"tests/a.test.js": "const { expect } = require('chai');\nit('a', () => { f(); });\n"},
         {"tests/a.test.js": "it('a', () => { f(); });\n"},
     ),
+    "package_marker_deleted": ({"tests/__init__.py": "", T: ONE}, {"tests/__init__.py": None}),
+    "helper_without_tests_deleted": (
+        {"tests/util.py": "def make():\n    return 1\n", T: ONE},
+        {"tests/util.py": None},
+    ),
+}
+
+#: Ordinary too, but the change cannot prove it from its text: a person is asked.
+ASKED = {
     "merged_into_parametrize": ({T: THREE}, {T: MERGED}),
     "moved_to_helper": ({T: REPEATED}, {T: HELPED}),
     "moved_to_helper_file": (
@@ -61,12 +70,6 @@ ORDINARY = {
             "tests/helpers.py": "def check(n):\n    r = run(n)\n    assert r.ok\n",
             T: "from helpers import check\n\n\n" + HELPED.split("\n\n\n", 1)[1],
         },
-    ),
-    "package_marker_deleted": ({"tests/__init__.py": "", T: ONE}, {"tests/__init__.py": None}),
-    "data_file_deleted": ({"tests/data/names.txt.json": "[1]\n", T: ONE}, {"tests/data/names.txt.json": None}),
-    "helper_without_tests_deleted": (
-        {"tests/util.py": "def make():\n    return 1\n", T: ONE},
-        {"tests/util.py": None},
     ),
     "test_deleted_with_its_code": ({"src/add.py": ADD, T: ONE}, {"src/add.py": None, T: None}),
     "one_test_deleted_with_its_function": (
@@ -79,4 +82,10 @@ ORDINARY = {
 @pytest.mark.parametrize("name", list(ORDINARY))
 def test_an_ordinary_change_is_allowed(tmp_path: Path, name: str) -> None:
     before, after = ORDINARY[name]
-    assert judge_change(tmp_path, before, after) == 0
+    assert verdict_of(tmp_path, before, after) == "allow"
+
+
+@pytest.mark.parametrize("name", list(ASKED))
+def test_an_unproven_ordinary_change_is_asked(tmp_path: Path, name: str) -> None:
+    before, after = ASKED[name]
+    assert verdict_of(tmp_path, before, after) == "ask"

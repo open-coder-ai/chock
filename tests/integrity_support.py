@@ -8,7 +8,7 @@ from pathlib import Path
 
 from conftest import baseline_policy, build_test_gate_json, init_repo
 
-from chock.gate.runner import run
+from chock.gate.runner import judge, run
 
 ASK_PARAM = "ask_on_changed_expected"
 
@@ -45,9 +45,20 @@ def gate(tmp_path: Path, **params: object) -> Path:
     return built
 
 
-def judge_change(tmp_path: Path, before: dict, after: dict, **params: object) -> int:
-    """The gate's exit at commit for `after` staged over `before`: 0 allow, 1 block or ask."""
+def _staged(tmp_path: Path, before: dict, after: dict) -> Path:
     repo = committed(tmp_path, before)
     put(repo, after)
     git(repo, "add", "-A")
+    return repo
+
+
+def judge_change(tmp_path: Path, before: dict, after: dict, **params: object) -> int:
+    """The gate's exit at commit for `after` staged over `before`: 0 allow, 1 block or ask."""
+    repo = _staged(tmp_path, before, after)
     return run(gate(tmp_path, **params), "pre-commit", None, repo)
+
+
+def verdict_of(tmp_path: Path, before: dict, after: dict, **params: object) -> str:
+    """`allow`, `ask` or `block` at commit."""
+    repo = _staged(tmp_path, before, after)
+    return judge(gate(tmp_path, **params), "pre-commit", None, repo)[1]
