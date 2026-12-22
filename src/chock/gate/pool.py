@@ -17,7 +17,7 @@ import sys
 import threading
 import time
 
-from .budget import ISOLATED_START, kill_tree, run_tree, track_tree, tree_spawn_options, untrack_tree
+from .budget import ISOLATED_START, kill_tree, track_tree, tree_spawn_options, untrack_tree
 
 POOL_SIZE = 2
 #: Where a plugin's worker sits, relative to its root; every pooled index member pins its bytes.
@@ -153,14 +153,15 @@ def close_pool(pool):
             untrack_tree(worker[0])
 
 
-def child_run(argv, **options):
-    """`run_tree`, except that an isolated Python check goes to this member's pool when it has one."""
+def child_run(own_process, argv, **options):
+    """`own_process` (the caller's `run_tree`), except that an isolated Python check goes to this member's pool."""
     pool = POOL_ROUTE.get()
     if pool is None or len(argv) <= _SCRIPT_AT or argv[_START_AT] != ISOLATED_START:
-        return run_tree(argv, **options)
+        return own_process(argv, **options)
     pool["jobs"].append(None)
+    number = len(pool["jobs"])
     job = {
-        "id": f"{len(pool['jobs'])}-{threading.get_ident()}",
+        "id": f"{number}-{threading.get_ident()}",
         "script": str(argv[_SCRIPT_AT]),
         "args": [str(a) for a in argv[_SCRIPT_AT + 1 :]],
         "stdin": options.get("input") or "",

@@ -23,6 +23,7 @@ from .budget import (
     isolated_child,
     judge_patterns,
     pattern_judge,
+    run_tree,
     time_left,
 )
 from .pool import child_run
@@ -87,6 +88,7 @@ def _prompt_script(spec, root, payload, deadline, policy):
     argv, env = isolated_child([sys.executable, str(script)])
     try:
         proc = child_run(
+            run_tree,
             argv,
             input=json.dumps(payload),
             capture_output=True,

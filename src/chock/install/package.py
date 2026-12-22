@@ -157,6 +157,7 @@ def stage(
     custom = frozenset(accepted(record_of))
     fmt = client(record_of["client"])["format"]
     record = bundle(members, record_of["bundle"]["name"], version)
+    record["own_process"] = sorted(custom)  # a person's own policy is never run in a shared worker
     record["labels"] = {
         label.policy_id: label.text() for label in labels(members, catalog, record_of["client"], custom)
     }

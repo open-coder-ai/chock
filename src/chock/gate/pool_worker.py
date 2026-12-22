@@ -32,10 +32,9 @@ class _Cached(SourceFileLoader):
 
     def get_code(self, fullname):  # noqa: ARG002 -- the loader's own signature
         source = self.get_data(self.path)
-        key = self.path, source
-        if key not in _CODE:
-            _CODE[key] = compile(source, self.path, "exec", dont_inherit=True)
-        return _CODE[key]
+        if source not in _CODE:  # every policy carries the same gate.py: compile it once, named without its folder
+            _CODE[source] = compile(source, os.path.basename(self.path), "exec", dont_inherit=True)
+        return _CODE[source]
 
 
 def _load_as_main(script):
@@ -188,7 +187,7 @@ def main():
         try:
             code, out, err = _run(job, nested=False)
             said = {"id": job["id"], "rc": code, "out": out, "err": err}
-        except BaseException as exc:  # noqa: BLE001 -- say what failed rather than die silently
+        except (Exception, SystemExit) as exc:  # noqa: BLE001 -- say what failed; anything else ends the worker
             said = {"id": job["id"], "error": f"it failed ({type(exc).__name__}: {exc})"}
         answers.write(json.dumps(said) + "\n")
         answers.flush()

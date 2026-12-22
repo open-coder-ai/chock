@@ -24,6 +24,7 @@ from .budget import (
     isolated_child,
     judge_patterns,
     pattern_judge,
+    run_tree,
     time_left,
 )
 from .gate_outcome import ask_reason
@@ -102,6 +103,7 @@ def _tool_call_script(spec, root, payload, deadline=None):
     argv, env = isolated_child([sys.executable, str(script)])
     try:
         proc = child_run(
+            run_tree,
             argv,
             input=json.dumps(payload),
             capture_output=True,
