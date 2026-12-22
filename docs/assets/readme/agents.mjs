@@ -47,15 +47,15 @@ export const crowded = (L) => {
 export const where = (page, W, palette = DEFAULT_PALETTE) => {
   const L = layout(W), bad = crowded(L);
   if (bad.length) throw new Error(`figure shapes too close: ${JSON.stringify(bad)}`);
-  const { ink: INK, soft: SOFT, line: LINE, paper: PAPER, accent: ACCENT, grey: GREY, chip: CHIP, hollow: HOLLOW, fill: FILL } = palette;
+  const { ink: INK, soft: SOFT, line: LINE, paper: PAPER, on: ON, grey: GREY, chip: CHIP, hollow: HOLLOW, group: TONES } = palette;
   const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
   const abs = (x, y, w, h, css, inner) => `<div style="position:absolute;left:${x}px;top:${y}px;width:${w}px;height:${h}px;${css}">${inner}</div>`;
-  const diamond = (hard, s = 10) => `<span style="position:relative;flex:none;width:10px;height:10px;display:inline-block"><span style="position:absolute;left:${5 - s / 2}px;top:${5 - s / 2}px;width:${s}px;height:${s}px;transform:rotate(45deg);box-sizing:border-box;border:2px solid ${hard ? ACCENT : GREY};background:${hard ? ACCENT : PAPER}"></span></span>`;
-  const tones = [FILL.context, FILL.subagents, FILL.tools], kinds = [...new Set(W.rows.map((r) => r.plugin))];
-  const fill = Object.fromEntries(kinds.map((k, i) => [k, tones[i]]));
+  const diamond = (hard, s = 10) => `<span style="position:relative;flex:none;width:10px;height:10px;display:inline-block"><span style="position:absolute;left:${5 - s / 2}px;top:${5 - s / 2}px;width:${s}px;height:${s}px;transform:rotate(45deg);box-sizing:border-box;border:2px solid ${hard ? ON : GREY};background:${hard ? ON : PAPER}"></span></span>`;
+  const kinds = [...new Set(W.rows.map((r) => r.plugin))];
+  const fill = Object.fromEntries(kinds.map((k, i) => [k, TONES[i]]));
   const boxes = L.boxes.map((b) => abs(b.x, b.y, b.w, b.h, `border:2px dashed ${LINE};border-radius:18px;box-sizing:border-box`, `<div style="position:absolute;left:16px;top:-13px;padding:0 8px;background:${PAPER};font-size:14px;font-weight:700;color:${INK};white-space:nowrap">${esc(b.label)}</div>`)).join('');
   const cards = L.cards.map((c) => abs(c.x, c.y, c.w, c.h, `box-sizing:border-box;background:${fill[c.r.plugin]};border:1.5px solid ${LINE};border-radius:12px;padding:10px 8px`, `<div style="font-size:14px;font-weight:700;line-height:18px;color:${INK}">${esc(c.r.name)}</div>`)).join('');
-  const chip = (k) => `<span style="display:inline-flex;align-items:center;gap:4px;height:${CHIP_H}px;padding:0 6px;border-radius:999px;background:${CHIP};white-space:nowrap;font-size:12px;line-height:14px;font-weight:600;color:${k.c.hard ? ACCENT : HOLLOW}">${diamond(k.c.hard)}<span>${esc(k.text)}</span></span>`;
+  const chip = (k) => `<span style="display:inline-flex;align-items:center;gap:4px;height:${CHIP_H}px;padding:0 6px;border-radius:999px;background:${CHIP};white-space:nowrap;font-size:12px;line-height:14px;font-weight:600;color:${k.c.hard ? ON : HOLLOW}">${diamond(k.c.hard)}<span>${esc(k.text)}</span></span>`;
   const row = (c) => abs(c.x + 10, c.y + 36, c.w - 20, CHIP_H, `display:flex;gap:${CHIP_G}px`, c.chips.map(chip).join(''));
   const key = W.legend.map((l, i) => abs(0, L.legendTop + i * 26, BW, 20, `font-size:13px;font-weight:600;color:${SOFT};display:flex;align-items:center;gap:12px;white-space:nowrap`, `${l.hard === null ? '<span style="width:10px;display:inline-block"></span>' : diamond(l.hard)}${esc(l.text)}`)).join('');
   return page(`<div class="frame" style="width:880px;padding:20px;background:${PAPER};color:${INK};position:relative;height:${L.Ht + 110}px">
