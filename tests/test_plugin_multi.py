@@ -259,7 +259,7 @@ def test_the_flags_are_read_from_the_command_line() -> None:
 
 
 def test_a_failed_toggle_lookup_leaves_every_member_on(tmp_path: Path, monkeypatch) -> None:
-    from chock.guardrails import choice, toggle
+    from chock.guardrails import choice, memory, toggle
 
     index = tmp_path / "index.json"
     index.write_text(json.dumps({"members": [{"argv": [], "files": {}, "member": "mem-one"}]}), encoding="utf-8")
@@ -269,9 +269,9 @@ def test_a_failed_toggle_lookup_leaves_every_member_on(tmp_path: Path, monkeypat
     found = choice.Choice(set(), [], {}, set())
     monkeypatch.setattr(toggle, "_members", lambda: listed)
     monkeypatch.setattr(choice, "chosen", lambda *_a: found)
-    monkeypatch.setattr(choice, "effective", lambda *_a, **_k: set())
+    monkeypatch.setattr(memory, "effective", lambda *_a, **_k: (set(), None))
     assert toggle.wrapped(argv, payload)[-2:] == ["--off", "mem-one"]
-    monkeypatch.setattr(choice, "effective", lambda *_a, **_k: (_ for _ in ()).throw(OSError("unreadable")))
+    monkeypatch.setattr(memory, "effective", lambda *_a, **_k: (_ for _ in ()).throw(OSError("unreadable")))
     assert "--off" not in toggle.wrapped(argv, payload)
     monkeypatch.setattr(toggle, "_members", lambda: (_ for _ in ()).throw(OSError("no list")))
     assert "--off" not in toggle.wrapped(argv, payload)

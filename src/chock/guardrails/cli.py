@@ -53,7 +53,11 @@ def _current(path: Path, root: Path | None) -> dict[str, dict[str, str]]:
     A deleted repository file is rebuilt from the `on` entries HEAD holds, so committing the change removes no other.
     """
     if not os.path.lexists(path):
-        head = choice.committed(root) if root else {}
+        try:
+            head = choice.seed(root) if root else {}
+        except (choice.GitError, toggle.ToggleError) as exc:
+            msg = f"what is committed cannot be read, so nothing is written: {exc}"
+            raise SystemExit(msg) from exc
         return {b: {m: s for m, s in members.items() if s == toggle.ON} for b, members in head.items()}
     if path.is_symlink() or not path.is_file():
         msg = f"{path} is a link or not a regular file; replace it with a plain file first"
@@ -129,7 +133,10 @@ def switch(policy_id: str, state: str, bundle: str | None, scope: str | None) ->
 def _still_on(policy_id: str, name: str, bundles: list[Installed]) -> None:
     """Say when an `off` just written does not turn the member off: the files are added together."""
     item = next((b for b in bundles if b.name == name and b.off_by_default), None)
-    if item and policy_id in chosen(item).on:
+    if not item:
+        return
+    print("Sessions already started, resumed ones included, keep it on until they end.")
+    if policy_id in chosen(item).on:
         print(f"note: {policy_id} is still on here: another choice file, or HEAD's copy, turns it on.")
 
 

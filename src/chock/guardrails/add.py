@@ -9,6 +9,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import stat
 import sys
 from pathlib import Path
 
@@ -67,13 +68,20 @@ def _existing(path: Path, root: Path | None) -> dict[str, dict[str, str]]:
         except ts.ToggleError as exc:
             msg = f"{path} cannot be read, so it is left as it is: {exc}"
             raise RefusedError(msg) from exc
-    return choice.committed(root) if root else {}  # a deleted working file is rebuilt from HEAD, not from nothing
+    try:
+        return choice.seed(root) if root else {}  # a deleted working file is rebuilt from HEAD, not from nothing
+    except (choice.GitError, ts.ToggleError) as exc:
+        msg = f"what is committed cannot be read, so nothing is written: {exc}"
+        raise RefusedError(msg) from exc
 
 
 def _write(path: Path, bundles: dict[str, dict[str, str]]) -> None:
+    mode = stat.S_IMODE(path.stat().st_mode) if path.exists() else None
     scratch = path.with_name(f"{path.name}.{os.getpid()}.tmp")
     with open(scratch, "x", encoding="utf-8", newline="\n") as out:
         out.write(json.dumps({"version": ts.VERSION, "bundles": bundles}, indent=2, sort_keys=True) + "\n")
+    if mode is not None:
+        os.chmod(scratch, mode)  # the file stays as closed as the person made it
     os.replace(scratch, path)
 
 

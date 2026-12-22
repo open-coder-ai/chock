@@ -169,7 +169,7 @@ def test_the_refusal_names_the_member_that_was_removed(tmp_path: Path, home: Pat
     outcomes(commands, plugin, repo, client_payloads.in_session(shell("claude", repo, "ls"), "s1"), home)
     (home / TOGGLE).unlink()
     (proc,) = outcomes([verify], plugin, repo, _stop("claude", repo), home)
-    assert f"no longer chosen, off from the next session: {GUARD_ID}" in proc.stdout
+    assert f"no longer chosen: {GUARD_ID}; sessions already started, resumed ones included" in proc.stdout
 
 
 def _two_roots(tmp_path: Path, home: Path):

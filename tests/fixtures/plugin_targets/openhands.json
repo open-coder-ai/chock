@@ -18,6 +18,7 @@
     "scripts/chock_bundle_choice.py",
     "scripts/chock_bundle_legacy.py",
     "scripts/chock_bundle_log.py",
+    "scripts/chock_bundle_memory.py",
     "scripts/chock_bundle_state.py",
     "scripts/chock_chain.py",
     "scripts/chock_index/PreToolUse-81fe7457.json",

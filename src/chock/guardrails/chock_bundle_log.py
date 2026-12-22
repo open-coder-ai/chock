@@ -18,23 +18,38 @@ class GitError(RuntimeError):
     """git could not say what HEAD holds: not the same as HEAD not holding it."""
 
 
-def head_blob(root: Path, name: str) -> bytes | None:
-    """`name` as HEAD of the repository at `root` holds it; None when HEAD has no such file, GitError when git fails."""
-    argv = ["git", "-C", str(root), "cat-file", "--batch"]
-    asked = f"HEAD:{name}\n".encode()
+def _git(root: Path, *args: str) -> subprocess.CompletedProcess:
+    argv = ["git", "-C", str(root), *args]
     try:
-        proc = subprocess.run(argv, input=asked, capture_output=True, timeout=_GIT_SECONDS, check=False)  # noqa: S603
+        return subprocess.run(argv, capture_output=True, timeout=_GIT_SECONDS, check=False)  # noqa: S603
     except (OSError, subprocess.SubprocessError) as exc:
         msg = f"git did not answer ({type(exc).__name__})"
         raise GitError(msg) from exc
-    if proc.returncode:
-        msg = f"git failed: {proc.stderr.decode('utf-8', 'replace').strip()}"
-        raise GitError(msg)
-    header, _, body = proc.stdout.partition(b"\n")
-    if header.endswith(b" missing"):
+
+
+def _failed(proc: subprocess.CompletedProcess) -> GitError:
+    return GitError(f"git failed: {proc.stderr.decode('utf-8', 'replace').strip()}")
+
+
+def head_blob(root: Path, name: str) -> bytes | None:
+    """`name` as HEAD of the repository at `root` holds it; None when HEAD's tree has no such path.
+
+    An object that is named but cannot be read is a GitError, not an absent file.
+    """
+    listed = _git(root, "ls-tree", "-z", "--full-tree", "HEAD", "--", name)
+    if listed.returncode:
+        if _git(root, "rev-parse", "--verify", "--quiet", "HEAD").returncode == 1:  # no commit yet
+            return None
+        raise _failed(listed)
+    if not listed.stdout:
         return None
-    _oid, kind, size = header.split()
-    return body[: int(size)] if kind == b"blob" else b""
+    _mode, kind, oid = listed.stdout.split(b"\t", 1)[0].split()
+    if kind != b"blob":
+        return b""
+    shown = _git(root, "cat-file", "blob", oid.decode("ascii"))
+    if shown.returncode:
+        raise _failed(shown)
+    return shown.stdout
 
 
 def head_text(root: Path, name: str) -> str | None:

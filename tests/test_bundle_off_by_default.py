@@ -72,10 +72,17 @@ class World:
         assert proc.returncode == 0, (proc.stdout, proc.stderr)
         return json.loads(proc.stdout)["hookSpecificOutput"]["additionalContext"]
 
-    def stop_refused(self, session: str) -> bool:
+    def _stop(self, session: str):
         payload = {"hook_event_name": "Stop", "stop_hook_active": False, "cwd": str(self.repo), "session_id": session}
-        proc = self._one(toggle.VERIFY, payload)
+        return self._one(toggle.VERIFY, payload)
+
+    def stop_refused(self, session: str) -> bool:
+        proc = self._stop(session)
         return proc.returncode == 2 or '"block"' in proc.stdout
+
+    def stop_message(self, session: str) -> str:
+        proc = self._stop(session)
+        return proc.stdout + proc.stderr
 
 
 @pytest.fixture

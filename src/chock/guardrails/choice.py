@@ -1,7 +1,7 @@
 """Which members of a merged plugin are on: off unless a choice file says `on`. Stdlib only: shipped beside the wrapper.
 
-The repository's file, the user's and HEAD's copy are added together. What a session saw on stays on until the
-next one. An invalid file adds the recommended set.
+The repository's file, the user's and HEAD's copy are added together; an invalid file adds the recommended set. Also
+the lock every writer of a choice file takes. What a session remembers is `memory`'s.
 """
 
 from __future__ import annotations
@@ -9,6 +9,7 @@ from __future__ import annotations
 import contextlib
 import json
 import os
+import secrets
 import time
 from collections.abc import Iterator
 from pathlib import Path
@@ -25,14 +26,11 @@ FILENAME = ".chock/guardrails.json"
 MEMBERS_NAME = "chock_bundle.json"
 #: The member list's `default` in a plugin whose members are off until chosen; a list without it is an older plugin's.
 OFF_BY_DEFAULT = "off"
-#: Under the name the built-in protection already refuses an agent's write to; not `.json`, which older plugins prune.
-NOTE = "guardrails-session-on-{bundle}-{session}.seen"
-REFRESH_SECONDS = 24 * 3600
-#: Far longer than any session: a note in use is refreshed daily, so this only clears abandoned ones.
-PRUNE_SECONDS = 90 * 24 * 3600
 LOCK = "guardrails-add.lock"
-#: A writer holds the lock for one read and one write, so an older lock was left behind.
+#: A writer holds the lock for one read and one write, so an older lock, or one dated far ahead, was left behind.
 LOCK_STALE_SECONDS = 60
+_LOCK_TRIES = 20
+_LOCK_WAIT_MS = 50
 
 
 class LockedError(OSError):
@@ -62,6 +60,8 @@ class Choice(NamedTuple):
     #: Why HEAD could not be read, and the members on for this call only because of it.
     failed: tuple[str, ...] = ()
     forced: frozenset[str] = frozenset()
+    #: What a turn end refuses under the older rules: a file nobody vouched for.
+    refused: tuple[str, ...] = ()
 
 
 def listing(path: Path) -> Listing:
@@ -99,6 +99,12 @@ def committed(root: Path) -> dict[str, dict[str, str]]:
         return ts.parse(head_text(root, FILENAME) or "")
     except ts.ToggleError:
         return {}
+
+
+def seed(root: Path) -> dict[str, dict[str, str]]:
+    """What a writer rebuilds a deleted repository file from; GitError or ToggleError when HEAD cannot be read."""
+    blob = head_blob(root, FILENAME)
+    return {} if blob is None else ts.parse_bytes(blob)
 
 
 class _Found:
@@ -158,18 +164,6 @@ def chosen(starts: list[Path], members: Listing) -> Choice:
     return Choice(on | forced, bad, found.offs, held - found.on, len(found.unknown), tuple(failed), forced)
 
 
-def _note(bundle: str, session: str) -> Path:
-    return user_path().parent / "state" / NOTE.format(bundle=bundle, session=session)
-
-
-def held(session: str, bundle: str) -> set[str]:
-    """What `session` has seen on; none when its note is absent or unreadable."""
-    try:
-        return set(json.loads(_note(bundle, session).read_text(encoding="utf-8")))
-    except (OSError, ValueError, TypeError, RecursionError):
-        return set()
-
-
 def self_ignore(state: Path) -> None:
     """Give a real `.chock/state` folder a `.gitignore` of `*`, leaving one that is there alone. Never raises."""
     if state.name != "state" or state.parent.name != ".chock":
@@ -180,17 +174,33 @@ def self_ignore(state: Path) -> None:
         out.write("*\n")
 
 
-def _take(lock: Path) -> int:
-    flags = os.O_CREAT | os.O_EXCL | os.O_WRONLY
+def _live(lock: Path) -> bool:
     try:
-        return os.open(lock, flags, 0o600)
-    except FileExistsError as exc:
+        return abs(time.time() - lock.stat().st_mtime) <= LOCK_STALE_SECONDS
+    except OSError:
+        return False
+
+
+def _take(state: Path) -> Path:
+    """This writer's own lock file, held while no other live one is there.
+
+    Each writer creates its own name and only then looks for others, so of any two the later one sees the earlier and
+    steps back: nothing is ever taken over.
+    """
+    for _ in range(_LOCK_TRIES):
+        mine = state / f"{LOCK}.{os.getpid()}.{secrets.token_hex(8)}"
+        os.close(os.open(mine, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600))
+        others = [state / name for name in os.listdir(state) if name.startswith(LOCK) and name != mine.name]
+        if not any(map(_live, others)):
+            for left in others:
+                with contextlib.suppress(OSError):
+                    left.unlink()
+            return mine
         with contextlib.suppress(OSError):
-            if time.time() - lock.stat().st_mtime > LOCK_STALE_SECONDS:
-                lock.unlink()
-                return os.open(lock, flags, 0o600)
-        msg = f"another change to a choice file is running (or left {lock} behind within the last minute)"
-        raise LockedError(msg) from exc
+            mine.unlink()
+        time.sleep(secrets.randbelow(_LOCK_WAIT_MS) / 1000)
+    msg = f"another change to a choice file is running (or left a {LOCK} file in {state} within the last minute)"
+    raise LockedError(msg)
 
 
 @contextlib.contextmanager
@@ -201,44 +211,9 @@ def locked(state: Path) -> Iterator[None]:
         raise LockedError(msg)
     state.mkdir(parents=True, exist_ok=True)
     self_ignore(state)
-    lock = state / LOCK
-    handle = _take(lock)
+    lock = _take(state)
     try:
         yield
     finally:
-        os.close(handle)
         with contextlib.suppress(OSError):
             lock.unlink()
-
-
-def _keep(path: Path, on: set[str], *, prune: bool) -> None:
-    """Write the note whole or not at all. Best effort: never raises."""
-    scratch = path.with_name(f"{path.name}.{os.getpid()}.tmp")
-    with contextlib.suppress(OSError):
-        path.parent.mkdir(parents=True, exist_ok=True)
-        scratch.write_text(json.dumps(sorted(on)), encoding="utf-8")
-        os.replace(scratch, path)
-        if prune:
-            cutoff = time.time() - PRUNE_SECONDS
-            for old in path.parent.glob(NOTE.format(bundle="*", session="*")):
-                if old.stat().st_mtime < cutoff:
-                    old.unlink()
-
-
-def effective(found: Choice, members: Listing, session: str, *, fresh: bool) -> set[str]:
-    """What is on in `session`, noting it. A removal waits for the next session: a known id's note only grows.
-
-    A client that names no session is remembered only from a session start (`fresh`), which then begins again, so one
-    without that start remembers nothing. What is on only because git failed is not noted.
-    """
-    unknown = session == ts.SESSION_UNKNOWN
-    before = set() if fresh and unknown else held(session, members.bundle) & set(members.ids)
-    seen = (found.on - found.forced) | before
-    path = _note(members.bundle, session)
-    if (fresh or not unknown or path.exists()) and (seen != before or (fresh and unknown)):
-        _keep(path, seen, prune=fresh)
-    elif not unknown:
-        with contextlib.suppress(OSError):
-            if time.time() - path.stat().st_mtime > REFRESH_SECONDS:
-                os.utime(path)
-    return seen | found.forced

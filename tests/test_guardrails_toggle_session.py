@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -108,7 +109,7 @@ def test_neither_a_compaction_nor_a_resume_of_the_session_starts_again(tmp_path:
     assert not any_refused(commands, plugin, repo, client_payloads.in_session(mine, "two"), home)
 
 
-def test_a_client_without_a_session_id_holds_only_what_a_session_start_saw(tmp_path: Path, home: Path) -> None:
+def test_calls_without_a_session_id_share_one_note_that_only_grows(tmp_path: Path, home: Path) -> None:
     plugin, repo, commands = build(tmp_path, "claude")
     nameless = shell("claude", repo, RM)
     set_toggles(repo, ON)
@@ -116,7 +117,11 @@ def test_a_client_without_a_session_id_holds_only_what_a_session_start_saw(tmp_p
     set_toggles(repo, NONE)
     assert any_refused(commands, plugin, repo, nameless, home), "held since the session start"
     _start(commands, plugin, repo, home, "")
-    assert not any_refused(commands, plugin, repo, nameless, home)
+    assert any_refused(commands, plugin, repo, nameless, home), "a second start drops nothing"
+    (note,) = (home / ".chock/state").glob("guardrails-session-on-*")
+    then = note.stat().st_mtime - 91 * 24 * 3600
+    os.utime(note, (then, then))
+    assert not any_refused(commands, plugin, repo, nameless, home), "the shared note runs out"
 
 
 @pytest.mark.parametrize(

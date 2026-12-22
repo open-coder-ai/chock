@@ -54,10 +54,27 @@ def state(toggles: dict[str, dict[str, str]], bundle: str, member: str) -> str:
 
 def chosen(starts: list[Path], members: choice.Listing) -> choice.Choice:
     """What is on by these rules: every member the governing file does not switch off."""
-    path, _scope, toggles, warning = load(starts[0])
+    path, _scope, toggles, _warning = load(starts[0])
     off = {m for m in members.ids if state(toggles, members.bundle, m) == ts.OFF}
     offs = dict.fromkeys(off, path)
-    return choice.Choice(set(members.ids) - off, [], offs, set(), failed=(warning,) if warning else ())
+    return choice.Choice(set(members.ids) - off, [], offs, set(), refused=tuple(_unvouched(starts)))
+
+
+def _unvouched(starts: list[Path]) -> list[str]:
+    """One line per choice file a turn end refuses: invalid, not what `chock bundle` wrote, or deleted to loosen."""
+    lines = []
+    for path in dict.fromkeys(path for start in starts for path in choice.scopes(start)):
+        why = ts.drift(path)
+        if why == ts.DELETED:
+            why = None if path == choice.user_path() else handed_to_user()
+        elif why is None and os.path.lexists(path):
+            try:
+                ts.read(path)
+            except ts.ToggleError as exc:
+                why = str(exc)
+        if why:
+            lines.append(f"{path}: {why}")
+    return lines
 
 
 def handed_to_user() -> str | None:

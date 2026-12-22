@@ -10,8 +10,8 @@ are `.chock/guardrails.json` in a repository (commit it for a team's choice) and
 person. They are added together, with the repository's copy at HEAD. A file is plain JSON, and a person may write it
 by hand: `{"version": 1, "bundles": {"__BUNDLE__": {"<policy-id>": "on"}}}`.
 
-A removal applies from the next session, and in a repository only once committed. An invalid file turns on the
-recommended set plus whatever was already chosen. This is not a security boundary against an agent running as the
+A removal applies to sessions started afterwards, and in a repository only once committed: a session already running,
+resumed ones included, keeps what it saw on. An invalid file turns on the recommended set plus whatever was chosen. This is not a security boundary against an agent running as the
 person.
 
 ## Members
