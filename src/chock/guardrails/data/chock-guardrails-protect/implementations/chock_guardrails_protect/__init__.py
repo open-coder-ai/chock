@@ -28,7 +28,7 @@ from .reads import (
     without_prose,
 )
 from .shell import ASSIGNMENT, EXE, command_of, joined, segments, split_redirects, unwrapped, without_heredocs
-from .where import FOLDER, Place, canonical, in_plugin, settings_folder
+from .where import FOLDER, Place, canonical, in_plugin, in_state, settings_folder
 
 NAME = "guardrails.json"
 #: The sha256 `chock bundle` records of the file it wrote, under `.chock/state/`: protected as the file is.
@@ -104,7 +104,9 @@ def is_toggle_path(path: str, root: Path) -> bool:
     spellings = ["/".join(canonical(p) for p in form.split("/")) for form in (fold(path), real_path(path, root))]
     if any(s == want or s.endswith("/" + want) for s in spellings for want in PROTECTED):
         return True
-    return any(in_plugin(s) or settings_folder(s) or f"/{FOLDER}/state/{SESSION}" in "/" + s for s in spellings)
+    if any(in_state(s) and (s.endswith(".seen") or f"/{SESSION}" in s) for s in spellings):
+        return True  # other files under a state folder stay writable by the file tool
+    return any(in_plugin(s) or settings_folder(s) for s in spellings)
 
 
 def _bundle_switch(name: str, args: list[str]) -> bool:

@@ -7,6 +7,7 @@ import itertools
 import os
 import re
 
+from . import state
 from .reads import is_read
 from .shell import basename, segments, split_redirects, unwrapped
 from .switch import is_interpreter, literals
@@ -235,7 +236,7 @@ def _code_in_plugin(command: str, place: Place) -> bool:
 
 def refused(command: str, place: Place) -> bool:
     """Whether a reading of the line does any of what is added on top of the floor."""
-    if _code_takes(command, place) or _code_in_plugin(command, place):
+    if _code_takes(command, place) or _code_in_plugin(command, place) or state.refused(command, place):
         return True
     for words in segments(command):
         here = place.within(words)

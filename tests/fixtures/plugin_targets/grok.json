@@ -10,6 +10,7 @@
     "scripts/chock-guardrails-protect/chock_guardrails_protect/names.py",
     "scripts/chock-guardrails-protect/chock_guardrails_protect/reads.py",
     "scripts/chock-guardrails-protect/chock_guardrails_protect/shell.py",
+    "scripts/chock-guardrails-protect/chock_guardrails_protect/state.py",
     "scripts/chock-guardrails-protect/chock_guardrails_protect/switch.py",
     "scripts/chock-guardrails-protect/chock_guardrails_protect/where.py",
     "scripts/chock_bundle.json",
@@ -36,7 +37,7 @@
           "hooks": [
             {
               "type": "command",
-              "command": "git -c 'alias.chock-sh=!set -f; IFS=; test -f $1 || { echo chock: the plugin launcher is missing, so this call cannot be checked. Refusing. >&2; exit 2; }; sh' chock-sh \"${GROK_PLUGIN_ROOT}/scripts/launch.sh\" \"${GROK_PLUGIN_ROOT}/scripts/chock_bundle.py\" --bundle demo-bundle --members \"${GROK_PLUGIN_ROOT}/scripts/grok.py\" --multi \"${GROK_PLUGIN_ROOT}/scripts/chock_index/PreToolUse-185f9750.json\" --index-sha256 e64461b9393bb150a162628010b391512b1cc6a7d03d50cea340c1ee712dd785 --root \"${GROK_PLUGIN_ROOT}\" --stop-check",
+              "command": "git -c 'alias.chock-sh=!set -f; IFS=; test -f $1 || { echo chock: the plugin launcher is missing, so this call cannot be checked. Refusing. >&2; exit 2; }; sh' chock-sh \"${GROK_PLUGIN_ROOT}/scripts/launch.sh\" \"${GROK_PLUGIN_ROOT}/scripts/chock_bundle.py\" --bundle demo-bundle --members \"${GROK_PLUGIN_ROOT}/scripts/grok.py\" --multi \"${GROK_PLUGIN_ROOT}/scripts/chock_index/PreToolUse-185f9750.json\" --index-sha256 b922f4276157de123a4f9a26c223a706c93a7ea5050ee04b1b2ecd20d0b6e671 --root \"${GROK_PLUGIN_ROOT}\" --stop-check",
               "timeout": 45
             }
           ]

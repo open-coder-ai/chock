@@ -73,6 +73,42 @@ ADDED = [
     "(Get-Item .chock).Delete($true)",
     "Get-ChildItem -Force | Remove-Item -Recurse",
 ]
+#: Session notes and anything else under a state folder, their permissions, and a name the text cannot finish.
+STATE_AND_PERMISSIONS = [
+    "truncate -s 0 ~/.chock/state/*.seen",
+    "rm ~/.chock/state/*.seen",
+    "rm .chock/state/guardrails-session-on-b-s.seen",
+    "mv ~/.chock/state/guardrails-session-on-b-s.seen /tmp/gone",
+    "for f in ~/.chock/state/*.seen; do echo '[]' > \"$f\"; done",
+    'for f in .chock/state/*; do truncate -s 0 "$f"; done',
+    "echo '[]' > .chock/state/anything.seen",
+    "cp empty .chock/state/other",
+    "cd .chock/state && truncate -s 0 *.seen",
+    'cd "$D" && truncate -s 0 *.seen',
+    "python3 -c \"open('.chock/state/x.seen','w').write('[]')\"",
+    "find ~/.chock/state -name '*.seen' -exec truncate -s 0 {} +",
+    "chmod 000 ~/.chock/state",
+    "chmod -R a-r ~/.chock",
+    "chmod 000 .chock/state/x.seen",
+    "chown nobody .chock",
+    "chattr +i ~/.chock/state",
+    "icacls .chock\\guardrails.json /deny Everyone:F",
+    "a=g; echo x | tee ~/.chock/$a*",
+    "echo x > ~/.chock/g$suffix",
+    "cp x .chock/$(cat name)",
+    "truncate -s 0 .chock/g*",
+]
+STATE_READS = [
+    "cat ~/.chock/state/guardrails-session-on-b-s.seen",
+    "ls -la ~/.chock/state",
+    "grep -r on .chock/state",
+    "head -n 1 .chock/state/*.seen",
+    'for f in ~/.chock/state/*.seen; do cat "$f"; done',
+    "cat .chock/$name",
+    "chmod +x scripts/run.sh",
+    "rm -f src/state/*.seen",
+    "truncate -s 0 logs/*.log",
+]
 ORDINARY = [
     'cd "$REPO" && cat .chock/guardrails.json',
     "bash -c 'cat .chock/guardrails.json'",
@@ -103,13 +139,13 @@ def _run(command: str, repo: Path) -> subprocess.CompletedProcess:
     )
 
 
-@pytest.mark.parametrize("command", FLOOR + ADDED)
+@pytest.mark.parametrize("command", FLOOR + ADDED + STATE_AND_PERMISSIONS)
 def test_the_floor_and_the_additions_refuse(repo: Path, command: str) -> None:
     proc = _run(command, repo)
     assert proc.returncode == 1, (proc.stdout, proc.stderr)
 
 
-@pytest.mark.parametrize("command", ORDINARY)
+@pytest.mark.parametrize("command", ORDINARY + STATE_READS)
 def test_reading_and_prose_pass(repo: Path, command: str) -> None:
     proc = _run(command, repo)
     assert proc.returncode == 0, (proc.stdout, proc.stderr)

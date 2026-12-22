@@ -65,6 +65,18 @@ def settings_folder(path: str) -> bool:
     return len(parts) > 1 and can_name(parts[-2], FOLDER) and can_name(parts[-1], "state")
 
 
+def in_state(path: str) -> bool:
+    """Whether a path can name anything under a `.chock` folder's `state`: session notes, records, any file."""
+    raw = [p for p in path.split("/") if p]
+    parts = [canonical(p) for p in raw]
+    for i in range(len(parts) - 2):
+        if not (can_name(parts[i], FOLDER) and can_name(parts[i + 1], "state")):
+            continue
+        if parts[i] == FOLDER or os.path.isdir("/" + "/".join([*raw[:i], FOLDER])):
+            return True
+    return False
+
+
 @dataclasses.dataclass(frozen=True)
 class Place:
     """The hook's folder, the home folder, and `here`: the folder changes made on the line."""

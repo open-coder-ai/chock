@@ -10,7 +10,9 @@ description: >
   (chock.selection.json), which would accept custom code for a person, and its write to the decision log's
   settings (.chock/chock-log.json, ~/.chock/chock-log.json), raising or lowering. Also refuses deleting or moving a
   .chock or .chock/state folder, or a parent folder holding one, and `git clean` or `git stash -u` where a settings
-  file would be removed; putting a file where a .chock/state folder belongs; and, run from an installed plugin, an
+  file would be removed; putting a file where a .chock/state folder belongs; writing, removing or moving anything under
+  a .chock/state folder through a command (the file tool is refused only for session notes and records there); changing the permissions or owner of the settings files and folders (not by a recursive change
+  to a folder above them); and, run from an installed plugin, an
   agent's change to that plugin's folder or a run of its scripts. Reads pass. A person changes the file with
   `chock bundle on|off`, and accepts custom code, in their own shell. It reads command text and what exists on disk, never runs git, and is not a boundary. It misses:
   `git reset --hard`, plain `git stash`, `git checkout .` and `git restore .` discarding an uncommitted change to a

@@ -11,6 +11,7 @@
     "scripts/chock-guardrails-protect/chock_guardrails_protect/names.py",
     "scripts/chock-guardrails-protect/chock_guardrails_protect/reads.py",
     "scripts/chock-guardrails-protect/chock_guardrails_protect/shell.py",
+    "scripts/chock-guardrails-protect/chock_guardrails_protect/state.py",
     "scripts/chock-guardrails-protect/chock_guardrails_protect/switch.py",
     "scripts/chock-guardrails-protect/chock_guardrails_protect/where.py",
     "scripts/chock-guardrails-protect/gate.json",
@@ -23,6 +24,7 @@
     "scripts/chock-guardrails-protect/implementations/chock_guardrails_protect/names.py",
     "scripts/chock-guardrails-protect/implementations/chock_guardrails_protect/reads.py",
     "scripts/chock-guardrails-protect/implementations/chock_guardrails_protect/shell.py",
+    "scripts/chock-guardrails-protect/implementations/chock_guardrails_protect/state.py",
     "scripts/chock-guardrails-protect/implementations/chock_guardrails_protect/switch.py",
     "scripts/chock-guardrails-protect/implementations/chock_guardrails_protect/where.py",
     "scripts/chock_bundle.json",
@@ -57,7 +59,7 @@
           "hooks": [
             {
               "type": "command",
-              "command": "git -c 'alias.chock-sh=!set -f; IFS=; test -f $1 || { echo chock: the plugin launcher is missing, so this call cannot be checked. Refusing. >&2; exit 2; }; sh' chock-sh \"__CHOCK_PLUGIN_ROOT__/scripts/launch.sh\" \"__CHOCK_PLUGIN_ROOT__/scripts/chock_bundle.py\" --bundle demo-bundle --members \"__CHOCK_PLUGIN_ROOT__/scripts/openhands.py\" --multi \"__CHOCK_PLUGIN_ROOT__/scripts/chock_index/PreToolUse-b310004d.json\" --index-sha256 74430804e889d505834a355386a9360f418b0ecb3d81370270ee9f4377d5281f --root \"__CHOCK_PLUGIN_ROOT__\"",
+              "command": "git -c 'alias.chock-sh=!set -f; IFS=; test -f $1 || { echo chock: the plugin launcher is missing, so this call cannot be checked. Refusing. >&2; exit 2; }; sh' chock-sh \"__CHOCK_PLUGIN_ROOT__/scripts/launch.sh\" \"__CHOCK_PLUGIN_ROOT__/scripts/chock_bundle.py\" --bundle demo-bundle --members \"__CHOCK_PLUGIN_ROOT__/scripts/openhands.py\" --multi \"__CHOCK_PLUGIN_ROOT__/scripts/chock_index/PreToolUse-b310004d.json\" --index-sha256 743432ee184f2a904eda7c555a4118c66d4924ebd53ffb0ed1c6361cb976662d --root \"__CHOCK_PLUGIN_ROOT__\"",
               "timeout": 45
             }
           ],
@@ -67,7 +69,7 @@
           "hooks": [
             {
               "type": "command",
-              "command": "git -c 'alias.chock-sh=!set -f; IFS=; test -f $1 || { echo chock: the plugin launcher is missing, so this call cannot be checked. Refusing. >&2; exit 2; }; sh' chock-sh \"__CHOCK_PLUGIN_ROOT__/scripts/launch.sh\" \"__CHOCK_PLUGIN_ROOT__/scripts/chock_bundle.py\" --bundle demo-bundle --members \"__CHOCK_PLUGIN_ROOT__/scripts/openhands.py\" --multi \"__CHOCK_PLUGIN_ROOT__/scripts/chock_index/PreToolUse-81fe7457.json\" --index-sha256 2811c4619e78d12d34f06e5d8d4b64d748d6901fb5d0913bc7863f6445e47168 --root \"__CHOCK_PLUGIN_ROOT__\"",
+              "command": "git -c 'alias.chock-sh=!set -f; IFS=; test -f $1 || { echo chock: the plugin launcher is missing, so this call cannot be checked. Refusing. >&2; exit 2; }; sh' chock-sh \"__CHOCK_PLUGIN_ROOT__/scripts/launch.sh\" \"__CHOCK_PLUGIN_ROOT__/scripts/chock_bundle.py\" --bundle demo-bundle --members \"__CHOCK_PLUGIN_ROOT__/scripts/openhands.py\" --multi \"__CHOCK_PLUGIN_ROOT__/scripts/chock_index/PreToolUse-81fe7457.json\" --index-sha256 1ab2fe969a847cd9c64a28986d2392ed8b0194587eaf57a86a57817f381a0fa5 --root \"__CHOCK_PLUGIN_ROOT__\"",
               "timeout": 45
             }
           ],
