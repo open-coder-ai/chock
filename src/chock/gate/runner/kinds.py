@@ -6,12 +6,13 @@ import fnmatch
 import json
 import re
 import tomllib
-from collections.abc import Callable
+from functools import partial
 
 from ..budget import PATTERN_SECONDS, close_judge, judge_patterns, pattern_judge
 from .actor import _waiver_pattern
 from .constants import _DEPENDENCY_KIND, HEAD_WAIVER_EVENTS
 from .context import GateContext, GateResult
+from .integrity import _lines, _waived, _weakened
 from .script import _kind_script
 
 
@@ -29,22 +30,7 @@ def _hits(judge: dict, jobs: list[tuple[str | None, list[str]]]) -> list[set[int
     return [set(next(results)) if pattern else set() for pattern, _ in jobs]
 
 
-def _lines(paths: list[str], read: Callable[[str], list[str]]) -> tuple[dict[str, range], list[str]]:
-    """Every path's lines as `read` gives them, in one list, with each path's span of it."""
-    spans: dict[str, range] = {}
-    texts: list[str] = []
-    for path in paths:
-        found = read(path)
-        spans[path] = range(len(texts), len(texts) + len(found))
-        texts += found
-    return spans, texts
-
-
-def _waived(index: int, line: str, waivers: set[int], head: frozenset[str] | None) -> bool:
-    """A waiver on `line` counts unless `head` is given and the line is not already committed."""
-    return index in waivers and (head is None or line in head)
-
-
+# >>> gate.py 11
 def _path_pattern(params: dict, ctx: GateContext) -> str | None:
     """The gate's forbidden-path regex, matching without case where the filesystem ignores it."""
     pattern = params.get("forbidden_path_regex")
@@ -190,43 +176,16 @@ def _kind_dependency_allowlist(ctx: GateContext, params: dict, _event: str) -> G
     return GateResult(allowed=not matches, matches=matches)
 
 
-def _count(span: range, hits: set[int], texts: list[str], waivers: set[int], head: frozenset[str] | None) -> int:
-    return sum(1 for n in span if n in hits and not _waived(n, texts[n], waivers, head))
-
-
 def _kind_test_integrity(ctx: GateContext, params: dict, event: str) -> GateResult:
     """Block a change that wins green CI by weakening the tests rather than fixing the code."""
-    pragma = _waiver_pattern(params, event)
-    agent = event in HEAD_WAIVER_EVENTS
-    deleted, changed = ctx.staged_paths("D"), ctx.staged_paths("ACMRT")
     judge = pattern_judge()
     try:
-        gone, tests = _hits(judge, [(params["test_path_regex"], deleted), (params["test_path_regex"], changed)])
-        files = [changed[index] for index in sorted(tests)]
-        added_spans, added = _lines(files, ctx.net_added_lines)
-        removed_spans, removed = _lines(files, ctx.removed_lines)
-        assertion = params["assertion_pattern"]
-        jobs = [(assertion, added), (assertion, removed), (pragma, added), (pragma, removed)]
-        jobs.append((params.get("dummy_assertion_pattern"), added))
-        asserted_added, asserted_removed, waived_added, waived_removed, dummy = _hits(judge, jobs)
+        return _weakened(ctx, params, event, partial(_hits, judge))
     finally:
         close_judge(judge)
-    matches = [f"{deleted[index]}: test file deleted" for index in sorted(gone)]
-    added_count = removed_count = 0
-    for path in files:
-        head = frozenset(ctx.committed_blob(path).splitlines()) if agent else None
-        if any(_waived(n, added[n], waived_added, head) for n in added_spans[path]):
-            continue
-        added_count += _count(added_spans[path], asserted_added, added, waived_added, head)
-        removed_count += _count(removed_spans[path], asserted_removed, removed, waived_removed, head)
-        if any(n in dummy for n in added_spans[path]):
-            matches.append(f"{path}: vacuous assertion added")
-    if removed_count > added_count:
-        matches.append(f"assertions removed across tests: {removed_count} removed, {added_count} added")
-    return GateResult(allowed=not matches, matches=matches)
 
 
-# >>> gate.py 08
+# >>> gate.py 13
 KINDS = {
     "content_regex": _kind_content_regex,
     "forbidden_ref": _kind_forbidden_ref,

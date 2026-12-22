@@ -72,6 +72,7 @@ KIND_PARAM_SCHEMAS: dict[str, dict] = {
             "assertion_pattern": {"type": "string", "minLength": 1},
             "dummy_assertion_pattern": {"type": "string"},
             "allowlist_pragma": {"type": "string"},
+            "ask_on_changed_expected": {"type": "boolean"},
         },
     },
     "script": {

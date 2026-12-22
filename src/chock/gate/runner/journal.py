@@ -18,10 +18,11 @@ from .chain import (
     log_last_line,
     log_require_safe,
     log_rotated,
+    log_self_ignore,
     log_tail,
 )
 
-# >>> gate.py 20
+# >>> gate.py 25
 #: The level a person set for this shell's hooks; an agent's tool input never reaches a hook's environment.
 LOG_LEVEL_ENV = "CHOCK_LOG_LEVEL"
 #: Deprecated: `CHOCK_GATE_LOG=0` reads as `CHOCK_LOG_LEVEL=off`.
@@ -137,7 +138,6 @@ def _log_prune_claims(folder):
 
 def log_claim(path, record, call):
     """True for the first hook to log this tool call's plain allow; False for every later one. Fails open.
-
     The call is the client's `tool_use_id`, else (session, second, target): identical calls in one second are one.
     """
     key = "\0".join((str(record.get("session_id")), str(record.get("target")), call or log_now()))
@@ -145,6 +145,7 @@ def log_claim(path, record, call):
     folder = Path(path).parent / LOG_CLAIMS
     try:
         folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+        log_self_ignore(folder.parent)
         os.close(os.open(str(folder / name), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600))
     except FileExistsError:
         return False
@@ -255,6 +256,7 @@ def log_append(path, record, max_bytes=LOG_DEFAULT_MAX_BYTES):
     path = Path(path)
     log_require_safe(path)
     path.parent.mkdir(parents=True, exist_ok=True)
+    log_self_ignore(path.parent)
     stamped = {"ts": log_now(), **{k: v for k, v in record.items() if k not in LOG_CHAIN_KEYS}}
     lock = os.open(str(path) + ".lock", os.O_RDWR | os.O_CREAT | LOG_OPEN_FLAGS, 0o600)
     try:

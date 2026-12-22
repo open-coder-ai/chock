@@ -11,7 +11,7 @@ import yaml
 from bundle_fixtures import ADVISORY_ID, GATE_ID, GUARD_ID, make_members
 
 from chock.plugin import cli as plugin_cli
-from chock.plugin import deprecation, marketplace, merged
+from chock.plugin import marketplace, merged
 
 CLIENT_FORMATS = ("claude", "codex", "copilot", "cursor", "devin")
 MERGED = ("chock", "chock-guidance", "chock-scanners")
@@ -23,7 +23,6 @@ MEMBERSHIP = {
     "chock-scanners": [{"id": SCANNER_ID}],
     "none": [],
 }
-NOTICES = {"demo-old": ["chock", GUARD_ID], "demo-old-advice": ["chock-guidance", ""], "demo-gone": ["none", ""]}
 
 
 def _write_membership(repo: Path, doc: dict) -> None:
@@ -47,14 +46,7 @@ def _catalog(root: Path) -> Path:
 
 
 @pytest.fixture
-def notices(monkeypatch: pytest.MonkeyPatch) -> dict[str, list[str]]:
-    found = dict(NOTICES)
-    monkeypatch.setattr(deprecation, "replacements", lambda: found)
-    return found
-
-
-@pytest.fixture
-def repo(tmp_path: Path, notices: dict) -> Path:
+def repo(tmp_path: Path) -> Path:
     catalog = _catalog(tmp_path / "catalog")
     _write_membership(catalog, MEMBERSHIP)
     return catalog
@@ -124,19 +116,6 @@ def test_check_sees_a_drifted_merged_plugin(repo: Path, tmp_path: Path, capsys: 
     assert "differs: chock/scripts/chock_bundle.json" in capsys.readouterr().out
 
 
-def test_every_mismatch_with_the_deprecation_notices_is_refused(
-    repo: Path, tmp_path: Path, notices: dict, capsys: pytest.CaptureFixture[str]
-) -> None:
-    notices["demo-wrong-member"] = ["chock", ADVISORY_ID]
-    notices["demo-wrong-plugin"] = ["chock-extras", GUARD_ID]
-    dist = tmp_path / "dist"
-    assert _build(repo, "claude", dist) == 2
-    said = capsys.readouterr()
-    assert "demo-wrong-member" in said.out + said.err
-    assert "demo-wrong-plugin" in said.out + said.err
-    assert not dist.exists()
-
-
 def test_a_member_the_catalog_lacks_is_refused(repo: Path, tmp_path: Path) -> None:
     _write_membership(repo, {**MEMBERSHIP, "chock-scanners": [{"id": "demo-missing"}]})
     assert _build(repo, "claude", tmp_path / "dist") == 2
@@ -185,20 +164,4 @@ def test_the_index_and_repo_files_list_the_merged_plugins_first(repo: Path, tmp_
     assert "**3 policies are published here" in page
     llms = (dist / "llms.txt").read_text(encoding="utf-8")
     assert llms.index("- [chock]") < llms.index(f"- [{ADVISORY_ID}]")
-
-
-def test_the_real_notices_agree_with_the_catalog_membership_names() -> None:
-    """The ids chock-catalog's membership file lists, as of its schema 1: every notice's turn-on target is in it."""
-    chock = """scan-secrets block-secret-store-reads protect-test-integrity block-no-verify protect-main-branch
-    protect-ci-workflows pin-github-actions block-destructive-commands protect-agent-config agent-devenv-autoexec
-    verify-dependency-exists lockfile-integrity compromised-package-ioc registry-config package-lifecycle-scripts
-    block-unpinned-agent-components agent-permissions-scan block-invisible-unicode protect-commit-privacy
-    block-persistence-shapes ask-credential-switching block-unguarded-agent-spawn block-unapproved-egress
-    block-curl-pipe-sh task-scope limit-diff-size block-test-skips scan-suppression-markers guard-deletion
-    scan-secrets-prompt""".split()  # noqa: SIM905 -- the ids read as the membership file lists them
-    plugins = [
-        merged.Plugin("chock", tuple(chock), ()),
-        merged.Plugin("chock-guidance", (), ()),
-        merged.Plugin("chock-scanners", (), ()),
-    ]
-    assert merged.mismatches(plugins) == []
+    assert not any("deprecat" in text.lower() for text in (page, llms))

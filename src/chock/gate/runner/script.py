@@ -15,7 +15,7 @@ from ..budget import ENGINE_BUDGET_SECONDS, run_tree
 from .constants import FLOOR_EVENT
 from .context import GateContext, GateResult
 
-# >>> gate.py 07
+# >>> gate.py 12
 #: A script gate's budget to answer. Past it the script has not decided, and an undecided
 #: gate refuses.
 _SCRIPT_TIMEOUT_SECONDS = ENGINE_BUDGET_SECONDS

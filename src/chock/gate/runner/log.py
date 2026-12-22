@@ -20,7 +20,7 @@ from .context import GateResult
 from .journal import log_write
 
 
-# >>> gate.py 10
+# >>> gate.py 15
 def _write_log(chock_root: Path, record: dict) -> None:
     """Append one sync-route record to `<chock_root>/log/gate-events.jsonl` at the level in force."""
     log_write(chock_root / "log" / "gate-events.jsonl", {"route": "sync", **record}, chock_root.parent)
@@ -57,7 +57,7 @@ def _log_outcome(
         return
 
 
-# >>> gate.py 18
+# >>> gate.py 23
 def _actor(signal: str | None, fields: Mapping[str, object] | None = None, *, hook: bool = False) -> dict[str, object]:
     """Who acted: the agent marker, when there is one, and `actor`; plus what an agent hook's runtime gave.
 

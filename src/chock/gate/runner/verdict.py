@@ -48,7 +48,7 @@ from .report import (
     inert,
 )
 
-# >>> gate.py 14
+# >>> gate.py 19
 _UNJUDGED = " -- refusing rather than allowing what it never judged."
 
 
@@ -68,7 +68,7 @@ def _verdict(result: GateResult, declared: str, level: str = ROLLOUT_ENFORCE) ->
     return min(chosen, declared, _ROLLOUT_CEILING[level], key=_ACTION_RANK.__getitem__)
 
 
-# >>> gate.py 17
+# >>> gate.py 22
 def _deliver(verdict: str, result: GateResult, spec: dict, event: str, policy_id: str | None) -> int:
     """Report a `warn` or `ask` in this event's own channel and return its exit code."""
     reason = _reason(result, spec, TOOL_USE_EVENT if event in AGENT_EVENTS else event, policy_id)
@@ -87,7 +87,7 @@ def _deliver(verdict: str, result: GateResult, spec: dict, event: str, policy_id
     return 0
 
 
-# >>> gate.py 19
+# >>> gate.py 24
 def script_verdict(policy_id: str, event: str, code: int, repo_root: Path) -> int:
     """The exit a script-backed git hook takes for its script's exit `code` (3 asks, 4 warns).
 
@@ -293,7 +293,7 @@ def _conclude(
     if verdict == ACTION_BLOCK:
         _report_refusal(result, spec, judged, signal, policy_id)
         return 1, verdict
-    if verdict == ACTION_ASK and event in _GIT_EVENTS:
+    if verdict == ACTION_ASK and event not in (*AGENT_EVENTS, "ci"):  # any other name fails closed
         print(_reason(result, spec, judged, policy_id), file=sys.stderr)
         print(_ask_refusal(policy_id, signal), file=sys.stderr)
         return 1, verdict
