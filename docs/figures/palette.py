@@ -47,8 +47,10 @@ ENFORCEMENT = dict.fromkeys(THEMES, _SCALE)
 _STEPS = ["#6288C4", "#6E9EE3", "#7AB4FF", "#A8CDFF", "#D3E5FF"]
 LEVELS = dict.fromkeys(THEMES, _STEPS)
 
-# Absence is not a low score, so it is a grey and never a step of the blue.
-NEUTRAL = dict.fromkeys(THEMES, "#929292")
+# Absence is not a low score, so it is its own grey and never a step of the blue.
+# NEUTRAL is a quiet fill, lettered in QUIET; NEUTRAL_INK is its line or text on dark.
+NEUTRAL = dict.fromkeys(THEMES, "#3A3F4A")
+NEUTRAL_INK = dict.fromkeys(THEMES, "#929292")
 
 SURFACE = dict.fromkeys(THEMES, GROUND)
 TEXT = dict.fromkeys(THEMES, INK)
@@ -71,6 +73,7 @@ def theme(name):
         "enforcement": ENFORCEMENT[name],
         "levels": LEVELS[name],
         "neutral": NEUTRAL[name],
+        "neutral_ink": NEUTRAL_INK[name],
         "surface": SURFACE[name],
         "text": TEXT[name],
         "secondary": TEXT_SECONDARY[name],

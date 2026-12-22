@@ -22,7 +22,7 @@ W, H = 760, 640
 NAME, COUNT, TIER = 13, 12, 12
 
 #: Tier index into `palette.ENFORCEMENT`, or None for a surface no agent currently reaches
-#: (drawn in `palette.NEUTRAL` instead -- absence is never the pale end of a ramp).
+#: (drawn in `palette.NEUTRAL_INK` instead -- absence is never the pale end of a ramp).
 TIER_INDEX = {
     Surface.AMBIENT_RULE: 0,
     Surface.GIT_HOOK: 2,
@@ -102,7 +102,7 @@ def _columns(n):
 def _node(cx, y, surface, t, width=BOX_W):
     """One surface box: name, agent count, and the tier word -- colour is never the only carrier."""
     idx = TIER_INDEX[surface]
-    accent = t["enforcement"][idx] if idx is not None else t["neutral"]
+    accent = t["enforcement"][idx] if idx is not None else t["neutral_ink"]
     x = cx - width / 2
     n = _surface_count(surface)
     out = p.box(x, y, width, BOX_H, t["surface"], accent)
@@ -169,7 +169,7 @@ def render(t, _name):
         svg += p.box(lx, legend_y - 12, 14, 14, t["enforcement"][i])
         svg += p.text(lx + 20, legend_y, label, t["text"], 12)
         lx += 20 + len(label) * 7 + 24
-    svg += p.box(lx, legend_y - 12, 14, 14, t["neutral"])
+    svg += p.box(lx, legend_y - 12, 14, 14, t["neutral_ink"])
     svg += p.text(lx + 20, legend_y, "absent (reaches no agent yet)", t["text"], 12)
 
     svg += p.text(

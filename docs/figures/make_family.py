@@ -98,7 +98,7 @@ def render(t, _name):
     intel = role("chock-threat-intel")
     svg += _block((24, 24, 262, 72), "chock-threat-intel", intel, t, NARROW)
 
-    svg += p.box(314, 24, 262, 72, t["panel"], t["neutral"])
+    svg += p.box(314, 24, 262, 72, t["panel"], t["neutral_ink"])
     svg += p.text(326, 44, "plugin repositories", t["text"], NAME, p.MONO, "600")
     for i, line in enumerate(p.wrap(role("plugins"), NARROW)):
         svg += p.text(326, 62 + i * 15, line, t["secondary"], ROLE)
