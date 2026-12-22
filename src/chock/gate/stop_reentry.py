@@ -18,6 +18,7 @@ from pathlib import Path
 
 from .gate_outcome import VERDICT_WARN
 from .guard_runner import VERDICT_DENY, append_gate_log
+from .runner.journal import log_self_ignore
 from .session_log import (
     SESSION_ID_MAX,
     SESSION_MAX_ENTRIES,
@@ -41,7 +42,6 @@ STOP_PHASE = "stop"
 STOP_TURN_KEYS = ("turn_id", "generation_id")
 STOP_COUNT_KEY = "loop_count"
 STOP_DIGEST_CHARS = 16
-
 REENTRY_CLEAN = "clean"
 REENTRY_REFUSED = "refused"
 REENTRY_CAPPED = "cap-reached"
@@ -156,12 +156,12 @@ def _stop_well_formed(seen, session_id):
     )
 
 
-def _stop_chain(lines, session_id, policy, turn):
+def _stop_chain(lines, session_id, counter, turn):
     """This turn's records, newest first, counting down without a gap to its first stop; None when broken."""
     chain = []
     for line in reversed(lines):
         seen = _stop_parse(line)
-        if not isinstance(seen, dict) or seen.get("phase") != STOP_PHASE or seen.get("policy") != policy:
+        if not isinstance(seen, dict) or seen.get("phase") != STOP_PHASE or seen.get("policy") != counter:
             continue
         if turn is not None and seen.get("turn") != turn:
             continue
@@ -182,6 +182,7 @@ def _stop_append(path, lines, record):
         return False
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
+        log_self_ignore(path.parent)
         if len(lines) < SESSION_MAX_ENTRIES and (not path.exists() or path.stat().st_size < SESSION_TRIM_BYTES):
             flags = os.O_WRONLY | os.O_APPEND | os.O_CREAT | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
             with os.fdopen(os.open(path, flags, 0o600), "a", encoding="utf-8") as fh:
@@ -244,11 +245,20 @@ def _stop_changed(chain, findings):
     return sorted(refused["findings"]) != findings
 
 
+def _stop_counter(gate, policy):
+    """The key this gate's refusals are counted under: a compiled gate's policy id, else its own folder too."""
+    if gate.parts[-5:-3] == (".chock", "compiled"):
+        return policy
+    # Folder names repeat across plugins and bundle members; a digest of the real folder does not, and names no path.
+    return policy + "/" + _stop_digest(os.path.realpath(gate.parent))
+
+
 def settle_stop(event, root, gate, decision, writes=None):
     """The decision a Stop earns once this turn's earlier Stops are weighed against `decision`."""
     if decision is not None and decision[0] != VERDICT_DENY:
         return decision
     policy = gate.parent.parent.name
+    counter = _stop_counter(gate, policy)
     session_id = session_id_of(event)
     path = stop_ledger_path(root, session_id)
     lines = _stop_lines(path)
@@ -258,7 +268,7 @@ def settle_stop(event, root, gate, decision, writes=None):
         "ts": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "session_id": session_id,
         "phase": STOP_PHASE,
-        "policy": policy,
+        "policy": counter,
         "turn": _stop_turn(event),
         "findings": findings,
     }
@@ -266,7 +276,7 @@ def settle_stop(event, root, gate, decision, writes=None):
     if not signalled:
         _stop_append(path, lines, {**record, "reentry": 0, "verdict": STOP_LOG_BLOCK if decision else STOP_LOG_ALLOW})
         return decision
-    chain = _stop_chain(lines, session_id, policy, record["turn"])
+    chain = _stop_chain(lines, session_id, counter, record["turn"])
     counted = isinstance(event.raw, dict) and STOP_COUNT_KEY in event.raw
     # A client that counts is believed over the ledger, which an agent can edit.
     index = signalled if counted else (chain[0]["reentry"] + 1 if chain else 1)

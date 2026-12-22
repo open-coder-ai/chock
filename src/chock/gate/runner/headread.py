@@ -6,7 +6,7 @@ import shutil
 import subprocess
 from pathlib import Path
 
-# >>> gate.py 24
+# >>> gate.py 29
 _HEAD_GIT = shutil.which("git") or "git"
 
 #: Per process: HEAD resolved once per repo root, and each `git show HEAD:<spec>` run once per (root, HEAD, spec).

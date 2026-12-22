@@ -12,7 +12,7 @@ from pathlib import Path
 
 from .constants import CASE_BLIND_PLATFORMS
 
-# >>> gate.py 21
+# >>> gate.py 26
 #: A person's stop for one repository: local state, never committed (`chock init` ignores it).
 HALT_PARTS = (".chock", "stop.json")
 HALT_ALL = "all"

@@ -152,7 +152,7 @@ ROLLOUT_RANK = {ROLLOUT_OBSERVE: 0, ROLLOUT_ASK: 1, ROLLOUT_ENFORCE: 2}
 _CONFIG_ROLLOUT_RE = re.compile(r"^rollout:[ \t]*(?P<rest>[^#\n]*)")
 
 
-# >>> gate.py 09
+# >>> gate.py 14
 GATE_LOG_ENV = "CHOCK_GATE_LOG"
 _LOG_MAX_BYTES = 1_048_576
 _LOG_MATCH_CAP = 20
@@ -170,7 +170,7 @@ _PUSH_LINE_MIN_PARTS = 3
 _MIN_COMPILED_PATH_DEPTH = 4
 
 
-# >>> gate.py 11
+# >>> gate.py 16
 #: Both agent surfaces answer to the vocabulary policies already declare. A policy saying
 #: `on: [commit, tool_use]` has been asking for both of these all along; nothing in a manifest
 #: has to change for it to get them.
@@ -196,7 +196,7 @@ COMPILED_PREFIX = ".chock/compiled/"
 POLICIES_PREFIX = ".agents/policies/"
 
 
-# >>> gate.py 13
+# >>> gate.py 18
 #: What a gate does with a violation. The declared action is the ceiling: a script may choose a
 #: gentler verdict at run time, never a harsher one.
 ACTION_BLOCK, ACTION_ASK, ACTION_WARN = "block", "ask", "warn"
