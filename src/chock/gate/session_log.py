@@ -14,7 +14,7 @@ import re
 from datetime import datetime, timezone
 from pathlib import Path
 
-from .runner.journal import log_redact
+from .runner.journal import log_redact, log_self_ignore
 
 SESSION_MAX_ENTRIES = 500
 SESSION_PRUNE_SECONDS = 7 * 24 * 3600
@@ -218,6 +218,7 @@ def session_record(root, event, phase, outcome=None):
     try:
         path = session_log_path(root, session_id_of(event))
         path.parent.mkdir(mode=SESSION_DIR_MODE, parents=True, exist_ok=True)
+        log_self_ignore(path.parent)
         record = {
             "ts": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
             "session_id": path.stem,

@@ -26,6 +26,11 @@ exists only while some `tool_call` script policy is installed.
 session id with everything but letters, digits, `.`, `_` and `-` removed (`unknown` when the
 payload has none). `chock sync` adds `.chock/state/` to `.gitignore`.
 
+The runtime also writes a `.gitignore` holding `*` into `.chock/state/` and `.chock/log/`, so a
+repository that only has a plugin stays clean. It is created when absent, on the next write to the
+folder; an existing one is left alone; a symlinked folder or file is not followed. Best effort.
+The repository's root `.gitignore` and `.git/info/exclude` are never written by the runtime.
+
 - **Bounded.** The last 500 records are kept; older ones are dropped as new ones arrive.
 - **Pruned.** A log file untouched for 7 days is deleted the next time any hook writes one.
 - **Best effort.** A failure to write is swallowed; the log never changes a verdict.

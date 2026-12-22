@@ -347,6 +347,24 @@ LOG_CHAIN_WAIT = 1.0
 
 _LOG_CHAIN_POLL = 0.0002
 
+LOG_SELF_IGNORED = ('state', 'log')
+
+def log_self_ignore(folder):
+    """Give `.chock/state` or `.chock/log` a `.gitignore` of `*` unless something is there. Never raises."""
+    folder = _chock_Path(folder)
+    if folder.name not in LOG_SELF_IGNORED or folder.parent.name != '.chock':
+        return
+    try:
+        if any((_chock_os.lstat(part).st_mode & LOG_MODE_MASK != LOG_MODE_DIR for part in (folder, folder.parent))):
+            return
+        fd = _chock_os.open(str(folder / '.gitignore'), _chock_os.O_WRONLY | _chock_os.O_CREAT | _chock_os.O_EXCL | LOG_OPEN_FLAGS, 384)
+        try:
+            _chock_os.write(fd, b'*\n')
+        finally:
+            _chock_os.close(fd)
+    except OSError:
+        return
+
 def log_settings_read(path):
     """(the valid settings in one scope's file, what is wrong with it); a missing file is ({}, [])."""
     try:
@@ -421,6 +439,7 @@ def log_claim(path, record, call):
     folder = _chock_Path(path).parent / LOG_CLAIMS
     try:
         folder.mkdir(mode=448, parents=True, exist_ok=True)
+        log_self_ignore(folder.parent)
         _chock_os.close(_chock_os.open(str(folder / name), _chock_os.O_WRONLY | _chock_os.O_CREAT | _chock_os.O_EXCL, 384))
     except FileExistsError:
         return False
@@ -517,6 +536,7 @@ def log_append(path, record, max_bytes=LOG_DEFAULT_MAX_BYTES):
     path = _chock_Path(path)
     log_require_safe(path)
     path.parent.mkdir(parents=True, exist_ok=True)
+    log_self_ignore(path.parent)
     stamped = {'ts': log_now(), **{k: v for k, v in record.items() if k not in LOG_CHAIN_KEYS}}
     lock = _chock_os.open(str(path) + '.lock', _chock_os.O_RDWR | _chock_os.O_CREAT | LOG_OPEN_FLAGS, 384)
     try:
@@ -1998,6 +2018,7 @@ def session_record(root, event, phase, outcome=None):
     try:
         path = session_log_path(root, session_id_of(event))
         path.parent.mkdir(mode=SESSION_DIR_MODE, parents=True, exist_ok=True)
+        log_self_ignore(path.parent)
         record = {'ts': _chock_datetime.now(_chock_timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ'), 'session_id': path.stem, 'phase': phase, 'tool': str(getattr(event, 'tool', None) or ''), 'input': session_summary(event), 'outcome': outcome, 'tool_use_id': getattr(event, 'tool_use_id', None)}
         _append_bounded(path, json.dumps(record, ensure_ascii=False, sort_keys=True), record)
         _prune_old(path.parent)
@@ -2146,6 +2167,7 @@ def _stop_append(path, lines, record):
         return False
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
+        log_self_ignore(path.parent)
         if len(lines) < SESSION_MAX_ENTRIES and (not path.exists() or path.stat().st_size < SESSION_TRIM_BYTES):
             flags = _chock_os.O_WRONLY | _chock_os.O_APPEND | _chock_os.O_CREAT | getattr(_chock_os, 'O_NOFOLLOW', 0) | getattr(_chock_os, 'O_NONBLOCK', 0)
             with _chock_os.fdopen(_chock_os.open(path, flags, 384), 'a', encoding='utf-8') as fh:

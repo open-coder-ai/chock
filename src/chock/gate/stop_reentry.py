@@ -18,6 +18,7 @@ from pathlib import Path
 
 from .gate_outcome import VERDICT_WARN
 from .guard_runner import VERDICT_DENY, append_gate_log
+from .runner.journal import log_self_ignore
 from .session_log import (
     SESSION_ID_MAX,
     SESSION_MAX_ENTRIES,
@@ -182,6 +183,7 @@ def _stop_append(path, lines, record):
         return False
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
+        log_self_ignore(path.parent)
         if len(lines) < SESSION_MAX_ENTRIES and (not path.exists() or path.stat().st_size < SESSION_TRIM_BYTES):
             flags = os.O_WRONLY | os.O_APPEND | os.O_CREAT | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
             with os.fdopen(os.open(path, flags, 0o600), "a", encoding="utf-8") as fh:
