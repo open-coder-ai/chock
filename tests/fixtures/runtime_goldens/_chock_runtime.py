@@ -2121,12 +2121,12 @@ def _stop_well_formed(seen, session_id):
     stamp, index = (seen.get('ts'), seen.get('reentry'))
     return isinstance(stamp, str) and bool(stamp) and (seen.get('session_id') == session_id) and (type(index) is int) and (index >= 0)
 
-def _stop_chain(lines, session_id, policy, turn):
+def _stop_chain(lines, session_id, counter, turn):
     """This turn's records, newest first, counting down without a gap to its first stop; None when broken."""
     chain = []
     for line in reversed(lines):
         seen = _stop_parse(line)
-        if not isinstance(seen, dict) or seen.get('phase') != STOP_PHASE or seen.get('policy') != policy:
+        if not isinstance(seen, dict) or seen.get('phase') != STOP_PHASE or seen.get('policy') != counter:
             continue
         if turn is not None and seen.get('turn') != turn:
             continue
@@ -2194,22 +2194,29 @@ def _stop_changed(chain, findings):
         return None
     return sorted(refused['findings']) != findings
 
+def _stop_counter(gate, policy):
+    """The key this gate's refusals are counted under: a compiled gate's policy id, else its own folder too."""
+    if gate.parts[-5:-3] == ('.chock', 'compiled'):
+        return policy
+    return policy + '/' + _stop_digest(_chock_os.path.realpath(gate.parent))
+
 def settle_stop(event, root, gate, decision, writes=None):
     """The decision a Stop earns once this turn's earlier Stops are weighed against `decision`."""
     if decision is not None and decision[0] != VERDICT_DENY:
         return decision
     policy = gate.parent.parent.name
+    counter = _stop_counter(gate, policy)
     session_id = session_id_of(event)
     path = stop_ledger_path(root, session_id)
     lines = _stop_lines(path)
     message = decision[1] if decision else ''
     findings = finding_digests(message, writes or {})
-    record = {'ts': _chock_datetime.now(_chock_timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ'), 'session_id': session_id, 'phase': STOP_PHASE, 'policy': policy, 'turn': _stop_turn(event), 'findings': findings}
+    record = {'ts': _chock_datetime.now(_chock_timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ'), 'session_id': session_id, 'phase': STOP_PHASE, 'policy': counter, 'turn': _stop_turn(event), 'findings': findings}
     signalled = reentries(event)
     if not signalled:
         _stop_append(path, lines, {**record, 'reentry': 0, 'verdict': STOP_LOG_BLOCK if decision else STOP_LOG_ALLOW})
         return decision
-    chain = _stop_chain(lines, session_id, policy, record['turn'])
+    chain = _stop_chain(lines, session_id, counter, record['turn'])
     counted = isinstance(event.raw, dict) and STOP_COUNT_KEY in event.raw
     index = signalled if counted else chain[0]['reentry'] + 1 if chain else 1
     capped = index > REENTRY_CAP
