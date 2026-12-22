@@ -233,6 +233,24 @@ LOG_UNSAFE = 'not a regular file in real directories; refusing to open it'
 
 LOG_OPEN_FLAGS = getattr(_chock_os, 'O_NOFOLLOW', 0) | getattr(_chock_os, 'O_NONBLOCK', 0)
 
+LOG_SELF_IGNORED = ('state', 'log')
+
+def log_self_ignore(folder):
+    """Give `.chock/state` or `.chock/log` a `.gitignore` of `*` unless something is there. Never raises."""
+    folder = _chock_Path(folder)
+    if folder.name not in LOG_SELF_IGNORED or folder.parent.name != '.chock':
+        return
+    try:
+        if any((_chock_os.lstat(part).st_mode & LOG_MODE_MASK != LOG_MODE_DIR for part in (folder, folder.parent))):
+            return
+        fd = _chock_os.open(str(folder / '.gitignore'), _chock_os.O_WRONLY | _chock_os.O_CREAT | _chock_os.O_EXCL | LOG_OPEN_FLAGS, 384)
+        try:
+            _chock_os.write(fd, b'*\n')
+        finally:
+            _chock_os.close(fd)
+    except OSError:
+        return
+
 def log_rotated(path):
     """Where `log_append` moves a full log: `<stem>.1<suffix>` beside it."""
     path = _chock_Path(path)
@@ -347,24 +365,6 @@ LOG_CHAIN_WAIT = 1.0
 
 _LOG_CHAIN_POLL = 0.0002
 
-LOG_SELF_IGNORED = ('state', 'log')
-
-def log_self_ignore(folder):
-    """Give `.chock/state` or `.chock/log` a `.gitignore` of `*` unless something is there. Never raises."""
-    folder = _chock_Path(folder)
-    if folder.name not in LOG_SELF_IGNORED or folder.parent.name != '.chock':
-        return
-    try:
-        if any((_chock_os.lstat(part).st_mode & LOG_MODE_MASK != LOG_MODE_DIR for part in (folder, folder.parent))):
-            return
-        fd = _chock_os.open(str(folder / '.gitignore'), _chock_os.O_WRONLY | _chock_os.O_CREAT | _chock_os.O_EXCL | LOG_OPEN_FLAGS, 384)
-        try:
-            _chock_os.write(fd, b'*\n')
-        finally:
-            _chock_os.close(fd)
-    except OSError:
-        return
-
 def log_settings_read(path):
     """(the valid settings in one scope's file, what is wrong with it); a missing file is ({}, [])."""
     try:
@@ -431,7 +431,6 @@ def _log_prune_claims(folder):
 
 def log_claim(path, record, call):
     """True for the first hook to log this tool call's plain allow; False for every later one. Fails open.
-
     The call is the client's `tool_use_id`, else (session, second, target): identical calls in one second are one.
     """
     key = '\x00'.join((str(record.get('session_id')), str(record.get('target')), call or log_now()))
