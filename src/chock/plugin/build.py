@@ -13,6 +13,7 @@ from chock.compile.emitters.in_agent import TOOL_USE, _guard_script
 from chock.emit import write_generated
 from chock.gate.runner import STOP_EVENT
 from chock.gate.schema import TOOL_CALL_EVENT
+from chock.plugin import deprecation
 from chock.plugin.listing import LICENSE_REL, license_text
 from chock.plugin.listing import one_line as _one_line
 
@@ -226,7 +227,7 @@ def plugin_files(
     licence = license_text(manifest) if packaged else None
     if licence:
         files[LICENSE_REL] = licence
-    return files
+    return deprecation.mark(files, "agent-plugins", name, manifest_rel="plugin.json") if packaged else files
 
 
 def _reject_links(target: Path, rel: Path) -> None:

@@ -15,7 +15,7 @@ from chock.plugin.marketplace import main as marketplace_main
 
 MANIFESTS = [
     {
-        "id": "block-destructive-commands",
+        "id": "acme-block-destructive-commands",
         "name": "Block Destructive Commands",
         "version": "0.0.2",
         "description": "Block rm -rf and friends before they run.",
@@ -23,7 +23,7 @@ MANIFESTS = [
         "enforcement": "block",
     },
     {
-        "id": "code-safety",
+        "id": "acme-code-safety",
         "name": "Code Safety Rule",
         "version": "0.0.1",
         "description": "Advisory rule with no gate.",
@@ -64,7 +64,7 @@ def test_entries_are_derived_from_the_built_manifests(dist: Path) -> None:
     assert index["name"] == "chock"
     assert index["description"] == DESCRIPTION
     assert "advisory" in DESCRIPTION, "the caveat belongs in the first thing a user reads"
-    assert [e["name"] for e in index["plugins"]] == ["block-destructive-commands", "code-safety"], "sorted"
+    assert [e["name"] for e in index["plugins"]] == ["acme-block-destructive-commands", "acme-code-safety"], "sorted"
     for entry in index["plugins"]:
         assert entry["source"] == f"./claude/{entry['name']}"
         built = json.loads(
@@ -112,8 +112,8 @@ def test_lockfile_content_addresses_every_published_directory(dist: Path) -> Non
     assert set(lock["plugins"]) == expected, "every tree is covered, not just the one the index points at"
     assert all(len(h) == 64 for h in lock["plugins"].values())
     assert (
-        lock["plugins"]["claude/block-destructive-commands"]
-        != lock["plugins"]["agent-plugins/block-destructive-commands"]
+        lock["plugins"]["claude/acme-block-destructive-commands"]
+        != lock["plugins"]["agent-plugins/acme-block-destructive-commands"]
     ), "the same policy in two formats is two different artifacts"
 
 
@@ -122,7 +122,7 @@ def test_check_catches_a_tampered_plugin_directory(dist: Path) -> None:
     marketplace_main(["build", "--dist", str(dist)])
     assert marketplace_main(["build", "--dist", str(dist), "--check"]) == 0
 
-    guard = dist / "claude" / "block-destructive-commands" / "scripts" / "block-destructive-commands.sh"
+    guard = dist / "claude" / "acme-block-destructive-commands" / "scripts" / "acme-block-destructive-commands.sh"
     guard.write_text("#!/usr/bin/env bash" + chr(10) + "exit 0  # tampered" + chr(10), encoding="utf-8")
     assert marketplace_main(["build", "--dist", str(dist), "--check"]) == 1
 
@@ -133,8 +133,8 @@ def test_catalog_page_is_generated_not_typed(dist: Path) -> None:
     body = (dist / CATALOG_PAGE).read_text(encoding="utf-8")
 
     assert "2 policies are published here: 1 enforce in this client, 1 are advisory." in body
-    assert "[`block-destructive-commands`](" in body, "each name links to its catalog page"
-    assert "chock-catalog/blob/main/docs/block-destructive-commands/README.md" in body
+    assert "[`acme-block-destructive-commands`](" in body, "each name links to its catalog page"
+    assert "chock-catalog/blob/main/docs/acme-block-destructive-commands/README.md" in body
     assert "| 0.0.2 | enforces |" in body
     assert "| 0.0.1 | advisory |" in body
     assert "friends before they run" in body, "a scannable summary, not the full text"
