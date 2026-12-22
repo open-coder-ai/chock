@@ -25,12 +25,7 @@ class Rebuilt(World):
     """A World whose plugin is put there by `chock install`, so that a second install replaces the first."""
 
     def __init__(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-        self.client = "claude"
-        self.catalog = tmp_path / "catalog"
-        self.members = make_members(self.catalog)
-        self.repo = project(tmp_path)
-        self.home = tmp_path / "home"
-        self.home.mkdir()
+        super().__init__(tmp_path)
         for variable in ("HOME", "USERPROFILE"):
             monkeypatch.setenv(variable, str(self.home))
         monkeypatch.chdir(self.repo)
@@ -38,6 +33,12 @@ class Rebuilt(World):
         monkeypatch.setattr(install_cli, "_members", lambda *_args: self.members)
         self.dest = place.default_dest(CLIENT)
         self.plugin = place.plugin_dir(CLIENT, self.dest, BUNDLE_ID)
+
+    def built(self, tmp_path: Path, recommended: tuple[str, ...]) -> tuple[Path, Path, list[str]]:
+        """Nothing is built until `install`."""
+        self.catalog = tmp_path / "catalog"
+        self.members = make_members(self.catalog)
+        return tmp_path, project(tmp_path), []
 
     def install(self) -> list[str]:
         chosen = {

@@ -34,9 +34,13 @@ class World:
 
     def __init__(self, tmp_path: Path, client: str = "claude", recommended: tuple[str, ...] = (GUARD_ID,)) -> None:
         self.client = client
-        self.plugin, self.repo, self.commands = build(tmp_path, client, recommended)
+        self.plugin, self.repo, self.commands = self.built(tmp_path, recommended)
         self.home = tmp_path / "home"
         self.home.mkdir()
+
+    def built(self, tmp_path: Path, recommended: tuple[str, ...]) -> tuple[Path, Path, list[str]]:
+        """(plugin folder, project repo, hook commands) of the plugin this world drives."""
+        return build(tmp_path, self.client, recommended)
 
     def path(self, scope: str) -> Path:
         return (self.repo if scope == "repo" else self.home) / TOGGLE
