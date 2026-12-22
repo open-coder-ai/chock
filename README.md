@@ -1,6 +1,6 @@
 <div align="center">
 
-<p><img src="https://raw.githubusercontent.com/open-coder-ai/chock/main/docs/assets/readme/cover-chock.png" alt="chock: blocks your coding agent's wrong moves before they land." width="100%"></p>
+<p><img src="https://raw.githubusercontent.com/open-coder-ai/chock/main/docs/assets/readme/cover-chock.png" alt="chock, a policy compiler for coding agents. Blocks wrong moves before they land. Write a policy once; Chock compiles it into a git hook, a CI gate or the agent's own hook. Example: a git commit refused with the message Potential secret detected in this change." width="100%"></p>
 
 </div>
 
