@@ -15,6 +15,7 @@ from agentseam import tier_table
 from chock import __version__, vendors
 from chock.emit import write_generated
 from chock.gate import runtime_bundle
+from chock.install import selection
 from chock.plugin import bundle_build, bundle_grade, hook_dir
 from chock.plugin.build import _one_line
 from chock.plugin.bundle_build import Member
@@ -136,13 +137,14 @@ def accepted(found: dict[str, Any] | None) -> dict[str, str]:
     return {str(k): str(v) for k, v in hashes.items() if isinstance(v, str)}
 
 
-def bundle(members: list[Member], name: str, version: str) -> dict[str, Any]:
+def bundle(members: list[Member], name: str, version: str, recommended: list[str] | None = None) -> dict[str, Any]:
     """The bundle record the packager reads: named by the selection, described from data."""
     return {
         "id": name,
         "version": version,
         "description": settings()["description"],
         "members": [m.id for m in members],
+        "recommended": list(recommended or []),
     }
 
 
@@ -156,7 +158,7 @@ def stage(
     """
     custom = frozenset(accepted(record_of))
     fmt = client(record_of["client"])["format"]
-    record = bundle(members, record_of["bundle"]["name"], version)
+    record = bundle(members, record_of["bundle"]["name"], version, selection.recommended(record_of))
     record["labels"] = {
         label.policy_id: label.text() for label in labels(members, catalog, record_of["client"], custom)
     }

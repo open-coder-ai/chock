@@ -8,7 +8,7 @@ import shutil
 from pathlib import Path
 
 import pytest
-from bundle_fixtures import GATE_ID, GUARD_ID, denies, hook_commands, project, run_command
+from bundle_fixtures import GATE_ID, GUARD_ID, choose_all, denies, hook_commands, project, run_command
 from install_fixtures import _git, make_catalog
 from local_fixtures import (
     MY,
@@ -191,6 +191,7 @@ def test_bundle_status_labels_the_custom_member(catalog, mine: Path, home, capsy
 def test_the_built_custom_guard_refuses_in_the_agent(catalog, mine: Path, tmp_path: Path, home) -> None:
     assert install(mine, _mixed(*catalog, "claude-code"), trust(mine)) == 0
     built = plugin("claude-code")
+    choose_all(home, built)
     commands = hook_commands(json.loads((built / "hooks" / "hooks.json").read_text(encoding="utf-8")))
     repo = project(tmp_path)
     assert any(denies(run_command(c, built, repo, DESTROY)) for c in commands)

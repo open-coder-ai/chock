@@ -1,4 +1,4 @@
-"""The turn-end check: a toggle file that differs from what `chock bundle` recorded refuses the Stop, in every format."""
+"""The turn-end check: a member the session saw on and no file chooses now refuses the Stop, in every format."""
 
 from __future__ import annotations
 
@@ -8,12 +8,15 @@ from pathlib import Path
 
 import client_payloads
 import pytest
-from bundle_fixtures import ALL_ROOTS, BUNDLE_ID, GUARD_ID
+from bundle_fixtures import ALL_ROOTS, BUNDLE_ID, GATE_ID, GUARD_ID
 from conftest import init_repo, run_hook_command
-from guardrails_support import MERGED_CLIENTS, TOGGLE, any_refused, build, outcomes, refused, set_toggles, shell
+from guardrails_support import MERGED_CLIENTS, TOGGLE, build, commit_toggles, outcomes, set_toggles, shell
 
-from chock.guardrails import cli, toggle
+from chock.guardrails import cli, legacy, toggle
 from chock.guardrails.plugin import WRAPPER
+
+REFUSAL = "a guardrail choice was removed or cannot be read"
+ON = {"version": 1, "bundles": {BUNDLE_ID: {GUARD_ID: "on"}}}
 
 
 def _stop(client: str, repo: Path) -> dict:
@@ -36,7 +39,7 @@ def _stop(client: str, repo: Path) -> dict:
 def _verdict(proc) -> str:
     out = proc.stdout.lower()
     if proc.returncode == 2 or '"block"' in out or '"deny"' in out or "followup_message" in out or '"continue"' in out:
-        return "refused" if "changed outside `chock bundle`" in (proc.stdout + proc.stderr) else f"other: {proc}"
+        return "refused" if REFUSAL in (proc.stdout + proc.stderr) else f"other: {proc}"
     assert proc.returncode == 0, (proc.returncode, proc.stdout, proc.stderr)
     return "allowed"
 
@@ -51,6 +54,7 @@ def home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 
 
 def _at_turn_end(client: str, tmp_path: Path, home: Path):
+    """(the repository, the turn-end verdict in a session, a tool call that lets that session see what is on)."""
     if not client_payloads.has_stop(client):
         pytest.skip(f"{client}: agentseam records no blocking Stop, so no turn-end check is installed")
     plugin, repo, commands = build(tmp_path, client)
@@ -61,7 +65,10 @@ def _at_turn_end(client: str, tmp_path: Path, home: Path):
         (proc,) = outcomes(verify, plugin, repo, client_payloads.in_session(_stop(client, repo), session), home)
         return _verdict(proc)
 
-    return repo, judge
+    def hook(session: str = "s1") -> None:
+        outcomes(commands, plugin, repo, client_payloads.in_session(shell(client, repo, "ls"), session), home)
+
+    return repo, judge, hook
 
 
 def _switch(repo: Path, monkeypatch: pytest.MonkeyPatch, *args: str) -> None:
@@ -71,40 +78,37 @@ def _switch(repo: Path, monkeypatch: pytest.MonkeyPatch, *args: str) -> None:
 
 
 @pytest.mark.parametrize("client", MERGED_CLIENTS)
-def test_the_persons_change_through_the_cli_passes_and_a_raw_write_is_refused(
+def test_the_persons_change_before_the_session_passes_and_a_later_removal_is_refused(
     tmp_path: Path, home: Path, client: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    repo, judge = _at_turn_end(client, tmp_path, home)
-    assert judge() == "allowed", "no file, no record"
-    _switch(repo, monkeypatch, "off", GUARD_ID)
-    assert judge("s2") == "allowed", "written by chock bundle, before this session started"
-    path = repo / TOGGLE
-    # A write the best-effort shell guard missed: the file changes with no record of it.
-    path.write_text(json.dumps({"version": 1, "bundles": {BUNDLE_ID: {GUARD_ID: "off", "demo-write-gate": "off"}}}))
+    repo, judge, hook = _at_turn_end(client, tmp_path, home)
+    assert judge() == "allowed", "no file"
+    _switch(repo, monkeypatch, "on", GUARD_ID)
+    hook("s2")
+    assert judge("s2") == "allowed"
+    # A write the best-effort shell guard missed: the entry is gone.
+    (repo / TOGGLE).write_text(json.dumps({"version": 1, "bundles": {BUNDLE_ID: {GATE_ID: "on"}}}), encoding="utf-8")
     assert judge("s2") == "refused"
-    _switch(repo, monkeypatch, "status", "--adopt")
-    assert judge("s3") == "allowed", "a person reviewed and adopted it, before this session started"
+    hook("s3")
+    assert judge("s3") == "allowed", "a session that began after the change"
 
 
 @pytest.mark.parametrize("client", MERGED_CLIENTS)
-def test_a_deletion_passes_and_drops_the_stale_record(
-    tmp_path: Path, home: Path, client: str, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+def test_a_deletion_is_refused_until_the_next_session(
+    tmp_path: Path, home: Path, client: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Codex witness 2026-10-07: absent is all on, so a deletion only tightens and never refuses a turn end."""
-    repo, judge = _at_turn_end(client, tmp_path, home)
-    _switch(repo, monkeypatch, "off", GUARD_ID)
+    """A member is off unless chosen, so a deletion loosens."""
+    repo, judge, hook = _at_turn_end(client, tmp_path, home)
+    _switch(repo, monkeypatch, "on", GUARD_ID)
+    hook()
     (repo / TOGGLE).unlink()
-    capsys.readouterr()
-    _switch(repo, monkeypatch, "status")
-    assert f"{toggle.DELETED}; every member is on" in capsys.readouterr().out, "status still reports it"
-    assert judge() == "allowed"
-    assert not toggle.record_path(repo / TOGGLE).exists(), "the stale record is dropped"
-    (repo / TOGGLE).write_text(json.dumps({"version": 1, "bundles": {}}))
-    assert judge() == "refused", "a file chock bundle never recorded"
+    assert judge() == "refused"
+    hook("s2")
+    assert judge("s2") == "allowed"
 
 
 def _changed(path: Path) -> None:
-    path.write_text(json.dumps({"version": 1, "bundles": {BUNDLE_ID: {GUARD_ID: "on"}}}))
+    path.write_text(json.dumps({**ON, "bundles": {BUNDLE_ID: {GUARD_ID: "on", GATE_ID: "on"}}}), encoding="utf-8")
 
 
 def _unreadable(path: Path) -> None:
@@ -124,75 +128,48 @@ def _dangling(path: Path) -> None:
     path.symlink_to(path.with_name("gone.json"))
 
 
-@pytest.mark.parametrize("change", [_changed, _unreadable, _linked, _dangling])
-def test_every_other_drift_still_refuses(tmp_path: Path, home: Path, monkeypatch: pytest.MonkeyPatch, change) -> None:
-    repo, judge = _at_turn_end("claude", tmp_path, home)
-    _switch(repo, monkeypatch, "off", GUARD_ID)
-    change(repo / TOGGLE)
-    assert judge() == "refused"
-    assert judge() == "refused", "a refusal drops no record"
-    assert toggle.record_path(repo / TOGGLE).exists()
-
-
-def test_a_deleted_user_file_passes_too(tmp_path: Path, home: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    _repo, judge = _at_turn_end("claude", tmp_path, home)
-    monkeypatch.chdir(tmp_path)
-    assert cli.main(["off", GUARD_ID, "--bundle", BUNDLE_ID, "--scope", "user"]) == 0
-    (home / TOGGLE).unlink()
-    assert judge() == "allowed"
-    assert not toggle.record_path(home / TOGGLE).exists()
-
-
-def _user_file(home: Path, members: dict[str, str] | None) -> None:
-    """The user-scope toggle file as `chock bundle` records it, or none."""
-    if members is not None:
-        set_toggles(home, {BUNDLE_ID: members})
-
-
 @pytest.mark.parametrize(
-    ("user", "verdict"),
-    [
-        (None, "allowed"),
-        ({GUARD_ID: "on"}, "allowed"),
-        ({GUARD_ID: "off"}, "refused"),
-        ({"demo-write-gate": "off"}, "refused"),
-    ],
+    ("change", "verdict"),
+    [(_changed, "allowed"), (_unreadable, "refused"), (_linked, "allowed"), (_dangling, "refused")],
 )
-def test_a_repo_deletion_that_hands_control_to_a_looser_user_file_still_refuses(
-    tmp_path: Path, home: Path, monkeypatch: pytest.MonkeyPatch, user: dict[str, str] | None, verdict: str
+def test_a_change_is_refused_only_when_it_removes_or_cannot_be_read(
+    tmp_path: Path, home: Path, monkeypatch: pytest.MonkeyPatch, change, verdict: str
 ) -> None:
-    """Orchestrator review: with the repo file gone the user file governs the repo, so deleting it can loosen."""
-    repo, judge = _at_turn_end("claude", tmp_path, home)
+    repo, judge, hook = _at_turn_end("claude", tmp_path, home)
     _switch(repo, monkeypatch, "on", GUARD_ID)
-    _user_file(home, user)
+    hook()
+    change(repo / TOGGLE)
+    assert judge() == verdict
+
+
+def test_a_deleted_user_file_is_refused_too(tmp_path: Path, home: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    _repo, judge, hook = _at_turn_end("claude", tmp_path, home)
+    set_toggles(home, ON["bundles"], recorded=False)
+    hook()
+    assert judge() == "allowed"
+    (home / TOGGLE).unlink()
+    assert judge() == "refused"
+
+
+@pytest.mark.parametrize(("committed", "verdict"), [(True, "allowed"), (False, "refused")])
+def test_a_repo_deletion_is_covered_only_by_a_committed_choice(
+    tmp_path: Path, home: Path, committed: bool, verdict: str
+) -> None:
+    repo, judge, hook = _at_turn_end("claude", tmp_path, home)
+    set_toggles(repo, ON["bundles"], recorded=False, committed=committed)
+    hook()
     (repo / TOGGLE).unlink()
     assert judge() == verdict
-    assert toggle.record_path(repo / TOGGLE).exists() == (verdict == "refused"), "a refusal keeps the record"
 
 
-def test_the_refusal_names_the_user_file_and_what_it_switches_off(
-    tmp_path: Path, home: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
-    repo, _judge = _at_turn_end("claude", tmp_path, home)
-    _switch(repo, monkeypatch, "on", GUARD_ID)
-    _user_file(home, {GUARD_ID: "off"})
-    (repo / TOGGLE).unlink()
-    assert toggle.turn_end_drifted([repo]) == [
-        f"{repo / TOGGLE}: deleting it hands control to {home / TOGGLE}, which switches {BUNDLE_ID}/{GUARD_ID} off"
-    ]
-    capsys.readouterr()
-    _switch(repo, monkeypatch, "status")
-    assert f"warning: {repo / TOGGLE}: deleting it hands control to" in capsys.readouterr().out
-
-
-def test_a_repo_deletion_onto_an_unrecorded_user_file_refuses(
-    tmp_path: Path, home: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    repo, _judge = _at_turn_end("claude", tmp_path, home)
-    _switch(repo, monkeypatch, "on", GUARD_ID)
-    set_toggles(home, {BUNDLE_ID: {}}, recorded=False)
-    (repo / TOGGLE).unlink()
-    assert f"{repo / TOGGLE}: deleting it hands control to" in toggle.turn_end_drifted([repo])[0]
+def test_the_refusal_names_the_member_that_was_removed(tmp_path: Path, home: Path) -> None:
+    plugin, repo, commands = build(tmp_path, "claude")
+    (verify,) = [c for c in commands if f'{WRAPPER}" {toggle.VERIFY}' in c]
+    set_toggles(home, ON["bundles"], recorded=False)
+    outcomes(commands, plugin, repo, client_payloads.in_session(shell("claude", repo, "ls"), "s1"), home)
+    (home / TOGGLE).unlink()
+    (proc,) = outcomes([verify], plugin, repo, _stop("claude", repo), home)
+    assert f"no longer chosen: {GUARD_ID}; sessions already started, resumed ones included" in proc.stdout
 
 
 def _two_roots(tmp_path: Path, home: Path):
@@ -200,82 +177,64 @@ def _two_roots(tmp_path: Path, home: Path):
     plugin, repo, commands = build(tmp_path, "cursor")
     (verify,) = [c for c in commands if f'{WRAPPER}" {toggle.VERIFY}' in c]
     first = tmp_path / "first"
-    (first / ".git").mkdir(parents=True)
+    first.mkdir()
+    init_repo(first)
     payload = {**_stop("cursor", repo), "workspace_roots": [str(first), str(repo)]}
     del payload["cwd"]
+    call = {**shell("cursor", repo, "ls"), "workspace_roots": payload["workspace_roots"]}
+    del call["cwd"]
+
+    def hook() -> None:
+        outcomes(commands, plugin, tmp_path, call, home)
 
     def judge() -> tuple[str, str]:
         (proc,) = outcomes([verify], plugin, tmp_path, payload, home)
         return _verdict(proc), proc.stdout + proc.stderr
 
-    return first, repo, judge
+    return first, repo, hook, judge
 
 
-def test_of_several_workspace_roots_each_is_checked(
-    tmp_path: Path, home: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    first, repo, judge = _two_roots(tmp_path, home)
-    _switch(repo, monkeypatch, "off", GUARD_ID)
+def test_of_several_workspace_roots_each_is_checked(tmp_path: Path, home: Path) -> None:
+    first, repo, hook, judge = _two_roots(tmp_path, home)
+    set_toggles(repo, ON["bundles"], recorded=False, committed=False)
+    hook()
     assert judge()[0] == "allowed"
-    _changed(repo / TOGGLE)
+    _unreadable(repo / TOGGLE)
     verdict, said = judge()
-    assert verdict == "refused", "the drift is in the second root"
+    assert verdict == "refused", "the bad file is in the second root"
     assert str(repo / TOGGLE) in said and str(first / TOGGLE) not in said
-    set_toggles(first, {BUNDLE_ID: {GUARD_ID: "off"}}, recorded=False)
+    set_toggles(first, "{half", recorded=False)
     _verdict_both, said = judge()
     assert str(repo / TOGGLE) in said and str(first / TOGGLE) in said, "each root's finding, under its own file"
 
 
-def test_a_deletion_in_a_second_workspace_root_passes(
-    tmp_path: Path, home: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    _first, repo, judge = _two_roots(tmp_path, home)
-    _switch(repo, monkeypatch, "off", GUARD_ID)
+def test_a_deletion_in_a_second_workspace_root_is_refused(tmp_path: Path, home: Path) -> None:
+    _first, repo, hook, judge = _two_roots(tmp_path, home)
+    set_toggles(repo, ON["bundles"], recorded=False, committed=False)
+    hook()
     (repo / TOGGLE).unlink()
-    assert judge()[0] == "allowed"
-    assert not toggle.record_path(repo / TOGGLE).exists()
+    assert judge()[0] == "refused"
 
 
-def test_the_user_file_is_checked_too(tmp_path: Path, home: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    _repo, judge = _at_turn_end("claude", tmp_path, home)
-    (home / ".chock").mkdir()
-    (home / TOGGLE).write_text(json.dumps({"version": 1, "bundles": {BUNDLE_ID: {GUARD_ID: "off"}}}))
-    assert judge() == "refused"
-
-
-def test_a_file_that_differs_from_its_record_switches_nothing_off(tmp_path: Path, home: Path) -> None:
+def test_an_older_plugin_reads_a_file_that_differs_from_its_record_as_all_on(tmp_path: Path, home: Path) -> None:
     (tmp_path / "r").mkdir()
     repo = init_repo(tmp_path / "r")
     set_toggles(repo, {BUNDLE_ID: {GUARD_ID: "off"}}, recorded=False)
-    _path, _scope, toggles, warning = toggle.load(repo)
+    _path, _scope, toggles, warning = legacy.load(repo)
     assert toggles == {} and toggle.DRIFTED in (warning or "")
     set_toggles(repo, {BUNDLE_ID: {GUARD_ID: "off"}})
-    _path, _scope, toggles, warning = toggle.load(repo)
-    assert toggle.state(toggles, BUNDLE_ID, GUARD_ID) == toggle.OFF and warning is None
+    _path, _scope, toggles, warning = legacy.load(repo)
+    assert legacy.state(toggles, BUNDLE_ID, GUARD_ID) == toggle.OFF and warning is None
 
 
-@pytest.mark.parametrize("client", MERGED_CLIENTS)
-def test_an_agent_written_off_is_ignored_at_hook_time_until_a_person_adopts_it(
-    tmp_path: Path, home: Path, client: str, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    plugin, repo, commands = build(tmp_path, client)
-    payload = shell(client, repo, "rm -rf /")
-    set_toggles(repo, {BUNDLE_ID: {GUARD_ID: "off"}}, recorded=False)
-    procs = outcomes(commands, plugin, repo, client_payloads.in_session(payload, "s1"), home)
-    assert any(refused(p) for p in procs), "an unrecorded off switches nothing off"
-    assert any(toggle.DRIFTED in p.stderr for p in procs)
-    _switch(repo, monkeypatch, "status", "--adopt")
-    next_session = client_payloads.in_session(payload, "s2")
-    assert not any_refused(commands, plugin, repo, next_session, home), "honoured once adopted, next session"
-
-
-def test_the_cli_refuses_to_build_on_a_file_it_did_not_record(
+def test_the_cli_refuses_to_record_an_off_it_did_not_write(
     tmp_path: Path, home: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     repo = tmp_path / "r"
     (repo / ".git").mkdir(parents=True)
+    commit_toggles(repo)
     (repo / ".chock").mkdir()
-    (repo / TOGGLE).write_text(json.dumps({"version": 1, "bundles": {}}))
+    (repo / TOGGLE).write_text(json.dumps({"version": 1, "bundles": {BUNDLE_ID: {GATE_ID: "off"}}}))
     monkeypatch.chdir(repo)
     assert cli.main(["off", GUARD_ID, "--bundle", BUNDLE_ID]) == cli.EXIT_USAGE
     assert cli.main(["status", "--adopt"]) == 0

@@ -9,6 +9,7 @@ import textwrap
 from pathlib import Path
 from typing import Any
 
+import pytest
 import yaml
 from conftest import init_repo, run_hook_command
 
@@ -117,6 +118,22 @@ def build_claude_tree(root: Path, members: list[Member], out: Path) -> None:
     for member in members:
         build_store_plugin("claude", claude_plugin_files, member.policy_dir, member.manifest, root, out / member.id)
     write(out / BUNDLE_ID, merged_files("claude", bundle(members), members, root))
+
+
+def choose_all(home: Path, plugin: Path, monkeypatch: pytest.MonkeyPatch | None = None) -> Path:
+    """Turn on every member of the built `plugin` in `home`'s own choice file, as a person does; returns `home`.
+
+    With `monkeypatch`, that folder also becomes this process's home, for a hook run with the inherited environment.
+    """
+    if monkeypatch is not None:
+        for variable in ("HOME", "USERPROFILE"):
+            monkeypatch.setenv(variable, str(home))
+    listed = json.loads((plugin / "scripts" / "chock_bundle.json").read_text(encoding="utf-8"))
+    states = {m["id"]: "on" for m in listed["members"]}
+    path = home / ".chock" / "guardrails.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps({"version": 1, "bundles": {listed["bundle"]: states}}), encoding="utf-8")
+    return home
 
 
 def hook_commands(doc: Any) -> list[str]:

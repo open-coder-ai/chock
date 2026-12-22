@@ -15,7 +15,7 @@ from pathlib import Path
 
 import pytest
 import yaml
-from bundle_fixtures import MARKER, bundle, hook_commands
+from bundle_fixtures import MARKER, bundle, choose_all, hook_commands
 from bundle_fixtures import write as write_files
 from conftest import REPO_POLICIES, init_repo, run_hook_command
 from guardrails_support import build, outcomes, refused
@@ -143,8 +143,7 @@ def copilot(tmp_path: Path) -> tuple[Path, Path, list[str], Path]:
     """(plugin, repo, the PreToolUse commands a `create` fires, home)."""
     plugin, project, _ = build(tmp_path, client("copilot")["format"])
     project.joinpath(*WORKFLOW).parent.mkdir(parents=True)
-    home = tmp_path / "home"
-    home.mkdir()
+    home = choose_all(tmp_path / "home", plugin)
     entries = json.loads(next(plugin.rglob("hooks.json")).read_text(encoding="utf-8"))["hooks"]["PreToolUse"]
     commands = [h["command"] for e in entries if "Write" in e.get("matcher", "").split("|") for h in e["hooks"]]
     assert commands, "no PreToolUse entry fires for Copilot's create"
@@ -209,8 +208,7 @@ def real(request, tmp_path: Path) -> tuple[str, Path, Path, list[str], Path]:
     project.joinpath(*WORKFLOW).parent.mkdir(parents=True)
     doc = json.loads(next(plugin.rglob("hooks.json")).read_text(encoding="utf-8"))["hooks"]
     pre = doc.get("preToolUse") or doc["PreToolUse"]
-    home = tmp_path / "home"
-    home.mkdir()
+    home = choose_all(tmp_path / "home", plugin)
     return name, plugin, project, hook_commands(pre), home
 
 

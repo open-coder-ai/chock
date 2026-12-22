@@ -14,12 +14,15 @@
     "scripts/chock-guardrails-protect/implementations/chock_guardrails_protect/names.py",
     "scripts/chock_bundle.json",
     "scripts/chock_bundle.py",
+    "scripts/chock_bundle_choice.py",
     "scripts/chock_bundle_log.py",
+    "scripts/chock_bundle_memory.py",
     "scripts/chock_bundle_state.py",
     "scripts/chock_chain.py",
     "scripts/chock_index/hooks-55aaba09.json",
     "scripts/chock_index/hooks-c573a7ea.json",
     "scripts/chock_journal.py",
+    "scripts/chock_on.py",
     "scripts/demo-shell-guard/demo-shell-guard.py",
     "scripts/demo-shell-guard/tinyparse/__init__.py",
     "scripts/demo-write-gate/gate.json",
@@ -34,7 +37,7 @@
   "manifest": {
     "name": "demo-bundle",
     "version": "0.1.0",
-    "description": "Two demo policies. Members: demo-write-gate: blocks at turn end only. It does not check a file write when it happens; demo-shell-guard: refuses a matched shell command before it runs; demo-advice: advisory only. It is skill text, and nothing stops a violation. [Advisory skill only; enforcement needs chock installed in the repo.]",
+    "description": "Two demo policies. Members: demo-write-gate: blocks at turn end only. It does not check a file write when it happens; demo-shell-guard: refuses a matched shell command before it runs; demo-advice: advisory only. It is skill text, and nothing stops a violation. Every member is off until a settings file turns it on. [Advisory skill only; enforcement needs chock installed in the repo.]",
     "skills": "./skills/",
     "hooks": [
       {
