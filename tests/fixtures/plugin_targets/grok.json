@@ -6,8 +6,13 @@
     "scripts/chock-guardrails-protect/chock-guardrails-protect.py",
     "scripts/chock-guardrails-protect/chock_guardrails_protect/__init__.py",
     "scripts/chock-guardrails-protect/chock_guardrails_protect/deletes.py",
+    "scripts/chock-guardrails-protect/chock_guardrails_protect/gitcmds.py",
     "scripts/chock-guardrails-protect/chock_guardrails_protect/names.py",
     "scripts/chock-guardrails-protect/chock_guardrails_protect/shell.py",
+    "scripts/chock-guardrails-protect/chock_guardrails_protect/switch.py",
+    "scripts/chock-guardrails-protect/chock_guardrails_protect/targets.py",
+    "scripts/chock-guardrails-protect/chock_guardrails_protect/toggle.py",
+    "scripts/chock-guardrails-protect/chock_guardrails_protect/writes.py",
     "scripts/chock_bundle.json",
     "scripts/chock_bundle.py",
     "scripts/chock_bundle_log.py",
@@ -32,7 +37,7 @@
           "hooks": [
             {
               "type": "command",
-              "command": "git -c 'alias.chock-sh=!set -f; IFS=; test -f $1 || { echo chock: the plugin launcher is missing, so this call cannot be checked. Refusing. >&2; exit 2; }; sh' chock-sh \"${GROK_PLUGIN_ROOT}/scripts/launch.sh\" \"${GROK_PLUGIN_ROOT}/scripts/chock_bundle.py\" --bundle demo-bundle --members \"${GROK_PLUGIN_ROOT}/scripts/grok.py\" --multi \"${GROK_PLUGIN_ROOT}/scripts/chock_index/PreToolUse-185f9750.json\" --index-sha256 477a26e5f9cc19a3abb6e3948523e662a5db6eaeaa9483cd7dc382e8ee5e9d0c --root \"${GROK_PLUGIN_ROOT}\" --stop-check",
+              "command": "git -c 'alias.chock-sh=!set -f; IFS=; test -f $1 || { echo chock: the plugin launcher is missing, so this call cannot be checked. Refusing. >&2; exit 2; }; sh' chock-sh \"${GROK_PLUGIN_ROOT}/scripts/launch.sh\" \"${GROK_PLUGIN_ROOT}/scripts/chock_bundle.py\" --bundle demo-bundle --members \"${GROK_PLUGIN_ROOT}/scripts/grok.py\" --multi \"${GROK_PLUGIN_ROOT}/scripts/chock_index/PreToolUse-185f9750.json\" --index-sha256 05d06aa9b4b9458e8f511de9bd6a4fa167b1cdd63e007437b5f9d638256b4c1f --root \"${GROK_PLUGIN_ROOT}\" --stop-check",
               "timeout": 45
             }
           ]

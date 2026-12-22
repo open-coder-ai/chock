@@ -10,8 +10,6 @@ from pathlib import Path
 
 _GLOB = re.compile(r"[*?\[]")
 _BRACES = re.compile(r"\{([^{}]*)\}")
-#: A trailing path part that stands for everything in the folder before it.
-_EVERYTHING = frozenset({"*", "**", ".*"})
 _SET = re.compile(r"(?:^|[\s;&|(])([A-Za-z_]\w*)=([^\s;&|()<>`]*)")
 #: Bounds on filling variables in, so that a long or self-doubling line stays quick to judge.
 _MAX_VARIABLES, _MAX_VALUE = 32, 256
@@ -57,25 +55,28 @@ def real_path(token: str, cwd: Path) -> str:
         return ""
 
 
-def _can_name(part: str, wanted: str) -> bool:
+def names_file(token: str, cwd: Path, wanted: str, *, folder: str = "") -> bool:
+    """Whether a word can name the file `wanted`: by that name, through a link, or by a glob that can reach it.
+
+    A glob that starts with a wildcard counts only where the file exists, or in a folder called `folder`.
+    """
+    for spelling in braces(token.replace("\\", "/")):
+        if fold(spelling).rsplit("/", 1)[-1] == wanted:
+            return True
+        parent, base = os.path.split(os.path.join(cwd, os.path.expanduser(spelling)))
+        if base_is(base.lower(), wanted):
+            inside = bool(folder) and os.path.basename(os.path.normpath(parent)).lower() == folder
+            if not base.startswith(("*", "?", "[")) or inside or os.path.isfile(os.path.join(parent, wanted)):
+                return True
+    return real_path(token, cwd).rsplit("/", 1)[-1] == wanted
+
+
+def can_name(part: str, wanted: str) -> bool:
     """Whether one path part is `wanted`, or a glob the shell would expand to it (a dot name needs its dot)."""
     if part == wanted:
         return True
     hidden = wanted.startswith(".") and not part.startswith(".")
     return bool(_GLOB.search(part)) and not hidden and fnmatch.fnmatchcase(wanted, part)
-
-
-def holds_state(text: str) -> bool:
-    """Whether a folded path is a `.chock` folder or its `state` folder, or everything inside one."""
-    for spelling in braces(text):
-        parts = [p for p in spelling.split("/") if p]
-        while parts and parts[-1] in _EVERYTHING:
-            parts.pop()
-        if parts and _can_name(parts[-1], ".chock"):
-            return True
-        if len(parts) > 1 and _can_name(parts[-2], ".chock") and _can_name(parts[-1], "state"):
-            return True
-    return False
 
 
 def assembled(command: str) -> str:

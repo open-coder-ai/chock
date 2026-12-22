@@ -6,16 +6,26 @@
     "scripts/chock-guardrails-protect/chock-guardrails-protect.py",
     "scripts/chock-guardrails-protect/chock_guardrails_protect/__init__.py",
     "scripts/chock-guardrails-protect/chock_guardrails_protect/deletes.py",
+    "scripts/chock-guardrails-protect/chock_guardrails_protect/gitcmds.py",
     "scripts/chock-guardrails-protect/chock_guardrails_protect/names.py",
     "scripts/chock-guardrails-protect/chock_guardrails_protect/shell.py",
+    "scripts/chock-guardrails-protect/chock_guardrails_protect/switch.py",
+    "scripts/chock-guardrails-protect/chock_guardrails_protect/targets.py",
+    "scripts/chock-guardrails-protect/chock_guardrails_protect/toggle.py",
+    "scripts/chock-guardrails-protect/chock_guardrails_protect/writes.py",
     "scripts/chock-guardrails-protect/gate.json",
     "scripts/chock-guardrails-protect/gate.py",
     "scripts/chock-guardrails-protect/implementations/chock-guardrails-protect-gate.py",
     "scripts/chock-guardrails-protect/implementations/chock-guardrails-protect.py",
     "scripts/chock-guardrails-protect/implementations/chock_guardrails_protect/__init__.py",
     "scripts/chock-guardrails-protect/implementations/chock_guardrails_protect/deletes.py",
+    "scripts/chock-guardrails-protect/implementations/chock_guardrails_protect/gitcmds.py",
     "scripts/chock-guardrails-protect/implementations/chock_guardrails_protect/names.py",
     "scripts/chock-guardrails-protect/implementations/chock_guardrails_protect/shell.py",
+    "scripts/chock-guardrails-protect/implementations/chock_guardrails_protect/switch.py",
+    "scripts/chock-guardrails-protect/implementations/chock_guardrails_protect/targets.py",
+    "scripts/chock-guardrails-protect/implementations/chock_guardrails_protect/toggle.py",
+    "scripts/chock-guardrails-protect/implementations/chock_guardrails_protect/writes.py",
     "scripts/chock_bundle.json",
     "scripts/chock_bundle.py",
     "scripts/chock_bundle_log.py",
@@ -44,7 +54,7 @@
           "hooks": [
             {
               "type": "command",
-              "command": "git -c 'alias.chock-sh=!set -f; IFS=; test -f $1 || { echo chock: the plugin launcher is missing, so this call cannot be checked. Refusing. >&2; exit 2; }; sh' chock-sh \"${PLUGIN_ROOT}/scripts/launch.sh\" \"${PLUGIN_ROOT}/scripts/chock_bundle.py\" --bundle demo-bundle --members \"${PLUGIN_ROOT}/scripts/goose.py\" --multi \"${PLUGIN_ROOT}/scripts/chock_index/PreToolUse-b6718bef.json\" --index-sha256 720db55422335aaf5e5774af97e785ab96b86ef2da05214fbd93030a37cbe7b0 --root \"${PLUGIN_ROOT}\"",
+              "command": "git -c 'alias.chock-sh=!set -f; IFS=; test -f $1 || { echo chock: the plugin launcher is missing, so this call cannot be checked. Refusing. >&2; exit 2; }; sh' chock-sh \"${PLUGIN_ROOT}/scripts/launch.sh\" \"${PLUGIN_ROOT}/scripts/chock_bundle.py\" --bundle demo-bundle --members \"${PLUGIN_ROOT}/scripts/goose.py\" --multi \"${PLUGIN_ROOT}/scripts/chock_index/PreToolUse-b6718bef.json\" --index-sha256 2aebd7c5f368b9f9b457c9392182e6c8857574b2b3d531753cdc38736f97a5d7 --root \"${PLUGIN_ROOT}\"",
               "on_failure": "block",
               "timeout": 45
             }
@@ -55,7 +65,7 @@
           "hooks": [
             {
               "type": "command",
-              "command": "git -c 'alias.chock-sh=!set -f; IFS=; test -f $1 || { echo chock: the plugin launcher is missing, so this call cannot be checked. Refusing. >&2; exit 2; }; sh' chock-sh \"${PLUGIN_ROOT}/scripts/launch.sh\" \"${PLUGIN_ROOT}/scripts/chock_bundle.py\" --bundle demo-bundle --members \"${PLUGIN_ROOT}/scripts/goose.py\" --multi \"${PLUGIN_ROOT}/scripts/chock_index/PreToolUse-031b12f7.json\" --index-sha256 14a271c2787665e2f0a7a8bedab1cca4a3d3468ad138f136e38babe4f1c0b5d9 --root \"${PLUGIN_ROOT}\"",
+              "command": "git -c 'alias.chock-sh=!set -f; IFS=; test -f $1 || { echo chock: the plugin launcher is missing, so this call cannot be checked. Refusing. >&2; exit 2; }; sh' chock-sh \"${PLUGIN_ROOT}/scripts/launch.sh\" \"${PLUGIN_ROOT}/scripts/chock_bundle.py\" --bundle demo-bundle --members \"${PLUGIN_ROOT}/scripts/goose.py\" --multi \"${PLUGIN_ROOT}/scripts/chock_index/PreToolUse-031b12f7.json\" --index-sha256 f0af321eaa6cd19a87732c19fcf97ca1c510350ebdc704671d0b7d1770fba467 --root \"${PLUGIN_ROOT}\"",
               "on_failure": "block",
               "timeout": 45
             }

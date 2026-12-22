@@ -122,15 +122,37 @@ GIT_AND_PARENTS = [
     "rm -rf $HOME",
     'rm -rf "$PWD"',
     "rm -rf ..",
-    "rm -rf /",
     "rm -rf *",
     "rm -rf __REPO__",
     "find . -delete",
     "find ~ -delete",
     "find . -name 'guard*' -delete",
 ]
-#: Refused only because the tracked settings file has a change that these would throw away.
-CHANGED_SETTINGS = ["git reset --hard", "git checkout -- .", "git restore .", "git checkout -f", "git stash"]
+#: Allowed even with a changed settings file: the text cannot tell whether they would discard it.
+EVERYDAY_GIT = [
+    "git reset --hard",
+    "git checkout .",
+    "git checkout -- .",
+    "git restore .",
+    "git checkout -f",
+    "git stash",
+    "git stash push -m wip",
+    "git stash pop",
+    "git stash -u -- src",
+    "git clean -fdx -e .chock",
+    "git clean -fd -- build dist",
+]
+#: Forms that name the protected paths, or remove untracked files where a settings file exists.
+GIT_REMOVALS = [
+    "git clean -f",
+    "git clean -fX -e .chock",
+    "git stash push -- .chock",
+    "git stash push .chock/guardrails.json",
+    "git rm -r .chock",
+    "git rm --cached .chock/guardrails.json",
+]
+#: Recursive deletes of a parent folder that holds no `.chock` anywhere it is looked for.
+BARE_PARENTS = ["rm -rf .", "rm -rf ~", "rm -rf $HOME", 'rm -rf "$PWD"', "find . -delete", "git clean -fdx"]
 OUTPUTS = [
     "git diff --output=.chock/guardrails.json",
     "git log --output .chock/guardrails.json",
@@ -199,11 +221,28 @@ def test_a_switch_delete_or_write_is_refused(repo: Path, command: str) -> None:
     assert proc.returncode == 1, (proc.stdout, proc.stderr)
 
 
-@pytest.mark.parametrize("command", CHANGED_SETTINGS)
-def test_discarding_a_changed_settings_file_is_refused(repo: Path, command: str) -> None:
+@pytest.mark.parametrize("command", EVERYDAY_GIT)
+def test_everyday_git_passes_with_a_changed_settings_file(repo: Path, command: str) -> None:
     (repo / ".chock" / "guardrails.json").write_text('{"a": {}}', encoding="utf-8")
     proc = _run(command, repo)
+    assert proc.returncode == 0, (proc.stdout, proc.stderr)
+
+
+@pytest.mark.parametrize("command", GIT_REMOVALS)
+def test_git_removing_the_protected_paths_is_refused(repo: Path, command: str) -> None:
+    proc = _run(command, repo)
     assert proc.returncode == 1, (proc.stdout, proc.stderr)
+
+
+@pytest.mark.parametrize("command", BARE_PARENTS)
+def test_a_parent_holding_no_settings_folder_may_be_deleted(tmp_path: Path, command: str) -> None:
+    folder = tmp_path / "home" / "work"
+    folder.mkdir(parents=True)
+    env = {**os.environ, "CHOCK_RAW_COMMAND": command, "HOME": str(tmp_path / "home"), "PWD": str(folder)}
+    proc = subprocess.run(
+        [sys.executable, "-B", str(GUARD)], cwd=folder, env=env, capture_output=True, text=True, check=False
+    )
+    assert proc.returncode == 0, (proc.stdout, proc.stderr)
 
 
 def _write(path: str, root: Path) -> int:

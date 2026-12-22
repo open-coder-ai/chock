@@ -1,30 +1,20 @@
 """Which shell commands and writes would change a guardrails toggle file or accept custom code (stdlib only).
 
 Paths are folded as protect-agent-config folds them: backslashes read as slashes, `//`, `/./` and `..` folded, case
-ignored, links followed. The shell side is best effort: any word naming a file called guardrails.json, or the `.chock`
-folder in a command that can move a folder into place, counts, and only commands that read are let through.
+ignored, links followed. The shell side is best effort: what a command writes or deletes is read from its words
+(`toggle`), and git is never run.
 """
 
 from __future__ import annotations
 
-import itertools
-import re
 from collections.abc import Callable
 from pathlib import Path
 
-from .deletes import SHELLS, _calls_delete_state, _deletes_state
-from .names import assembled, base_is, fold, real_path
-from .shell import _ASSIGNMENT, _EXE, READERS, _basenames, _command, _segments, _tokens
+from .names import base_is, fold, names_file, real_path
+from .shell import ASSIGNMENT, EXE, READERS, command_of, segments, split_redirects
+from .targets import FOLDER, SESSION, canonical, protected
+from .toggle import refuses
 
-NAME = "guardrails.json"
-#: The sha256 `chock bundle` records of the file it wrote, under `.chock/state/`: protected as the file is.
-RECORD = "guardrails.sha256"
-SESSION = "guardrails-session-"  # a session's binding to the toggle files it saw, in `.chock/state/`
-NAMES = (NAME, RECORD, SESSION)
-SAMPLES = (NAME, RECORD, f"{SESSION}x.json")
-FOLDER = ".chock"
-TOGGLE = f"{FOLDER}/{NAME}"
-PROTECTED = (TOGGLE, f"{FOLDER}/state/{RECORD}")
 #: The decision log's settings, one per scope: how much chock logs is a person's call, raised or lowered.
 LOG_SETTINGS = "chock-log.json"
 #: The install marker inside every chock-built plugin: it records the custom-policy hashes a person accepted.
@@ -36,7 +26,8 @@ REFUSED = (
     "chock: an agent may not change .chock/guardrails.json or ~/.chock/guardrails.json (or their .chock/state "
     "record or session binding), the files that switch "
     "this bundle's guardrails on and off, nor delete or move a `.chock` or `.chock/state` folder, nor run "
-    "`chock bundle on|off` or `--adopt`. Reading is fine. Show the person "
+    "`chock bundle on|off` or `--adopt`. Reading is fine. To clean or stash untracked files, leave the folder "
+    "out (`git clean -fd -e .chock`) or name the paths you mean. To switch a policy, show the person "
     "the exact `chock bundle on|off <policy-id>` command to run in their own shell, and wait."
 )
 
@@ -55,7 +46,7 @@ LOG_REFUSED = (
 
 #: git subcommands that leave the working tree's files as they are.
 GIT_READERS = frozenset({"status", "diff", "log", "show", "blame", "grep", "ls-files", "add", "commit", "rev-parse"})
-#: Commands that run other text: with the toggle file named anywhere in the line, they could reach it unseen.
+#: Commands that run other text: with a marker or a log setting named in the line, they could reach it unseen.
 EXECUTORS = frozenset(
     {
         "sh", "bash", "zsh", "dash", "ksh", "fish", "eval", "source", ".", "xargs", "parallel", "env", "sudo",
@@ -63,35 +54,16 @@ EXECUTORS = frozenset(
         "perl", "ruby", "php", "pwsh", "powershell", "cmd", "find", "awk", "sed", "invoke-expression", "iex",
     }
 )  # fmt: skip
-#: Commands that can put a folder in place of `.chock`, with a toggle file inside it.
-FOLDER_WRITERS = frozenset({"mv", "cp", "ln", "rsync", "install", "tar", "unzip", "ditto", "move-item", "copy-item"})
-
-#: `chock` as a runner or installer spells it: bare, or with a version, extra or source after it.
-_CHOCK = re.compile(r"chock(?:[@=<>~!\[\s].*)?$")
-_CHOCK_MODULE = re.compile(r"-[a-z]*mchock(?:\..*)?$")
-
-
-def names_toggle(token: str, cwd: Path) -> bool:
-    """Whether a shell word can name a toggle file or its record: as written, folded, or through a link."""
-    texts = (fold(token), real_path(token, cwd))
-    return any(n in t for t in texts for n in NAMES) or any(base_is(t, s) for t in texts for s in SAMPLES)
-
-
-def names_folder(token: str, cwd: Path) -> bool:
-    """Whether a shell word names the `.chock` folder itself."""
-    return base_is(fold(token), FOLDER) or base_is(real_path(token, cwd), FOLDER)
 
 
 def names_marker(token: str, cwd: Path) -> bool:
     """Whether a shell word can name an install marker: as written, folded, or through a link."""
-    folded = fold(token)
-    return MARKER in folded or base_is(folded, MARKER) or base_is(real_path(token, cwd), MARKER)
+    return MARKER in fold(token) or names_file(token, cwd, MARKER)
 
 
 def names_log(token: str, cwd: Path) -> bool:
     """Whether a shell word can name a log settings file: as written, folded, or through a link."""
-    folded = fold(token)
-    return LOG_SETTINGS in folded or base_is(folded, LOG_SETTINGS) or base_is(real_path(token, cwd), LOG_SETTINGS)
+    return LOG_SETTINGS in fold(token) or names_file(token, cwd, LOG_SETTINGS, folder=FOLDER)
 
 
 def is_log_path(path: str, root: Path) -> bool:
@@ -105,68 +77,28 @@ def is_marker_path(path: str, root: Path) -> bool:
 
 
 def is_toggle_path(path: str, root: Path) -> bool:
-    """Whether a written path is a toggle file or its record (anywhere), as written or through links."""
-    return any(
-        folded == want or folded.endswith("/" + want) or f"/{FOLDER}/state/{SESSION}" in "/" + folded
-        for folded in (fold(path), real_path(path, root))
-        for want in PROTECTED
-    )
+    """Whether a written path is a toggle file, its record or a folder holding them, as written or through links."""
+    spellings = ["/".join(canonical(p) for p in form.split("/")) for form in (fold(path), real_path(path, root))]
+    return any(protected(s) or f"/{FOLDER}/state/{SESSION}" in "/" + s for s in spellings)
 
 
-def _is_redirect(token: str) -> bool:
-    return ">" in token and set(token) <= set("<>&|0123456789")
-
-
-def _bundle_switch(name: str, args: list[str]) -> bool:
-    """`chock ... bundle on|off` or `bundle status --adopt`: the toggle file's writers, which only a person runs."""
-    words = [name, *(a.lower() for a in args)]
-    if not _runs_chock(words):
-        return False
-    if "bundle" in words and any(w.startswith("--adopt") for w in words):
-        return True
-    return any(w == "bundle" and nxt in ("on", "off") for w, nxt in itertools.pairwise(words))
-
-
-def _runs_chock(words: list[str]) -> bool:
-    """Whether lower-cased words run chock: itself, a runner's spelling of it, or `python -m chock[.<module>]`."""
-    if any(_CHOCK.match(w.rsplit("/", 1)[-1].removesuffix(_EXE)) or _CHOCK_MODULE.match(w) for w in words):
-        return True
-    return any(flag.endswith("m") and w.startswith("chock.") for flag, w in itertools.pairwise(words))
-
-
-def _split_redirects(words: list[str]) -> tuple[list[str], list[str]]:
-    """(the words a command reads as arguments, the files its redirections write)."""
-    plain: list[str] = []
-    targets: list[str] = []
-    skip = False
-    for i, token in enumerate(words):
-        if skip:
-            skip = False
-        elif _is_redirect(token):
-            targets += words[i + 1 : i + 2]
-            skip = True
-        else:
-            plain.append(token)
-    return plain, targets
-
-
-def _names_chock(words: list[str]) -> bool:
+def _runs_chock(words: tuple[str, ...]) -> bool:
     """Whether a segment runs chock: `chock`, a path ending in it, or `python -m chock[.<module>]`."""
-    lowered = [w.replace("\\", "/").lower().removesuffix(_EXE) for w in words]
+    lowered = [w.replace("\\", "/").lower().removesuffix(EXE) for w in words]
     return any(w == "chock" or w.endswith("/chock") or w.startswith("chock.") for w in lowered)
 
 
-def _trusts_local(words: list[str]) -> bool:
+def _trusts_local(words: tuple[str, ...]) -> bool:
     """`chock ... --trust-local`, in any spelling argparse could read, with or without `=`."""
-    return _names_chock(words) and any(w.split("=", 1)[0].lower().startswith(TRUST_FLAG) for w in words)
+    return _runs_chock(words) and any(w.split("=", 1)[0].lower().startswith(TRUST_FLAG) for w in words)
 
 
-def _writes(words: list[str], cwd: Path, names: Callable[[str, Path], bool]) -> bool:
+def _writes(words: tuple[str, ...], cwd: Path, names: Callable[[str, Path], bool]) -> bool:
     """Whether a segment could write a file `names(token, cwd)` matches; readers and git readers pass."""
-    name, args = _command(words)
-    plain, targets = _split_redirects(words)
-    if any(names(t, cwd) for t in targets) or any(
-        _ASSIGNMENT.match(t) and names(t.split("=", 1)[1], cwd) for t in plain
+    name, args = command_of(words)
+    plain, redirected = split_redirects(words)
+    if any(names(t, cwd) for t in redirected) or any(
+        ASSIGNMENT.match(t) and names(t.split("=", 1)[1], cwd) for t in plain
     ):
         return True
     if not any(names(t, cwd) for t in plain) or name in READERS:
@@ -175,82 +107,28 @@ def _writes(words: list[str], cwd: Path, names: Callable[[str, Path], bool]) -> 
     return not (name == "git" and sub in GIT_READERS)
 
 
-def _segment_refused(words: list[str], cwd: Path) -> bool:
-    name, args = _command(words)
-    if _bundle_switch(name, args) or (name in FOLDER_WRITERS and any(names_folder(a, cwd) for a in args)):
-        return True
-    return _writes(words, cwd, names_toggle)
-
-
-#: Text that a name fragment held in a variable or an escape could complete into a protected path.
-_EXPANDED = re.compile(r"\$|`")
-#: Fragments a protected name can be assembled from; a write that expands a variable next to one is refused.
-_FRAGMENTS = ("guard", "rails", "sha256")
-
-
-def _expanded_write(words: list[str], command: str) -> bool:
-    """Whether a segment writes through a path word built by expansion, on a line that mentions a protected fragment."""
-    name, _ = _command(words)
-    plain, targets = _split_redirects(words)
-    written = targets + ([] if name in READERS else plain)
-    if not any(_EXPANDED.search(word) for word in written):
-        return False
-    lowered = fold(command)
-    return any(fragment in lowered for fragment in _FRAGMENTS)
-
-
-def _hidden(command: str, segments: list[list[str]], wanted: list[str]) -> bool:
+def _hidden(command: str, lines: tuple[tuple[str, ...], ...], wanted: list[str]) -> bool:
     """Whether a line that names every `wanted` text also runs other text it could hide them in."""
     lowered = fold(command)
     if not all(w in lowered for w in wanted):
         return False
-    return "$(" in command or "`" in command or any(_command(s)[0] in EXECUTORS for s in segments)
+    return "$(" in command or "`" in command or any(command_of(s)[0] in EXECUTORS for s in lines)
 
 
 def install_refused(command: str, cwd: Path) -> bool:
     """Whether an agent's command could accept custom code: `--trust-local`, or a write to an install marker."""
-    segments = _segments(_tokens(command))
-    if any(_trusts_local(s) or _writes(s, cwd, names_marker) for s in segments):
+    lines = segments(command)
+    if any(_trusts_local(s) or _writes(s, cwd, names_marker) for s in lines):
         return True
-    if TRUST_FLAG in fold(command) and any(_names_chock(s) for s in segments):
+    if TRUST_FLAG in fold(command) and any(_runs_chock(s) for s in lines):
         return True  # the flag set in a variable or built elsewhere on the line that runs chock
-    return _hidden(command, segments, ["chock", TRUST_FLAG]) or _hidden(command, segments, [MARKER])
-
-
-def _inline(segments: list[list[str]]) -> list[str]:
-    """The command lines quoted as arguments to a shell."""
-    return [w for s in segments if not SHELLS.isdisjoint(_basenames(s)) for w in s if " " in w]
-
-
-def refuses(command: str, cwd: Path) -> bool:
-    """Whether an agent's shell command could write a toggle file, delete the state or switch a member.
-
-    Text only: a name built by code (`chr`, base64, `reverse`, `replace`), read from a file or the environment,
-    or written into a script that runs later is not seen.
-    """
-    views = {command, command.replace("\\", "/"), assembled(command), assembled(command.replace("\\", "/"))}
-    return any(_view_refused(view, cwd) for view in views)
-
-
-def _view_refused(command: str, cwd: Path) -> bool:
-    """`refuses` for one reading of the line."""
-    segments = _segments(_tokens(command))
-    if any(_segment_refused(words, cwd) or _expanded_write(words, command) for words in segments):
-        return True
-    if _deletes_state(segments, cwd) or _calls_delete_state(command, segments, cwd):
-        return True
-    if any(_view_refused(line, cwd) for line in _inline(segments)):
-        return True
-    named = any(name in fold(command) for name in NAMES) or any(names_toggle(t, cwd) for s in segments for t in s)
-    if not named:
-        return False
-    return "$(" in command or "`" in command or any(_command(s)[0] in EXECUTORS for s in segments)
+    return _hidden(command, lines, ["chock", TRUST_FLAG]) or _hidden(command, lines, [MARKER])
 
 
 def log_refused(command: str, cwd: Path) -> bool:
     """Whether an agent's shell command could write a log settings file."""
-    segments = _segments(_tokens(command))
-    return any(_writes(s, cwd, names_log) for s in segments) or _hidden(command, segments, [LOG_SETTINGS])
+    lines = segments(command)
+    return any(_writes(s, cwd, names_log) for s in lines) or _hidden(command, lines, [LOG_SETTINGS])
 
 
 def refusal(command: str, cwd: Path) -> str | None:
