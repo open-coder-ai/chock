@@ -40,6 +40,14 @@
     "scripts/chock_index/Stop-4cd5d275.json",
     "scripts/chock_journal.py",
     "scripts/chock_on.py",
+    "scripts/chock_shared/19cef97e5ab9245d92f23670c304bfebfa83f0cbcec236f41547de871a988131.py",
+    "scripts/chock_shared/30190ec5e956481f82c39d50e45af5c98e701665947ca71c94cf0d0d9ed6574f.py",
+    "scripts/chock_shared/39e2d3469558223cf460df7484486bc35d3753fac1f09c08f14c22883ef17b6f.py",
+    "scripts/chock_shared/7bf0b060839c782c885d44c681c41f8e5e260fa5d0bbbcedeb191a269a1f2183.py",
+    "scripts/chock_shared/8224c7995481b8de4e5df50486ac60b5f203ed27280ee8af31ccbbc10584af8f.py",
+    "scripts/chock_shared/a53763c6fe3f7e3cc60dfbd09178f5cf98e3f86d68c7b2e3d61cf85b93257d96.py",
+    "scripts/chock_shared/d7c735476b1e404d85a7d3165036aa9089b30f21fda1093affab1cb9ee5ff563.py",
+    "scripts/chock_shared/e7a57b42f9bf7019f7e422a9ca432a411a5f329c3ccea26b68123a186070bf3a.py",
     "scripts/demo-shell-guard/demo-shell-guard.py",
     "scripts/demo-shell-guard/tinyparse/__init__.py",
     "scripts/demo-write-gate/gate.json",
@@ -59,7 +67,7 @@
           "hooks": [
             {
               "type": "command",
-              "command": "git -c 'alias.chock-sh=!set -f; IFS=; test -f $1 || { echo chock: the plugin launcher is missing, so this call cannot be checked. Refusing. >&2; exit 2; }; sh' chock-sh \"${PLUGIN_ROOT}/scripts/launch.sh\" \"${PLUGIN_ROOT}/scripts/chock_bundle.py\" --bundle demo-bundle --members \"${PLUGIN_ROOT}/scripts/goose.py\" --multi \"${PLUGIN_ROOT}/scripts/chock_index/PreToolUse-b6718bef.json\" --index-sha256 9f7d6982d28daa6fb6b0530395814ebf2ee52149fa059c159eb44413ed5b09a9 --root \"${PLUGIN_ROOT}\"",
+              "command": "git -c 'alias.chock-sh=!set -f; IFS=; test -f $1 || { echo chock: the plugin launcher is missing, so this call cannot be checked. Refusing. >&2; exit 2; }; sh' chock-sh \"${PLUGIN_ROOT}/scripts/launch.sh\" \"${PLUGIN_ROOT}/scripts/chock_bundle.py\" --bundle demo-bundle --members \"${PLUGIN_ROOT}/scripts/goose.py\" --multi \"${PLUGIN_ROOT}/scripts/chock_index/PreToolUse-b6718bef.json\" --index-sha256 548d261c0bbcfe33a1f03b7315a096e838aa7ab8e77780d57915c7a2ff9ba14a --root \"${PLUGIN_ROOT}\"",
               "on_failure": "block",
               "timeout": 45
             }
@@ -70,7 +78,7 @@
           "hooks": [
             {
               "type": "command",
-              "command": "git -c 'alias.chock-sh=!set -f; IFS=; test -f $1 || { echo chock: the plugin launcher is missing, so this call cannot be checked. Refusing. >&2; exit 2; }; sh' chock-sh \"${PLUGIN_ROOT}/scripts/launch.sh\" \"${PLUGIN_ROOT}/scripts/chock_bundle.py\" --bundle demo-bundle --members \"${PLUGIN_ROOT}/scripts/goose.py\" --multi \"${PLUGIN_ROOT}/scripts/chock_index/PreToolUse-031b12f7.json\" --index-sha256 0f7c11967a22eb331d32d7a694911f198a9978cdd9ec07a07f1b51a106e8d9ec --root \"${PLUGIN_ROOT}\"",
+              "command": "git -c 'alias.chock-sh=!set -f; IFS=; test -f $1 || { echo chock: the plugin launcher is missing, so this call cannot be checked. Refusing. >&2; exit 2; }; sh' chock-sh \"${PLUGIN_ROOT}/scripts/launch.sh\" \"${PLUGIN_ROOT}/scripts/chock_bundle.py\" --bundle demo-bundle --members \"${PLUGIN_ROOT}/scripts/goose.py\" --multi \"${PLUGIN_ROOT}/scripts/chock_index/PreToolUse-031b12f7.json\" --index-sha256 337481ee7c17d1779b89db3dec5dfe001a81547009ffbbc319867af90d54112b --root \"${PLUGIN_ROOT}\"",
               "on_failure": "block",
               "timeout": 45
             }
@@ -93,7 +101,7 @@
           "hooks": [
             {
               "type": "command",
-              "command": "git -c 'alias.chock-sh=!set -f; IFS=; test -f $1 || { echo chock: the plugin launcher is missing, so this call cannot be checked. Refusing. >&2; exit 2; }; sh' chock-sh \"${PLUGIN_ROOT}/scripts/launch.sh\" \"${PLUGIN_ROOT}/scripts/chock_bundle.py\" --bundle demo-bundle --members \"${PLUGIN_ROOT}/scripts/goose.py\" --multi \"${PLUGIN_ROOT}/scripts/chock_index/Stop-4cd5d275.json\" --index-sha256 87dd650b394e4a547269793a678396382a2ec320f3f85e803e12009dad9152e9 --root \"${PLUGIN_ROOT}\"",
+              "command": "git -c 'alias.chock-sh=!set -f; IFS=; test -f $1 || { echo chock: the plugin launcher is missing, so this call cannot be checked. Refusing. >&2; exit 2; }; sh' chock-sh \"${PLUGIN_ROOT}/scripts/launch.sh\" \"${PLUGIN_ROOT}/scripts/chock_bundle.py\" --bundle demo-bundle --members \"${PLUGIN_ROOT}/scripts/goose.py\" --multi \"${PLUGIN_ROOT}/scripts/chock_index/Stop-4cd5d275.json\" --index-sha256 111ca5ed26a0120fd37088b4cbae20b6ef2ed9c85e59bda323f515a8f586c8d3 --root \"${PLUGIN_ROOT}\"",
               "on_failure": "block",
               "timeout": 45
             }

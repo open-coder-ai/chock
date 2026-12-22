@@ -6,7 +6,7 @@ import re
 from collections import Counter
 
 
-# >>> gate.py 22
+# >>> gate.py 27
 class ListingError(Exception):
     """A git path listing the runner could not read: the gate refuses rather than judge a change it cannot see."""
 

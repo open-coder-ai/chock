@@ -19,7 +19,7 @@ from .context import GateContext
 from .writecontext import WriteContext
 
 
-# >>> gate.py 12
+# >>> gate.py 17
 def own_paths(gate_path: Path) -> tuple[str, ...]:
     """Prefixes a gate never judges: its own policy's shipped and compiled files."""
     parents = gate_path.resolve().parents

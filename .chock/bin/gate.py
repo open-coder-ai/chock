@@ -4,11 +4,13 @@
 from __future__ import annotations
 
 import argparse
+import ast
 import contextlib
 import contextvars
 import difflib
 import fnmatch
 import hashlib
+import io
 import json
 import os
 import queue
@@ -19,12 +21,15 @@ import subprocess
 import sys
 import threading
 import time
+import tokenize
 import tomllib
 import unicodedata
+import warnings
 from collections import Counter
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
+from functools import lru_cache, partial
 from pathlib import Path
 from typing import Any
 
@@ -321,6 +326,9 @@ class GateContext:
         self.own = tuple(own)
         self._rename_map: dict[str, str] | None = None
 
+    #: Set where the turn has ended: an ask there has nobody to answer it and nothing left to withhold.
+    turn_end = False
+
     def is_own(self, path: str) -> bool:
         """Whether `path` is in this policy's own source or compiled folder."""
         return bool(self.own) and path.startswith(self.own)
@@ -385,6 +393,10 @@ class GateContext:
     def staged_paths(self, diff_filter: str = "ACMRT", *, judge_own: bool = False) -> list[str]:
         paths = self._listing("diff", *self._range(), "--name-only", f"--diff-filter={diff_filter}")
         return [path for path in paths if self.in_scope(path, judge_own=judge_own)]
+
+    def changed_paths(self) -> list[str]:
+        """Every path the change touches, deletions included, whatever the gate's scope is."""
+        return self._listing("diff", *self._range(), "--name-only")
 
     def _rename_range(self) -> list[str] | None:
         """The git-diff scope whose renames the baseline follows; None when this context has none."""
@@ -451,6 +463,10 @@ class GateContext:
     def head_blob(self, path: str) -> str:
         """Content before the change ("" when new); a renamed path reads its old path."""
         return self._git("show", f"{self.base or 'HEAD'}:{self.renamed_from(path)}")
+
+    def empty_before(self, path: str) -> bool:
+        """Whether git holds `path` as zero bytes before the change; False when git cannot say."""
+        return self._git("cat-file", "-s", f"{self.base or 'HEAD'}:{path}").strip() == "0"
 
     def committed_blob(self, path: str) -> str:
         """The file as HEAD has it, or "" when HEAD does not."""
@@ -732,6 +748,487 @@ def _hits(judge: dict, jobs: list[tuple[str | None, list[str]]]) -> list[set[int
     return [set(next(results)) if pattern else set() for pattern, _ in jobs]
 
 
+#: A longer line is taken as written: nothing is set aside from it, which only ever refuses more.
+_SHORT = 500
+_HASH_EXTS = frozenset({"rb", "sh", "bash", "ex", "exs", "pl", "ps1", "yaml", "yml", "r", "bats"})
+_SLASH_EXTS = frozenset(
+    # Not Rust: its doc comments hold assertions that run.
+    {"js", "jsx", "mjs", "cjs", "ts", "tsx", "mts", "cts", "go", "java", "kt", "cs", "swift", "c", "cc", "cpp"}
+    | {"h", "hpp", "php", "scala", "dart", "groovy"}
+)
+_JS_EXTS = frozenset({"js", "jsx", "mjs", "cjs", "ts", "tsx", "mts", "cts"})
+#: Each is linear: no two neighbouring parts can take the same character.
+_PY_IMPORT_RE = re.compile(r"(?:from [\w.]+ )?import [\w.,*() ]+")
+_JS_IMPORT_RE = re.compile(r"""import [^;=()'"]*['"][^'"();]*['"];?""")
+_JS_REQUIRE_RE = re.compile(r"""(?:const|let|var) [^;=()'"]*=[ ]?require\(['"][^'"();]*['"]\);?""")
+_RELATIVE_RE = re.compile(
+    r"""(?:^[ \t]*(?:import\b[^'"\n;()]*?|\}[ \t]*from[ \t]*)|\b(?:require|import)\([ \t]*)['"](\.[^'"\n]*)['"]""",
+    re.MULTILINE,
+)
+_NODE_REQUIRE_RE = re.compile(r"\brequire\.(?:resolve|cache|main|extensions|context)\b")
+_LITERAL_RE = re.compile(
+    r""""(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`"""
+    r"""|(?:(?<![\w)\]])-)?\b\d[\w.]*|\b(?:True|False|None|true|false|null|nil|undefined)\b"""
+)
+
+
+def _ext(path: str) -> str:
+    return path.rsplit("/", 1)[-1].rsplit(".", 1)[-1].lower()
+
+
+def _is_docstring(node: ast.AST) -> bool:
+    """A string standing alone, unless it holds a doctest."""
+    if not (isinstance(node, ast.Expr) and isinstance(node.value, ast.Constant)):
+        return False
+    return isinstance(node.value.value, str) and ">>>" not in node.value.value
+
+
+@lru_cache(maxsize=256)
+def _py_blanked(text: str) -> list[str] | None:
+    """`text`'s lines without comments and docstrings; None when the parser gives up or counts lines otherwise."""
+    tree = parsed(text)
+    try:
+        return None if tree is None else _without_prose(tree, text)
+    except (SyntaxError, ValueError, IndexError, tokenize.TokenError):
+        return None
+
+
+def _without_prose(tree: ast.Module, text: str) -> list[str]:
+    lines = text.split("\n")
+    for token in tokenize.generate_tokens(io.StringIO(text).readline):
+        if token.type == tokenize.COMMENT:
+            row, col = token.start
+            lines[row - 1] = lines[row - 1][:col]
+    for node in filter(_is_docstring, ast.walk(tree)):
+        first, last = node.lineno - 1, (node.end_lineno or node.lineno) - 1
+        if len(lines[first]) > _SHORT or len(lines[last]) > _SHORT:
+            continue
+        before = lines[first].encode()[: node.col_offset]
+        after = lines[last].encode()[node.end_col_offset :]
+        if not before.strip() and not after.strip():
+            lines[first : last + 1] = [""] * (last - first + 1)
+    return lines
+
+
+def _acts(comment: str) -> bool:
+    """A comment a tool reads: a TypeScript directive, or the output a Go example expects."""
+    return comment.lstrip("/ *!").lower().startswith(("@ts-", "output:", "unordered output:"))
+
+
+def _line_comments_blanked(lines: list[str]) -> list[str]:
+    """`lines` without whole-line `//` comments, keeping the ones a tool reads and what follows an expected output."""
+    found, output = [], False
+    for line in lines:
+        bare = line.strip()
+        comment = bare.startswith("//")
+        output = comment and (output or (_acts(bare) and "@ts-" not in bare.lower()))
+        found.append("" if comment and not (output or _acts(bare)) else line)
+    return found
+
+
+def _slash_blanked(text: str) -> list[str]:
+    """Blank whole-line `//` and `/* */` comments; a comment opening after code is left alone."""
+    lines = _line_comments_blanked(text.split("\n"))
+    opened = None
+    for at, line in enumerate(lines):
+        bare = line.strip()
+        if opened is None and not bare.startswith("/*"):
+            continue
+        end = bare.find("*/", 2 if opened is None else 0)
+        opened = at if opened is None else opened
+        # A block is a comment only when it closes and every line after the first is starred.
+        if at > opened and not bare.startswith("*"):
+            opened = None
+        elif end >= 0:
+            if not any(_acts(found.strip()) for found in lines[opened : at + 1]):
+                lines[opened : at + 1] = [""] * (at - opened) + [bare[end + 2 :]]
+            opened = None
+    return lines
+
+
+def _blanked(path: str, text: str) -> list[str]:
+    ext, lines = _ext(path), None
+    if len(text) > _ANALYSIS_LIMIT:
+        pass
+    elif ext == "py":
+        lines = _py_blanked(text)
+    elif ext in _SLASH_EXTS:
+        lines = _slash_blanked(text)
+    elif ext in _HASH_EXTS:
+        # `#{` opening a line is interpolation inside a string, not a comment.
+        lines = ["" if line.lstrip()[:2] != "#{" and line.lstrip()[:1] == "#" else line for line in text.split("\n")]
+    return text.split("\n") if lines is None else lines
+
+
+def relative_imports(path: str, text: str) -> set[str]:
+    """The relative paths a JavaScript file imports or requires: a module loaded so may register tests."""
+    if _ext(path) not in _JS_EXTS:
+        return set()
+    return set(_RELATIVE_RE.findall("\n".join(_blanked(path, text))))
+
+
+def _plain(path: str, line: str) -> str:
+    """`line` stripped, with an import or a Node `require.` lookup taken out."""
+    bare, ext = line.strip(), _ext(path)
+    if len(bare) > _SHORT:
+        return bare
+    if ext == "py":
+        return "" if _PY_IMPORT_RE.fullmatch(bare) else bare
+    if ext not in _JS_EXTS:
+        return bare
+    if _JS_IMPORT_RE.fullmatch(bare) or _JS_REQUIRE_RE.fullmatch(bare):
+        return ""
+    return _NODE_REQUIRE_RE.sub("_", bare)
+
+
+def neutral_map(path: str, text: str) -> dict[str, str]:
+    """{stripped line: what it asserts with}, only for lines every occurrence of which agrees."""
+    seen: dict[str, set[str]] = {}
+    for raw, blank in zip(text.split("\n"), _blanked(path, text), strict=False):
+        seen.setdefault(raw.strip(), set()).add(_plain(path, blank))
+    return {raw: next(iter(found)) for raw, found in seen.items() if len(found) == 1}
+
+
+def neutral(path: str, lines: list[str], known: dict[str, str]) -> list[str]:
+    return [known.get(line.strip(), _plain(path, line)) for line in lines]
+
+
+def masked(line: str) -> str:
+    """`line` with every literal replaced, so two lines differing only in values compare equal."""
+    bare = line.strip()
+    return bare if len(bare) > _SHORT else _LITERAL_RE.sub("~", bare)
+
+
+#: Above this many characters a file is not analysed: its lines are counted as written.
+_ANALYSIS_LIMIT = 200_000
+
+
+@lru_cache(maxsize=256)
+def _parse(text: str) -> tuple[ast.Module | None, bool]:
+    """(module or None, whether it was nested too deeply to parse), once per text."""
+    if len(text) > _ANALYSIS_LIMIT:
+        return None, False
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            return ast.parse(text), False
+    except (SyntaxError, ValueError):
+        return None, False
+    except (RecursionError, MemoryError):
+        return None, True
+
+
+def parsed(text: str) -> ast.Module | None:
+    """The module; None when it is too large or the parser gives up."""
+    return _parse(text)[0]
+
+
+def too_deep(text: str) -> bool:
+    """Nested past what the parser reads."""
+    return _parse(text)[1]
+
+
+def functions(tree: ast.Module | None) -> Iterator[tuple[str, ast.FunctionDef, bool]]:
+    """(class name or "", function, whether a runner collects it) for module functions and methods."""
+    for node in tree.body if tree else ():
+        owner, body = (node.name, node.body) if isinstance(node, ast.ClassDef) else ("", [node])
+        for item in body:
+            if isinstance(item, ast.FunctionDef | ast.AsyncFunctionDef):
+                collected = item.name.startswith("test") and (not owner or owner.startswith("Test"))
+                yield owner, item, collected
+
+
+def _constants(tree: ast.Module | None) -> dict[str, ast.expr]:
+    return {
+        node.targets[0].id: node.value
+        for node in (tree.body if tree else ())
+        if isinstance(node, ast.Assign) and isinstance(node.targets[0], ast.Name)
+    }
+
+
+def _table(decorator: ast.Call, named: dict) -> list[ast.expr] | None:
+    """A `parametrize` decorator's rows; None when they cannot be read."""
+    if len(decorator.args) < 2:  # noqa: PLR2004 -- names, then rows
+        return None
+    table = decorator.args[1]
+    table = named.get(table.id, table) if isinstance(table, ast.Name) else table
+    return table.elts if isinstance(table, ast.List | ast.Tuple) else None
+
+
+def _shape(row: ast.expr) -> str:
+    """A row as text to compare; one too deep to write out equals no other."""
+    try:
+        return ast.dump(row)
+    except RecursionError:
+        return f"unwritable {id(row)}"
+
+
+def _has_params(func: ast.FunctionDef) -> bool:
+    """A fixture that runs its test once per value."""
+    return any(
+        isinstance(dec, ast.Call)
+        and getattr(dec.func, "attr", getattr(dec.func, "id", "")) == "fixture"
+        and any(keyword.arg == "params" for keyword in dec.keywords)
+        for dec in func.decorator_list
+    )
+
+
+@dataclass
+class Rows:
+    """What the tests of one side are run over."""
+
+    #: (class, test) -> the row shapes of each readable parametrize table, shared by the tests that use it.
+    of: dict[tuple[str, str], list[tuple[str, ...]]] = field(default_factory=dict)
+    unread: set[tuple[str, str]] = field(default_factory=set)
+    #: Tests that take a fixture with `params=`.
+    fixtured: set[tuple[str, str]] = field(default_factory=set)
+
+
+def parametrized(sources: list[tuple[str, str]]) -> Rows:
+    """The rows of every collected test over `sources`."""
+    trees = [parsed(text) for _, text in sources]
+    shared = {name: value for tree in trees for name, value in _constants(tree).items()}
+    fixtures = {func.name for tree in trees for _, func, _ in functions(tree) if _has_params(func)}
+    rows = Rows()
+    shapes: dict[int, tuple[str, ...]] = {}
+    for tree in trees:
+        named = shared | _constants(tree)
+        for owner, func, collected in functions(tree):
+            if not collected:
+                continue
+            key = (owner, func.name)
+            found = rows.of.setdefault(key, [])
+            if fixtures & {arg.arg for arg in func.args.args}:
+                rows.fixtured.add(key)
+            for dec in func.decorator_list:
+                if not (isinstance(dec, ast.Call) and getattr(dec.func, "attr", "") == "parametrize"):
+                    continue
+                table = _table(dec, named)
+                if table is None:
+                    rows.unread.add(key)
+                    continue
+                if id(table) not in shapes:
+                    shapes[id(table)] = tuple(_shape(row) for row in table)
+                found.append(shapes[id(table)])
+    return rows
+
+
+_NAMED_TEST_RE = re.compile(
+    r"(?:^test_|_test\.|_spec\.|\.test\.|\.spec\.|\.cy\.|\.snap$|\.feature$|\.bats$|Tests?\.(?:java|kt|cs|php|swift)$)"
+)
+_TEST_DEF_RE = re.compile(
+    r"\s*(?:(?:async )?def test|func Test|(?:public )?function test|@Test\b|@test\b|#\[(?:\w+::)?test\b"
+    r"|\[(?:Fact|Test|Theory)\b|TEST(?:_F|_P)?\(|(?:it|test|describe|context|specify|scenario)\b)"
+)
+#: A file that can hold no test: code, not named for test setup, with nothing that checks, hooks or tabulates.
+_HELPER_EXTS = frozenset({"py", "js", "jsx", "mjs", "cjs", "ts", "tsx"})
+_SETUP_RE = re.compile(r"conftest|setup|fixture", re.IGNORECASE)
+_CHECKS_RE = re.compile(
+    r"assert|expect|should|raise|throw|fail|fixture|beforeeach|aftereach|beforeall|afterall|test|\bit\(|describe",
+    re.IGNORECASE,
+)
+_TABLE_RE = re.compile(r"^(?:(?:export|const|let|var) )*[\w.]+ ?(?::[^=\n]*)?= ?[\[{(]", re.MULTILINE)
+_MERGED_RE = re.compile(r"@[\w.]*parametrize\(|(?:it|test|describe)(?:\.\w+)*\.each[(`]")
+_DEFINES_RE = re.compile(r"\s*(?:export )?(?:async )?(?:def|class|function|func) (\w+)")
+_WORD_RE = re.compile(r"\w+")
+_AFFIX_RE = re.compile(r"^test_|(?:_test|_spec|\.test|\.spec|Tests?)$")
+_JS_FAMILY = frozenset({"js", "jsx", "mjs", "cjs", "ts", "tsx"})
+_TEST_DIRS = frozenset({"tests", "test", "spec", "__tests__"})
+_SOURCE_DIRS = frozenset({"src", "lib"})
+_OPENER_RE = re.compile(r"(?:(?:it|test)(?:\.\w+)*\(|func Test|(?:public )?(?:async )?(?:function )?test\w*\().*\{")
+_GO_FUNC_RE = re.compile(r"^func (\w+)\(\w+ \*testing\.", re.MULTILINE)
+_RETURN_LINES = frozenset({"return", "return;"})
+
+
+def _split(path: str) -> tuple[str, str, str]:
+    """(basename, stem, extension) of a path."""
+    base = path.rsplit("/", 1)[-1]
+    stem, _, ext = base.rpartition(".")
+    return base, stem or base, ext.lower() if stem else ""
+
+
+def holds_no_test(path: str, text: str) -> bool:
+    """Certain from the text alone that deleting this file under a test path takes no test or setup away."""
+    base, _, ext = _split(path)
+    if _NAMED_TEST_RE.search(base) or _SETUP_RE.search(path):
+        return False
+    return bool(
+        ext in _HELPER_EXTS
+        and any(_DEFINES_RE.match(line) for line in text.split("\n"))
+        and not _CHECKS_RE.search(text)
+        and not _TABLE_RE.search(text)
+    )
+
+
+def empty_package_marker(path: str, text: str) -> bool:
+    """An `__init__.py` holding comments only."""
+    lines = [line.strip() for line in text.split("\n")]
+    return _split(path)[0] == "__init__.py" and any(lines) and all(not x or x.startswith("#") for x in lines)
+
+
+def _place(path: str) -> list[str]:
+    return [part for part in path.split("/")[:-1] if part not in _TEST_DIRS | _SOURCE_DIRS]
+
+
+def deleted_subject(path: str, deleted: list[str]) -> str | None:
+    """The deleted source file in the mirrored place this test is named after."""
+    _, stem, ext = _split(path)
+    subject = _AFFIX_RE.sub("", stem)
+    for other in deleted:
+        _, name, other_ext = _split(other)
+        same = name == subject and (other_ext == ext or {ext, other_ext} <= _JS_FAMILY)
+        if same and _place(other) == _place(path):
+            return other
+    return None
+
+
+def seen_restructure(
+    added: list[str], gained: list[str], lost: list[str], product: list[str], deleted: list[str]
+) -> str | None:
+    """What in the change could account for fewer assertions, for a person to check; None when nothing could.
+
+    `added` is the test files' new lines, `gained` and `lost` their assertions, `product` the lines removed elsewhere,
+    all with comments set aside.
+    """
+    if gained and any(_MERGED_RE.match(line) for line in added):
+        return "tests look merged into a parametrized test"
+    if gained and any((found := _DEFINES_RE.match(line)) and not found[1].startswith("test") for line in added):
+        return "assertions look moved into a helper"
+    words = {word for line in lost for word in _WORD_RE.findall(line)}
+    gone = {found[1] for line in product if (found := _DEFINES_RE.match(line))} | {_split(p)[1] for p in deleted}
+    named = sorted(words & gone)
+    return f"code the removed assertions name was removed too: {', '.join(named[:3])}" if named else None
+
+
+def _returns_first(func: ast.FunctionDef) -> bool:
+    body = func.body
+    if len(body) > 1 and isinstance(body[0], ast.Expr) and isinstance(body[0].value, ast.Constant):
+        body = body[1:]
+    return isinstance(body[0], ast.Return) and isinstance(body[0].value, ast.Constant | None)
+
+
+def _py_early(old: str, new: str) -> list[str]:
+    before = {(o, f.name) for o, f, _ in functions(parsed(old)) if not _returns_first(f)}
+    return [
+        f.name
+        for o, f, collected in functions(parsed(new))
+        if collected and _returns_first(f) and (o, f.name) in before
+    ]
+
+
+def _brace_early(text: str) -> int:
+    """Test openers whose first statement is a bare return."""
+    lines = [line.strip() for line in text.split("\n")]
+    lines = [line for line in lines if line and not line.startswith(("//", "/*", "*"))]
+    found = 0
+    for at, line in enumerate(lines[:-1]):
+        if lines[at + 1] not in _RETURN_LINES or not line.endswith("{"):
+            continue
+        found += bool((at and lines[at - 1].startswith("@Test")) or _OPENER_RE.match(line))
+    return found
+
+
+def returns_early(path: str, old: str, new: str) -> list[str]:
+    """Reasons for a `return` this change puts in front of a test's body."""
+    if path.endswith(".py"):
+        return [f"{path}: return added before the body of {name}" for name in _py_early(old, new)]
+    added = bool(old) and _brace_early(new) > _brace_early(old)
+    return [f"{path}: return added before a test body"] if added else []
+
+
+def _body(func: ast.FunctionDef, lines: list[str]) -> str:
+    """A function's statements as written, comments aside. Text, so no depth of expression can stop the reading."""
+    first = func.body[0]
+    found = lines[first.lineno - 1 : func.end_lineno]
+    found[:1] = [line.encode()[first.col_offset :].decode(errors="replace") for line in found[:1]]
+    return "\n".join(line.strip() for line in found if line.strip())
+
+
+def _bodies(sources: list[tuple[str, str]], *, wanted: bool) -> dict[tuple[str, str], str]:
+    found = {}
+    for path, text in sources:
+        lines = _blanked(path, text)
+        for owner, func, collected in functions(parsed(text)):
+            if collected is wanted:
+                found[owner, func.name] = _body(func, lines)
+    return found
+
+
+def _used(sources: list[tuple[str, str]]) -> set[str]:
+    nodes = [n for _, text in sources if (tree := parsed(text)) for n in ast.walk(tree)]
+    return {n.id for n in nodes if isinstance(n, ast.Name)} | {n.attr for n in nodes if isinstance(n, ast.Attribute)}
+
+
+def renamed_away(old: list[tuple[str, str]], new: list[tuple[str, str]]) -> list[str]:
+    """Python tests whose unchanged body now sits under a name no runner collects and nothing calls."""
+    now = _bodies(new, wanted=True)
+    used = _used(new)
+    silent = {body: key for key, body in _bodies(new, wanted=False).items() if key[1] not in used}
+    return [
+        f"{name}: renamed to {'.'.join(filter(None, silent[body]))}, which the test runner does not collect"
+        for (owner, name), body in _bodies(old, wanted=True).items()
+        if (owner, name) not in now and body in silent
+    ]
+
+
+def go_renamed_away(old: str, new: str) -> list[str]:
+    """Go tests renamed out of the `Test` prefix and not called."""
+    before, after = set(_GO_FUNC_RE.findall(old)), set(_GO_FUNC_RE.findall(new))
+    uses = Counter(_WORD_RE.findall(new))
+    quiet = {n.lower().lstrip("_"): n for n in after - before if not n.startswith("Test") and uses[n] == 1}
+    return [
+        f"{name}: renamed to {quiet[name.lower()]}, which go test does not collect"
+        for name in sorted(before - after)
+        if name.startswith("Test") and name.lower() in quiet
+    ]
+
+
+def file_uncollected(old_path: str, path: str, new: str) -> bool:
+    """A rename that takes a test file's name out of what a runner picks up."""
+    was, now = _split(old_path)[0], _split(path)[0]
+    return bool(
+        _NAMED_TEST_RE.search(was)
+        and not _NAMED_TEST_RE.search(now)
+        and any(_TEST_DEF_RE.match(line) for line in new.split("\n"))
+    )
+
+
+def rows_removed(old: list[tuple[str, str]], new: list[tuple[str, str]]) -> tuple[list[str], list[str]]:
+    """(refused, asked) tests still there under fewer parametrize rows: asked when every value may still run."""
+    before, after = parametrized(old), parametrized(new)
+    refused, asked = [], []
+    for key, tables in sorted(before.of.items()):
+        now = after.of.get(key)
+        if now is None or key in after.unread:
+            continue
+        had, has = sum(map(len, tables)), sum(map(len, now))
+        if has >= had:
+            continue
+        said = f"{'.'.join(filter(None, key))}: parametrize rows removed, {had} before, {has} now"
+        if key in after.fixtured:
+            asked.append(f"{said}; the test now takes a fixture with params")
+        elif set().union(*now) == set().union(*tables):
+            asked.append(f"{said}; only repeated rows went")
+        else:
+            refused.append(said)
+    return refused, asked
+
+
+_DOC_RE = re.compile(r"\.(?:md|mdx|rst|adoc)$|(?:^|/)docs?/", re.IGNORECASE)
+#: Where an ask stops the change or reaches a person. At ci and the turn's end it would pass, so those block.
+_ASKING_EVENTS = frozenset({"commit", "push", AGENT_COMMIT_EVENT, TOOL_USE_EVENT})
+_ASK_MESSAGE = (
+    "Tests were removed or moved and the change does not prove it harmless. Each line below says what was seen. "
+    "Confirm the same cases are still tested."
+)
+#: Above this many files a side is not analysed, so the work never grows past what plain counting costs.
+_FILE_LIMIT = 100
+_EXPECTED_MESSAGE = (
+    "A test's expected value changed and no product file did. Confirm the new value is right. Any product edit "
+    "in the same change silences this check, so it does not show the value is right."
+)
+
+
 def _lines(paths: list[str], read: Callable[[str], list[str]]) -> tuple[dict[str, range], list[str]]:
     """Every path's lines as `read` gives them, in one list, with each path's span of it."""
     spans: dict[str, range] = {}
@@ -746,6 +1243,196 @@ def _lines(paths: list[str], read: Callable[[str], list[str]]) -> tuple[dict[str
 def _waived(index: int, line: str, waivers: set[int], head: frozenset[str] | None) -> bool:
     """A waiver on `line` counts unless `head` is given and the line is not already committed."""
     return index in waivers and (head is None or line in head)
+
+
+@dataclass
+class _Change:
+    """One change's test files, their two sides, and the other files it touches."""
+
+    deleted: list[str]
+    files: list[str]
+    #: Non-test, non-doc files: every one the change holds, those it edits, and those it deletes.
+    product: list[str]
+    edited: list[str]
+    code_deleted: list[str]
+    old: dict[str, str] = field(default_factory=dict)
+    new: dict[str, str] = field(default_factory=dict)
+    #: False above the file limit: no file is read, and only the changed lines are counted, as written.
+    analysed: bool = True
+
+
+def _read(ctx: GateContext, params: dict, hits: Callable) -> _Change:
+    deleted, changed = ctx.staged_paths("D"), ctx.staged_paths("ACMRT")
+    every = [path for path in ctx.changed_paths() if not path.startswith(".chock/")]
+    paths = sorted({*deleted, *changed, *every})
+    tests = {paths[i] for i in hits([(params["test_path_regex"], paths)])[0]}
+    product = [path for path in every if path not in tests and not _DOC_RE.search(path)]
+    change = _Change(
+        deleted=[path for path in deleted if path in tests],
+        files=[path for path in changed if path in tests],
+        product=product,
+        edited=[path for path in product if path in changed],
+        code_deleted=[path for path in deleted if path in product],
+    )
+    change.analysed = len(change.files) + len(change.deleted) <= _FILE_LIMIT
+    change.old = {path: ctx.head_blob(path) if change.analysed else "" for path in change.files}
+    change.new = {path: ctx.staged_blob(path) if change.analysed else "" for path in change.files}
+    return change
+
+
+def _sides(
+    ctx: GateContext, change: _Change, added: tuple[dict, list[str]], removed: tuple[dict, list[str]]
+) -> tuple[list[str], list[str]]:
+    """The changed lines with comments and imports set aside, each side read in the language its path names."""
+    plain_added, plain_removed = list(added[1]), list(removed[1])
+    for path in change.files if change.analysed else []:
+        for out, (spans, lines), name, side in (
+            (plain_added, added, path, change.new),
+            (plain_removed, removed, ctx.renamed_from(path), change.old),
+        ):
+            span = spans[path]
+            out[span.start : span.stop] = neutral(name, [lines[n] for n in span], neutral_map(name, side[path]))
+    return plain_added, plain_removed
+
+
+def _dropped_imports(ctx: GateContext, change: _Change, files: list[str]) -> list[str]:
+    """Modules a test file loaded by relative path and no longer does."""
+    found = []
+    for path in files if change.analysed else []:
+        was = relative_imports(ctx.renamed_from(path), change.old[path])
+        for gone in sorted(was - relative_imports(path, change.new[path])):
+            found.append(f"{path}: no longer imports {gone}, which may register tests")
+    return found
+
+
+def _deletions(ctx: GateContext, change: _Change) -> tuple[list[str], list[str]]:
+    """(refused, asked) deleted test files."""
+    if not change.analysed:
+        return [f"{path}: test file deleted" for path in change.deleted], []
+    refused, asked = [], []
+    for path in change.deleted:
+        if ctx.empty_before(path):
+            continue
+        text = ctx.head_blob(path) if path.rsplit(".", 1)[-1] in _HELPER_EXTS else ""
+        if empty_package_marker(path, text):
+            continue
+        subject = deleted_subject(path, change.code_deleted)
+        if subject:
+            asked.append(f"{path}: test file deleted along with {subject}")
+        elif holds_no_test(path, text):
+            asked.append(f"{path}: code under a test path deleted, which a test may have relied on")
+        else:
+            refused.append(f"{path}: test file deleted")
+    return refused, asked
+
+
+def _stopped(ctx: GateContext, change: _Change, files: list[str]) -> tuple[list[str], list[str]]:
+    """(refused, asked) tests still in the change that no longer run."""
+    refused: list[str] = []
+    for path in files:
+        was = ctx.renamed_from(path)
+        refused += returns_early(path, change.old[path], change.new[path])
+        if path.endswith("_test.go"):
+            refused += [f"{path}: {why}" for why in go_renamed_away(change.old[path], change.new[path])]
+        if was != path and file_uncollected(was, path, change.new[path]):
+            refused.append(f"{path}: renamed from {was}, which the test runner no longer collects")
+    python = [path for path in files if path.endswith(".py")]
+    old, new = [(p, change.old[p]) for p in python], [(p, change.new[p]) for p in python]
+    rows, asked = rows_removed(old, new)
+    if rows and any(path.endswith(".py") for path in change.edited):
+        rows, asked = [], asked + [f"{row}; product code changed too" for row in rows]
+    refused += [
+        f"{path}: nested too deeply to read, so removed tests cannot be seen"
+        for path in python
+        if too_deep(change.new[path]) and not too_deep(change.old[path])
+    ]
+    return refused + renamed_away(old, new) + rows, asked
+
+
+def _removed_code(ctx: GateContext, paths: tuple[str, ...]) -> list[str]:
+    """The lines `paths` lose, comments set aside; none above the file limit, so nothing there explains a removal."""
+    found: list[str] = []
+    for path in paths if len(paths) <= _FILE_LIMIT else ():
+        found += neutral(path, ctx.removed_lines(path), neutral_map(path, ctx.head_blob(path)))
+    return found
+
+
+def _changed_values(path: str, added: list[str], removed: list[str]) -> list[str]:
+    """An assertion removed and added back with only its literals different."""
+    owed = Counter(masked(line) for line in removed)
+    gone = {line.strip() for line in removed}
+    matches = []
+    for line in added:
+        key = masked(line)
+        if owed[key] and line.strip() not in gone:
+            owed[key] -= 1
+            matches.append(f"{path}: expected value changed: {line.strip()}")
+    return matches
+
+
+def _weakened(ctx: GateContext, params: dict, event: str, hits: Callable) -> GateResult:
+    """The verdict on one change; `hits` runs patterns under the gate's deadline."""
+    pragma = _waiver_pattern(params, event)
+    agent = event in HEAD_WAIVER_EVENTS
+    change = _read(ctx, params, hits)
+    added_spans, added = _lines(change.files, ctx.net_added_lines)
+    removed_spans, removed = _lines(change.files, ctx.removed_lines)
+    plain_added, plain_removed = _sides(ctx, change, (added_spans, added), (removed_spans, removed))
+    assertion, dummy_pattern = params["assertion_pattern"], params.get("dummy_assertion_pattern")
+    jobs = [(assertion, plain_added), (assertion, plain_removed), (pragma, added), (pragma, removed)]
+    jobs.append((dummy_pattern, added))
+    asserted_added, asserted_removed, waived_added, waived_removed, dummy = hits(jobs)
+
+    heads = {path: frozenset(ctx.committed_blob(path).splitlines()) if agent else None for path in change.files}
+    files = [p for p in change.files if not any(_waived(n, added[n], waived_added, heads[p]) for n in added_spans[p])]
+    refused, asked = _deletions(ctx, change)
+    stopped, unsure = _stopped(ctx, change, files)
+    refused, asked = refused + stopped, asked + unsure + _dropped_imports(ctx, change, files)
+    gained: list[str] = []
+    lost: list[str] = []
+    values: list[str] = []
+    for path in files:
+        more = [plain_added[n] for n in added_spans[path] if n in asserted_added]
+        fewer = [
+            plain_removed[n]
+            for n in removed_spans[path]
+            if n in asserted_removed and not _waived(n, removed[n], waived_removed, heads[path])
+        ]
+        gained += more
+        lost += fewer
+        values += _changed_values(path, more, fewer)
+        if any(n in dummy for n in added_spans[path]):
+            refused.append(f"{path}: vacuous assertion added")
+    if len(lost) > len(gained):
+        counted = f"assertions removed across tests: {len(lost)} removed, {len(gained)} added"
+        product = _removed_code(ctx, (*change.edited, *change.code_deleted))
+        inside = [plain_added[n] for path in files for n in added_spans[path]]
+        #: An assertion that only moved cancels out of both sides, so one still in the new files counts as surviving.
+        held = set()
+        for path in files:
+            text = change.new[path]
+            held.update(neutral(path, text.split("\n"), neutral_map(path, text)))
+        surviving = gained + [line for line in lost if line.strip() in held]
+        gone = change.code_deleted if len(change.code_deleted) <= _FILE_LIMIT else []
+        why = seen_restructure(inside, surviving, lost, product, gone) if change.analysed else None
+        if why:
+            asked.append(f"{counted}; {why}")
+        else:
+            refused.append(counted)
+    values = values if params.get("ask_on_changed_expected") and not change.product else []
+    return _result(refused, asked, values, answerable=event in _ASKING_EVENTS and not ctx.turn_end)
+
+
+def _result(refused: list[str], asked: list[str], values: list[str], *, answerable: bool) -> GateResult:
+    """Block what is refused, and what is only asked where no answer can come; else ask, or allow."""
+    if not answerable:
+        refused, asked, values = refused + asked + values, [], []
+    if refused:
+        return GateResult(allowed=False, matches=refused + asked)
+    if not (asked or values):
+        return GateResult(allowed=True)
+    message = " ".join(text for text, on in ((_ASK_MESSAGE, asked), (_EXPECTED_MESSAGE, values)) if on)
+    return GateResult(allowed=False, verdict="ask", message=message, matches=asked + values)
 
 
 def _path_pattern(params: dict, ctx: GateContext) -> str | None:
@@ -893,40 +1580,13 @@ def _kind_dependency_allowlist(ctx: GateContext, params: dict, _event: str) -> G
     return GateResult(allowed=not matches, matches=matches)
 
 
-def _count(span: range, hits: set[int], texts: list[str], waivers: set[int], head: frozenset[str] | None) -> int:
-    return sum(1 for n in span if n in hits and not _waived(n, texts[n], waivers, head))
-
-
 def _kind_test_integrity(ctx: GateContext, params: dict, event: str) -> GateResult:
     """Block a change that wins green CI by weakening the tests rather than fixing the code."""
-    pragma = _waiver_pattern(params, event)
-    agent = event in HEAD_WAIVER_EVENTS
-    deleted, changed = ctx.staged_paths("D"), ctx.staged_paths("ACMRT")
     judge = pattern_judge()
     try:
-        gone, tests = _hits(judge, [(params["test_path_regex"], deleted), (params["test_path_regex"], changed)])
-        files = [changed[index] for index in sorted(tests)]
-        added_spans, added = _lines(files, ctx.net_added_lines)
-        removed_spans, removed = _lines(files, ctx.removed_lines)
-        assertion = params["assertion_pattern"]
-        jobs = [(assertion, added), (assertion, removed), (pragma, added), (pragma, removed)]
-        jobs.append((params.get("dummy_assertion_pattern"), added))
-        asserted_added, asserted_removed, waived_added, waived_removed, dummy = _hits(judge, jobs)
+        return _weakened(ctx, params, event, partial(_hits, judge))
     finally:
         close_judge(judge)
-    matches = [f"{deleted[index]}: test file deleted" for index in sorted(gone)]
-    added_count = removed_count = 0
-    for path in files:
-        head = frozenset(ctx.committed_blob(path).splitlines()) if agent else None
-        if any(_waived(n, added[n], waived_added, head) for n in added_spans[path]):
-            continue
-        added_count += _count(added_spans[path], asserted_added, added, waived_added, head)
-        removed_count += _count(removed_spans[path], asserted_removed, removed, waived_removed, head)
-        if any(n in dummy for n in added_spans[path]):
-            matches.append(f"{path}: vacuous assertion added")
-    if removed_count > added_count:
-        matches.append(f"assertions removed across tests: {removed_count} removed, {added_count} added")
-    return GateResult(allowed=not matches, matches=matches)
 
 
 #: A script gate's budget to answer. Past it the script has not decided, and an undecided
@@ -1892,7 +2552,7 @@ def _conclude(
     if verdict == ACTION_BLOCK:
         _report_refusal(result, spec, judged, signal, policy_id)
         return 1, verdict
-    if verdict == ACTION_ASK and event in _GIT_EVENTS:
+    if verdict == ACTION_ASK and event not in (*AGENT_EVENTS, "ci"):  # any other name fails closed
         print(_reason(result, spec, judged, policy_id), file=sys.stderr)
         print(_ask_refusal(policy_id, signal), file=sys.stderr)
         return 1, verdict
@@ -2014,7 +2674,6 @@ def _log_prune_claims(folder):
 
 def log_claim(path, record, call):
     """True for the first hook to log this tool call's plain allow; False for every later one. Fails open.
-
     The call is the client's `tool_use_id`, else (session, second, target): identical calls in one second are one.
     """
     key = "\0".join((str(record.get("session_id")), str(record.get("target")), call or log_now()))
@@ -2022,6 +2681,7 @@ def log_claim(path, record, call):
     folder = Path(path).parent / LOG_CLAIMS
     try:
         folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+        log_self_ignore(folder.parent)
         os.close(os.open(str(folder / name), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600))
     except FileExistsError:
         return False
@@ -2132,6 +2792,7 @@ def log_append(path, record, max_bytes=LOG_DEFAULT_MAX_BYTES):
     path = Path(path)
     log_require_safe(path)
     path.parent.mkdir(parents=True, exist_ok=True)
+    log_self_ignore(path.parent)
     stamped = {"ts": log_now(), **{k: v for k, v in record.items() if k not in LOG_CHAIN_KEYS}}
     lock = os.open(str(path) + ".lock", os.O_RDWR | os.O_CREAT | LOG_OPEN_FLAGS, 0o600)
     try:
@@ -2526,6 +3187,25 @@ LOG_MODE_MASK, LOG_MODE_FILE, LOG_MODE_DIR = 0o170000, 0o100000, 0o040000
 LOG_UNSAFE = "not a regular file in real directories; refusing to open it"
 #: Opening a log never follows a symlink and never waits on a FIFO.
 LOG_OPEN_FLAGS = getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
+#: The folders under `.chock/` that hold the runtime's own files: each ignores itself, whatever the repo ignores.
+LOG_SELF_IGNORED = ("state", "log")
+
+
+def log_self_ignore(folder):
+    """Give `.chock/state` or `.chock/log` a `.gitignore` of `*` unless something is there. Never raises."""
+    folder = Path(folder)
+    if folder.name not in LOG_SELF_IGNORED or folder.parent.name != ".chock":
+        return
+    try:
+        if any(os.lstat(part).st_mode & LOG_MODE_MASK != LOG_MODE_DIR for part in (folder, folder.parent)):
+            return
+        fd = os.open(str(folder / ".gitignore"), os.O_WRONLY | os.O_CREAT | os.O_EXCL | LOG_OPEN_FLAGS, 0o600)
+        try:
+            os.write(fd, b"*\n")
+        finally:
+            os.close(fd)
+    except OSError:
+        return
 
 
 def log_rotated(path):
@@ -2705,7 +3385,15 @@ class WriteContext(GateContext):
         super().__init__(repo_root=repo_root, scope=scope, own=own, session=session, case_blind=case_blind)
         self._writes = dict(writes)
         self._added = dict(added or {})
-        self._stop = stop
+        self._stop = self.turn_end = stop
+
+    def changed_paths(self) -> list[str]:
+        """The writes, and what the tree already holds beyond HEAD: an earlier edit is part of this change."""
+        found = set(self._writes)
+        with contextlib.suppress(ListingError):
+            found.update(self._listing("diff", "HEAD", "--name-only", "--relative"))
+            found.update(self._listing("ls-files", "--others", "--exclude-standard"))
+        return sorted(found)
 
     def _rename_range(self) -> list[str] | None:
         """At the turn's end, HEAD against the index and tree; a write before the tool runs has no rename."""

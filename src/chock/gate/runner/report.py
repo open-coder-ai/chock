@@ -23,7 +23,7 @@ from .constants import (
 )
 from .context import GateResult
 
-# >>> gate.py 15
+# >>> gate.py 20
 #: One sentence that tells the reader to write a `chock: allow` waiver: an agent's waiver is never honoured.
 _WAIVER_SENTENCE_RE = re.compile(r"(?:(?<=\.\s)|^)(?:(?!\.\s)[^\n])*?chock: allow(?:(?!\.\s)[^\n])*\.?", re.MULTILINE)
 _AGENT_WAIVER_HINT = "If this must stay, ask a person to review it; an agent cannot add the waiver."
