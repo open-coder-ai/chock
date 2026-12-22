@@ -24,10 +24,10 @@ from .budget import (
     isolated_child,
     judge_patterns,
     pattern_judge,
-    run_tree,
     time_left,
 )
 from .gate_outcome import ask_reason
+from .pool import child_run
 from .session_log import (
     session_for,
     session_outcome,
@@ -101,7 +101,7 @@ def _tool_call_script(spec, root, payload, deadline=None):
     deadline = engine_deadline() if deadline is None else deadline
     argv, env = isolated_child([sys.executable, str(script)])
     try:
-        proc = run_tree(
+        proc = child_run(
             argv,
             input=json.dumps(payload),
             capture_output=True,

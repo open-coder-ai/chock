@@ -13,11 +13,12 @@ import re
 from pathlib import Path
 from typing import Any
 
-from chock.gate import runtime_bundle
+from chock.gate import pool, runtime_bundle
 from chock.guardrails import plugin as guardrails
 from chock.hooks import launch, multi_wiring
 from chock.hooks.multi_wiring import Carrier
 from chock.plugin.store import SCRIPTS_TEMPLATE
+from chock.resources import package_data_dir
 
 SCRIPTS_DIR = "scripts"
 _MEMBER_FLAG = re.compile(r" --member (\S+)")
@@ -62,8 +63,12 @@ def _rooted_paths(argv: list[str]) -> tuple[str, list[str]] | None:
     return (roots.pop(), out) if len(roots) == 1 else None
 
 
+def _worker_source() -> str:
+    return package_data_dir("chock.gate").joinpath("pool_worker.py").read_text(encoding="utf-8")
+
+
 def _carrier_for(
-    agent: str, package: dict[str, str], shared: set[str], bundle: str | None
+    agent: str, package: dict[str, str], shared: set[str], bundle: str | None, own_process: frozenset[str]
 ) -> Any:  # a function (entry) -> Carrier | None
     marker = SCRIPTS_TEMPLATE.format(name=f"{agent}.py")
 
@@ -88,7 +93,10 @@ def _carrier_for(
             head, member = _bundle_head(head, _MEMBER_FLAG.search(head), agent, bundle)
         else:
             member = None
-        return Carrier(entry, command, rooted[1], head, quoted, files, rooted[0], member)
+        pooled = bundle is not None and member not in own_process
+        if pooled:
+            files = {**files, pool.WORKER_PATH: hashlib.sha256(_worker_source().encode("utf-8")).hexdigest()}
+        return Carrier(entry, command, rooted[1], head, quoted, files, rooted[0], member, pooled)
 
     return carry
 
@@ -112,7 +120,12 @@ def _shared(agent: str) -> set[str]:
 
 
 def fold_files(
-    files: dict[Path, str], hooks_rel: Path | str, agent: str, *, bundle: str | None = None
+    files: dict[Path, str],
+    hooks_rel: Path | str,
+    agent: str,
+    *,
+    bundle: str | None = None,
+    own_process: frozenset[str] = frozenset(),
 ) -> dict[Path, str]:
     """`files` with the hooks document at `hooks_rel` folded to one entry per (event, matcher), the indexes added.
 
@@ -128,13 +141,15 @@ def fold_files(
     def sink(rel: str, body: bytes) -> None:
         made[Path(rel)] = body.decode("utf-8")
 
-    carry = _carrier_for(agent, package, _shared(agent), bundle)
+    carry = _carrier_for(agent, package, _shared(agent), bundle, own_process)
     folded = _walk(agent, doc, "hooks", carry, sink)
     if not made:
         return files
     out = dict(files)
     out[hooks_path] = json.dumps(folded, indent=2) + "\n"
     out.update(made)
+    if bundle is not None:
+        out[Path(pool.WORKER_PATH)] = _worker_source()
     return out
 
 

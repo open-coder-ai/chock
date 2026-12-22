@@ -113,6 +113,7 @@ class Carrier(NamedTuple):
     files: dict[str, str]
     root: str | None = None  # a plugin's root text, as its commands carry it; None in a repo
     member: str | None = None
+    pool: bool = False
 
 
 class _Group:
@@ -228,6 +229,7 @@ def _fold(repo_root: Path, vendor: str, event: str, group: _Group, how: tuple[An
     first = group.carriers[0]
     members = [{"argv": c.argv, "files": c.files, "timeout": MEMBER_SECONDS} for c in group.carriers]
     members = [m | ({"member": c.member} if c.member else {}) for m, c in zip(members, group.carriers, strict=True)]
+    members = [m | ({"pool": True} if c.pool else {}) for m, c in zip(members, group.carriers, strict=True)]
     body = _index_bytes(members)
     pin = hashlib.sha256(body).hexdigest()
     slug = hashlib.sha256(_signature(first.entry, first.command).encode("utf-8")).hexdigest()[:8]

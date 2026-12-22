@@ -276,5 +276,8 @@ def merged_files(  # noqa: PLR0913 -- a bundle's build keeps its claim and its f
     if hooks:
         files[hooks_rel] = json.dumps(hooks, indent=2) + "\n"
         if folded:
-            files = multi_plugin.fold_files(files, hooks_rel, client.agent, bundle=bundle["id"])
+            own_process = frozenset(bundle.get("own_process") or ())
+            files = multi_plugin.fold_files(
+                files, hooks_rel, client.agent, bundle=bundle["id"], own_process=own_process
+            )
     return dict(sorted(_with_licence(files, bundle, members).items()))

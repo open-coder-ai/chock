@@ -112,12 +112,18 @@ def _chock_multi(event, pinned, context):
     off = off_from_argv(sys.argv[1:])
     members = [member for member in members if member.get("member") not in off]
     record, said = {}, []
-    verdicts = run_members(
-        members,
-        lambda argv: _chock_member_verdict(_chock_copy.deepcopy(event), record, argv),
-        can_ask=context["can_ask"],
-        said=said,
-    )
+    pooled = {id(member["argv"]) for member in members if member.get("pool") is True}
+    pool = open_pool(_chock_Path(named or ".") / WORKER_PATH) if pooled else None
+
+    def judge(argv):
+        POOL_ROUTE.set(pool if id(argv) in pooled else None)
+        return _chock_member_verdict(_chock_copy.deepcopy(event), record, argv)
+
+    try:
+        verdicts = run_members(members, judge, can_ask=context["can_ask"], said=said)
+    finally:
+        if pool is not None:
+            close_pool(pool)
     kill_live_trees()
     for text in said:
         _report(text)

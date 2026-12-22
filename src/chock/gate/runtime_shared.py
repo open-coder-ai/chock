@@ -21,6 +21,7 @@ from . import (
     outside_repo,
     patch_apply,
     patch_image,
+    pool,
     prompt_submit_gate,
     repo_names,
     repo_stop,
@@ -140,6 +141,7 @@ def _extract(module) -> str:
 #: The modules every handler carries, in order: each may use the names of those before it.
 _HANDLER_MODULES = (
     budget,
+    pool,
     chain,
     journal,
     halt,

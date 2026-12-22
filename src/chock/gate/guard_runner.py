@@ -18,9 +18,9 @@ from .budget import (
     isolated_child,
     last_state,
     python_free_env,
-    run_tree,
     time_left,
 )
+from .pool import child_run
 from .runner.journal import log_write
 
 GUARD_VIOLATION = 1
@@ -206,7 +206,7 @@ def run_guard_detailed(guard: Path, command: str, tool: str = "", *, can_ask: bo
             env[ARGV_FALLBACK_ENV] = "1"
         env.update({} if can_ask is None else {CAN_ASK_ENV: "1" if can_ask else "0"})
         argv, env = _guard_start(interpreter, guard, args, env)
-        proc = run_tree(
+        proc = child_run(
             argv,
             capture_output=True,
             text=True,
