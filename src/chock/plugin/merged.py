@@ -79,6 +79,17 @@ def mismatches(plugins: list[Plugin]) -> list[str]:
     return found
 
 
+def consistent(repo_root: Path) -> list[Plugin]:
+    """The plugins to build (none without a membership file), refused when the deprecation notices contradict it."""
+    plugins = load(repo_root)
+    if plugins is None:
+        return []
+    if wrong := mismatches(plugins):
+        msg = "the deprecation notices and the membership file disagree:\n  " + "\n  ".join(wrong)
+        raise MembershipError(msg)
+    return plugins
+
+
 def members(repo_root: Path, plugin: Plugin) -> list[Member]:
     """Each id of `plugin` from anywhere in the catalog, not only the folder the per-policy build packages."""
     found = []

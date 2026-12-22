@@ -189,8 +189,7 @@ def test_the_index_and_repo_files_list_the_merged_plugins_first(repo: Path, tmp_
 
 def test_the_real_notices_agree_with_the_catalog_membership_names() -> None:
     """The ids chock-catalog's membership file lists, as of its schema 1: every notice's turn-on target is in it."""
-    chock = """  # noqa: SIM905 -- the ids read as the file lists them
-    scan-secretsblock-secret-store-reads protect-test-integrity block-no-verify protect-main-branch
+    chock = """scan-secrets block-secret-store-reads protect-test-integrity block-no-verify protect-main-branch
     protect-ci-workflows pin-github-actions block-destructive-commands protect-agent-config agent-devenv-autoexec
     verify-dependency-exists lockfile-integrity compromised-package-ioc registry-config package-lifecycle-scripts
     block-unpinned-agent-components agent-permissions-scan block-invisible-unicode protect-commit-privacy

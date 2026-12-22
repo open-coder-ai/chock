@@ -167,13 +167,9 @@ def main(argv: list[str] | None = None) -> int:
     plugins: list[merged.Plugin] = []
     if args.out_dir is not None and not args.policies:
         try:
-            plugins = merged.load(repo_root) or []
-            wrong = merged.mismatches(plugins) if plugins else []
+            plugins = merged.consistent(repo_root)
         except merged.MembershipError as exc:
             error(str(exc))
-            return 2
-        if wrong:
-            error("the deprecation notices and the membership file disagree:\n  " + "\n  ".join(wrong))
             return 2
 
     differences: list[str] = []
