@@ -3,31 +3,18 @@
 from __future__ import annotations
 
 import argparse
-import json
 import os
-import stat
 import sys
-import tempfile
 from pathlib import Path
 
 from chock.guardrails import choice, legacy, toggle
 from chock.guardrails.installed import Installed, chosen, installed, older
+from chock.guardrails.keep import keep_current
 from chock.guardrails.plugin import PROTECT_ID
+from chock.guardrails.writer import RESET, current, honours_records, record, refuse_unvouched, scope_path, write
 from chock.stop_common import person_only_refused
 
 EXIT_USAGE = 2
-RESET = "chock bundle status --adopt --reset"
-
-
-def _scope_path(scope: str | None) -> tuple[Path, str]:
-    root = toggle.repo_root(Path.cwd())
-    scope = scope or (toggle.REPO if root else toggle.USER)
-    if scope == toggle.USER:
-        return toggle.user_path(), scope
-    if root is None:
-        msg = "--scope repo needs a repository here; run it inside one, or use --scope user"
-        raise SystemExit(msg)
-    return root / toggle.FILENAME, scope
 
 
 def _bundle_for(policy_id: str, given: str | None, bundles: list[Installed]) -> str:
@@ -48,55 +35,6 @@ def _bundle_for(policy_id: str, given: str | None, bundles: list[Installed]) -> 
     raise SystemExit(msg)
 
 
-def _current(path: Path, root: Path | None) -> dict[str, dict[str, str]]:
-    """The file's toggles before the change; a link, a folder or an invalid file is refused, never overwritten.
-
-    A deleted repository file is rebuilt from the `on` entries HEAD holds, so committing the change removes no other.
-    """
-    if not os.path.lexists(path):
-        try:
-            head = choice.seed(root) if root else {}
-        except (choice.GitError, toggle.ToggleError) as exc:
-            msg = f"what is committed cannot be read, so nothing is written: {exc}"
-            raise SystemExit(msg) from exc
-        return {b: {m: s for m, s in members.items() if s == toggle.ON} for b, members in head.items()}
-    if path.is_symlink() or not path.is_file():
-        msg = f"{path} is a link or not a regular file; replace it with a plain file first"
-        raise SystemExit(msg)
-    try:
-        return toggle.read(path)
-    except toggle.ToggleError as exc:
-        msg = f"{path} is invalid: {exc}. Fix it, or run `{RESET}` to rewrite it empty."
-        raise SystemExit(msg) from exc
-
-
-def _atomic(path: Path, text: str) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    mode = stat.S_IMODE(path.stat().st_mode) if path.exists() else None
-    fd, tmp = tempfile.mkstemp(prefix=f".{path.name}-", dir=path.parent)
-    with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as fh:
-        fh.write(text)
-    if mode is not None:
-        os.chmod(tmp, mode)
-    Path(tmp).replace(path)
-
-
-def record(path: Path) -> None:
-    """Record the sha256 of the toggle file as it now is, or drop the record when there is no file."""
-    now = toggle.digest(path)
-    if now is None:
-        toggle.record_path(path).unlink(missing_ok=True)
-    else:
-        _atomic(toggle.record_path(path), now + "\n")
-        choice.self_ignore(toggle.record_path(path).parent)
-
-
-def _write(path: Path, toggles: dict[str, dict[str, str]]) -> None:
-    document = {"version": toggle.VERSION, "bundles": toggles}
-    _atomic(path, json.dumps(document, indent=2, sort_keys=True) + "\n")
-    record(path)
-
-
 def switch(policy_id: str, state: str, bundle: str | None, scope: str | None) -> int:
     """Set one member's state in the toggle file of `scope`."""
     if not toggle.NAME_RE.fullmatch(policy_id):
@@ -107,20 +45,15 @@ def switch(policy_id: str, state: str, bundle: str | None, scope: str | None) ->
         raise SystemExit(msg)
     bundles = installed()
     name = _bundle_for(policy_id, bundle, bundles)
-    path, scope = _scope_path(scope)
-    strict = older(bundles)
-    why = toggle.drift(path) if strict else None
-    if why == toggle.DELETED and (path == toggle.user_path() or legacy.handed_to_user() is None):
-        why = None  # a deletion that only tightens: the record written below replaces the stale one
-    if why and (why == toggle.DELETED or toggle.has_off(path) or not path.is_file()):
-        # Recording this file would vouch, for an older plugin, for an `off` nobody showed.
-        msg = f"{path}: {why}. Review it, then run `chock bundle status --adopt` before switching anything."
-        raise SystemExit(msg)
+    path, scope = scope_path(scope)
+    strict = honours_records(bundles)
+    if strict:
+        refuse_unvouched(path)
     try:
         with choice.locked(path.parent / "state"):  # the add-only helper takes the same lock
-            toggles = _current(path, toggle.repo_root(Path.cwd()) if scope == toggle.REPO else None)
+            toggles = current(path, toggle.repo_root(Path.cwd()) if scope == toggle.REPO else None)
             toggles.setdefault(name, {})[policy_id] = state
-            _write(path, toggles)
+            write(path, toggles)
     except choice.LockedError as exc:
         raise SystemExit(str(exc)) from exc
     print(f"{policy_id} in {name} is now {state} at {scope} scope ({path}).")
@@ -163,7 +96,7 @@ def _unadoptable(path: Path) -> str | None:
 def _reset(path: Path) -> None:
     """Rewrite `path` as a valid file with no entry, and record it."""
     path.unlink(missing_ok=True)
-    _write(path, {})
+    write(path, {})
     print(f"{path}: reset to an empty file (no member is named on or off).")
 
 
@@ -235,6 +168,15 @@ def _choice_header() -> None:
             print(f"  warning: {path}: HEAD's copy still turns on what it names until the deletion is committed")
 
 
+def _state(item: Installed, found: choice.Choice | None, toggles: dict, policy_id: str) -> str:
+    """What the member's own hooks would do here."""
+    if item.damaged:
+        return toggle.ON
+    if found is None:
+        return legacy.state(toggles, item.name, policy_id)
+    return toggle.ON if policy_id in found.on else toggle.OFF
+
+
 def status() -> int:
     """Every installed chock bundle, each member's state where you stand, and its label."""
     bundles = installed()
@@ -247,15 +189,16 @@ def status() -> int:
         print("No chock bundle is installed in any client's default folder.")
     for item in bundles:
         print(f"\n{item.name} ({item.client}, {item.folder})")
+        if item.damaged:
+            print("  warning: the install marker is damaged, so every guardrail is on; run `chock install` again")
+        elif item.upgraded:
+            print(toggle.UPGRADED)
         width = max((len(i) for i, _ in item.members), default=0)
-        found = chosen(item) if item.off_by_default else None
+        found = chosen(item) if item.off_by_default and not item.damaged else None
         for line in found.bad if found else []:
             print(f"  warning: {line}: the recommended set and whatever HEAD holds are on")
         for policy_id, label in item.members:
-            if found is None:
-                state = legacy.state(toggles, item.name, policy_id)
-            else:
-                state = toggle.ON if policy_id in found.on else toggle.OFF
+            state = _state(item, found, toggles, policy_id)
             mark = " (recommended)" if policy_id in item.recommended else ""
             print(f"  {policy_id:{width}}  {state:3}  {label}{mark}")
     print(f"\n{PROTECT_ID} is built into every bundle and always on.")
@@ -263,12 +206,31 @@ def status() -> int:
     return 0
 
 
+def _on_or_off(args: argparse.Namespace) -> int:
+    keeping = getattr(args, "keep_current", False)
+    if keeping == (args.policy_id is not None):
+        msg = "name one policy id" + (", or use --keep-current" if args.action == toggle.ON else "")
+        raise SystemExit(msg)
+    if keeping and args.scope:
+        msg = "--keep-current writes your own file only, so it takes no --scope"
+        raise SystemExit(msg)
+    if keeping:
+        return keep_current(args.bundle)
+    return switch(args.policy_id, args.action, args.bundle, args.scope)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="chock bundle", description="Switch a member of an installed bundle.")
     sub = parser.add_subparsers(dest="action", required=True)
     for state in toggle.STATES:
         one = sub.add_parser(state, help=f"switch one policy {state}")
-        one.add_argument("policy_id")
+        one.add_argument("policy_id", nargs="?" if state == toggle.ON else None)
+        if state == toggle.ON:
+            one.add_argument(
+                "--keep-current",
+                action="store_true",
+                help="for a plugin rebuilt over a 1.4 one: write what is on now as on, then follow only what is written",
+            )
         one.add_argument("--bundle", help="bundle.name; needed when the policy is in several bundles")
         one.add_argument("--scope", choices=(toggle.REPO, toggle.USER), help="default: repo inside one, else user")
     shown = sub.add_parser("status", help="every installed bundle, each member's state and label")
@@ -286,7 +248,7 @@ def main(argv: list[str] | None = None) -> int:
             if args.reset and not args.adopt:
                 parser.error("--reset needs --adopt")
             return adopt(reset=args.reset) if args.adopt else status()
-        return switch(args.policy_id, args.action, args.bundle, args.scope)
+        return _on_or_off(args)
     except SystemExit as exc:
         if isinstance(exc.code, str):
             print(f"chock bundle: {exc.code}", file=sys.stderr)

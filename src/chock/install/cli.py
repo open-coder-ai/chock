@@ -13,7 +13,8 @@ from pathlib import Path
 from typing import Any
 
 from chock.compile.compiler import _load_manifest
-from chock.install import claude_plugin, local, package, place, resolve, selection, steps, trust, warnings
+from chock.guardrails import choice
+from chock.install import claude_plugin, local, package, place, resolve, selection, steps, trust, upgrade, warnings
 from chock.plugin.bundle_build import Member
 from chock.scaffold.add import IntegrityError
 from chock.scaffold.pin import PinError, fetch_catalog
@@ -142,6 +143,10 @@ def install(chosen: dict[str, Any], dest: Path, options: Options) -> tuple[list[
         if package.client(client_id)["layout"] == place.MARKETPLACE:
             place.migrate_legacy(dest)
         record = package.marker(chosen, accepted)
+        record[package.MARKER_KEY][upgrade.DEFAULT_KEY] = choice.OFF_BY_DEFAULT
+        if on := upgrade.kept(target, [m.id for m in members]):
+            record[package.MARKER_KEY]["upgraded"] = on
+            lines.append(upgrade.NOTE)
         package.replace(target, package.stage(members, repo_root, record, version, target))
         place.write_marketplace(client_id, dest, options.marketplace)
     return labels, lines
