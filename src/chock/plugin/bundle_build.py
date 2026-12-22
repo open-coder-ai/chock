@@ -91,6 +91,8 @@ def member_grades(
     return out
 
 
+#: A member list says what each does once on; this says none is until someone chooses it.
+OFF_UNTIL_CHOSEN = "Every member is off until a settings file turns it on."
 #: Devin's own docs call plugin hooks best-effort and fail-open, so no member line may say it "refuses" flatly.
 _QUALIFIER = {"devin": "best-effort, and a hook error lets the action through: "}
 
@@ -100,7 +102,7 @@ def _describe(client: Client, bundle: dict[str, Any], packages: list, note: str)
     qualifier = _QUALIFIER.get(client.package_agent, "")
     lines = [(m.id, what if g == bundle_grade.ADVISORY else f"{qualifier}{what}") for m, _f, g, what in packages]
     text = bundles.bundle_description(bundle["description"], lines)
-    return f"{text} {note}".strip(), min(grade for _m, _f, grade, _w in packages)
+    return f"{text} {OFF_UNTIL_CHOSEN} {note}".strip(), min(grade for _m, _f, grade, _w in packages)
 
 
 def _weakest_flags(packages: list, grade: int, hooks_rel: Path) -> tuple[bool, bool, bool]:
@@ -266,7 +268,8 @@ def merged_files(  # noqa: PLR0913 -- a bundle's build keeps its claim and its f
         hooks = _merge_into(hooks, hook_dir.store_timeout(client.own_layout, beat) if client.own_layout else beat)
     stop = stop_check.plugin_doc(client.agent, hooks, generic=client.generic)  # `chock stop`: every tool, never toggled
     hooks = _merge_into(hooks, hook_dir.store_timeout(client.own_layout, stop) if client.own_layout else stop)
-    for rel, content in guardrails.files(bundle["id"], _rows(client, bundle, packages), skill_rel).items():
+    recommended = frozenset(bundle.get("recommended") or ())
+    for rel, content in guardrails.files(bundle["id"], _rows(client, bundle, packages), skill_rel, recommended).items():
         _place(files, rel, content)
     if manifest_rel is not None:
         manifest = _bundle_manifest(client, bundle, packages, carries_hooks=bool(hooks))

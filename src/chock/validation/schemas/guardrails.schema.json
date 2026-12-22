@@ -2,7 +2,7 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "$id": "https://open-coder-ai.github.io/chock/schemas/v0/guardrails.schema.json",
   "title": "chock guardrails toggle file",
-  "description": ".chock/guardrails.json (repo scope) or ~/.chock/guardrails.json (user scope): which members of an installed chock bundle are switched off. An absent entry is on. On and off only, never a pattern or a rule. A file that does not match this schema switches nothing off. Written only by `chock bundle on|off`.",
+  "description": ".chock/guardrails.json (repo scope) or ~/.chock/guardrails.json (user scope): which members of an installed chock bundle are on. A member is off unless a file says `on`; the two files are added together. A plugin built before this read an absent entry as on. On and off only, never a pattern or a rule. A file that does not match this schema turns on the plugin's recommended set. Written by `chock bundle on|off`, the plugin's add-only helper, or by hand.",
   "type": "object",
   "additionalProperties": false,
   "required": ["version", "bundles"],

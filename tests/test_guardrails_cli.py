@@ -10,7 +10,7 @@ import pytest
 from conftest import init_repo
 from guardrails_support import commit_toggles
 
-from chock.guardrails import cli, toggle
+from chock.guardrails import cli, legacy, toggle
 from chock.guardrails.plugin import MEMBERS
 from chock.install import package, place
 
@@ -64,6 +64,11 @@ def test_off_then_on_round_trips_at_repo_scope(repo: Path, capsys: pytest.Captur
     toggle.parse((repo / toggle.FILENAME).read_text(encoding="utf-8"))
 
 
+def test_the_record_leaves_the_state_folder_ignoring_itself(repo: Path) -> None:
+    assert cli.main(["on", P]) == 0
+    assert (repo / ".chock/state/.gitignore").read_text(encoding="utf-8") == "*\n"
+
+
 def test_off_ends_with_the_commit_and_next_session_line_at_repo_scope_only(
     repo: Path, home: Path, capsys: pytest.CaptureFixture
 ) -> None:
@@ -81,11 +86,11 @@ def test_status_shows_an_uncommitted_off_as_on_until_committed(repo: Path, capsy
     capsys.readouterr()
     assert cli.main(["status"]) == 0
     out = capsys.readouterr().out
-    assert re.search(rf"{P} +on ", out) and toggle.UNCOMMITTED in out
+    assert re.search(rf"{P} +on ", out) and legacy.UNCOMMITTED in out
     commit_toggles(repo)
     assert cli.main(["status"]) == 0
     out = capsys.readouterr().out
-    assert re.search(rf"{P} +off ", out) and toggle.UNCOMMITTED not in out
+    assert re.search(rf"{P} +off ", out) and legacy.UNCOMMITTED not in out
 
 
 def test_status_at_user_scope_needs_no_commit(
@@ -98,7 +103,7 @@ def test_status_at_user_scope_needs_no_commit(
     capsys.readouterr()
     assert cli.main(["status"]) == 0
     out = capsys.readouterr().out
-    assert re.search(rf"{P} +off ", out) and toggle.UNCOMMITTED not in out
+    assert re.search(rf"{P} +off ", out) and legacy.UNCOMMITTED not in out
 
 
 def test_user_scope_writes_the_home_file_and_says_the_repo_governs(
@@ -201,7 +206,7 @@ def test_reset_only_rewrites_invalid_files_and_never_switches_off(
     assert not path.is_symlink() and _doc(path) == {"version": 1, "bundles": {}}
     assert (tmp_path / "target.json").read_text(encoding="utf-8") == "{}"
     assert _doc(user)["bundles"][B] == {P: "off", Q: "off"} and toggle.drift(user) is None
-    assert toggle.load(repo)[2] == {}
+    assert legacy.load(repo)[2] == {}
 
 
 def test_reset_leaves_a_folder_alone(repo: Path, capsys: pytest.CaptureFixture) -> None:
@@ -218,18 +223,18 @@ def test_reset_needs_adopt_and_adopt_still_takes_a_valid_file(repo: Path) -> Non
     path.write_text(json.dumps({"version": 1, "bundles": {B: {P: "off"}}}), encoding="utf-8")
     assert cli.main(["status", "--adopt"]) == 0
     commit_toggles(repo)
-    assert toggle.drift(path) is None and toggle.load(repo)[2] == {B: {P: "off"}}
+    assert toggle.drift(path) is None and legacy.load(repo)[2] == {B: {P: "off"}}
 
 
 def test_an_off_only_in_the_working_file_stays_on_until_committed(repo: Path) -> None:
     """A record the agent can rewrite is not proof a person wrote the file: HEAD's copy is."""
     assert cli.main(["off", P]) == 0
-    _path, _scope, toggles, warning = toggle.load(repo)
-    assert toggle.state(toggles, B, P) == toggle.ON and P in warning and "committed" in warning
+    _path, _scope, toggles, warning = legacy.load(repo)
+    assert legacy.state(toggles, B, P) == toggle.ON and P in warning and "committed" in warning
     commit_toggles(repo)
-    assert toggle.load(repo)[2] == {B: {P: "off"}}
+    assert legacy.load(repo)[2] == {B: {P: "off"}}
     path = repo / toggle.FILENAME
     forged = {"version": 1, "bundles": {B: {P: "off", Q: "off"}}}
     path.write_text(json.dumps(forged), encoding="utf-8")
     cli.record(path)
-    assert toggle.load(repo)[2] == {B: {P: "off"}}
+    assert legacy.load(repo)[2] == {B: {P: "off"}}

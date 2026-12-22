@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import subprocess
 from pathlib import Path
 
@@ -14,14 +15,70 @@ _LOG_PARTS = ("log", "gate-events.jsonl")
 _GIT_SECONDS = 5
 
 
-def head_text(root: Path, name: str) -> str | None:
-    """`name` as HEAD of the repository at `root` holds it; None when HEAD has no such file or git fails."""
-    argv = ["git", "-C", str(root), "show", f"HEAD:{name}"]
+class GitError(RuntimeError):
+    """git could not say what HEAD holds: not the same as HEAD not holding it."""
+
+
+def _git(root: Path, *args: str) -> subprocess.CompletedProcess:
+    argv = ["git", "-C", str(root), *args]
     try:
-        proc = subprocess.run(argv, capture_output=True, text=True, timeout=_GIT_SECONDS, check=False)  # noqa: S603
-    except (OSError, subprocess.SubprocessError):
+        return subprocess.run(argv, capture_output=True, timeout=_GIT_SECONDS, check=False)  # noqa: S603
+    except (OSError, subprocess.SubprocessError) as exc:
+        msg = f"git did not answer ({type(exc).__name__})"
+        raise GitError(msg) from exc
+
+
+def _failed(proc: subprocess.CompletedProcess) -> GitError:
+    return GitError(f"git failed: {proc.stderr.decode('utf-8', 'replace').strip()}")
+
+
+def _unborn(root: Path) -> bool:
+    """Whether HEAD names a branch that has no ref anywhere, loose or packed: there is no commit yet."""
+    head = _git(root, "symbolic-ref", "--quiet", "HEAD")
+    common = _git(root, "rev-parse", "--git-common-dir")
+    if head.returncode or common.returncode:
+        return False
+    ref = head.stdout.decode("utf-8", "surrogateescape").strip()
+    folder = root / common.stdout.decode("utf-8", "surrogateescape").strip()
+    if os.path.lexists(folder / ref):  # a ref that is there and does not resolve is broken
+        return False
+    try:
+        packed = (folder / "packed-refs").read_bytes()
+    except FileNotFoundError:
+        return True
+    except OSError:
+        return False
+    return f" {ref}\n".encode("utf-8", "surrogateescape") not in packed.replace(b"\r", b"")
+
+
+def head_blob(root: Path, name: str) -> bytes | None:
+    """`name` as HEAD of the repository at `root` holds it; None when HEAD's tree has no such path.
+
+    An object that is named but cannot be read is a GitError, not an absent file.
+    """
+    listed = _git(root, "ls-tree", "-z", "--full-tree", "HEAD", "--", name)
+    if listed.returncode:
+        if _unborn(root):
+            return None
+        raise _failed(listed)
+    if not listed.stdout:
         return None
-    return proc.stdout if proc.returncode == 0 else None
+    _mode, kind, oid = listed.stdout.split(b"\t", 1)[0].split()
+    if kind != b"blob":
+        return b""
+    shown = _git(root, "cat-file", "blob", oid.decode("ascii"))
+    if shown.returncode:
+        raise _failed(shown)
+    return shown.stdout
+
+
+def head_text(root: Path, name: str) -> str | None:
+    """`head_blob` as text for a caller that reads a failure, or a file that is not UTF-8, as no copy."""
+    try:
+        blob = head_blob(root, name)
+        return None if blob is None else blob.decode("utf-8")
+    except (GitError, UnicodeDecodeError):
+        return None
 
 
 def vouched(toggles: dict[str, dict[str, str]], head: dict[str, dict[str, str]]) -> tuple[dict, list[str]]:

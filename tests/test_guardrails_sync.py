@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 from conftest import init_repo
 
-from chock.guardrails import toggle
+from chock.guardrails import legacy, toggle
 from chock.guardrails.reviewed import record_reviewed
 from chock.lifecycle import sync_main
 
@@ -43,8 +43,8 @@ def clone(tmp_path: Path) -> Path:
 
 
 def _off(repo: Path) -> bool:
-    _path, _scope, toggles, _warning = toggle.load(repo)
-    return toggle.state(toggles, B, P) == toggle.OFF
+    _path, _scope, toggles, _warning = legacy.load(repo)
+    return legacy.state(toggles, B, P) == toggle.OFF
 
 
 def test_a_fresh_clone_ignores_the_file_until_synced_then_the_reviewed_toggles_apply(clone: Path) -> None:
@@ -59,7 +59,7 @@ def test_a_local_commit_not_on_the_remote_is_never_recorded(clone: Path, capsys:
     record_reviewed(clone)
     assert not toggle.record_path(clone / toggle.FILENAME).exists()
     assert "chock bundle status --adopt" in capsys.readouterr().out
-    _path, _scope, toggles, warning = toggle.load(clone)
+    _path, _scope, toggles, warning = legacy.load(clone)
     assert toggles == {} and toggle.DRIFTED in (warning or "")
 
 
