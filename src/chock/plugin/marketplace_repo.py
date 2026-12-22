@@ -5,6 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from chock.emit import write_generated
+from chock.plugin import deprecation
 from chock.plugin.catalog_page import _CATALOG_WORDS, _DEFAULT_CATALOG_WORDS, CATALOG_DOCS, _hooks_rel, _summary
 from chock.plugin.marketplace_core import DESCRIPTION, NEWLINE, collect_entries
 from chock.plugin.marketplace_devin import DEVIN_DESCRIPTION
@@ -25,7 +26,7 @@ def render_llms_txt(dist_root: Path, tree: str) -> str:
     lines = []
     enforcing = 0
     for entry in collect_entries(dist_root, tree):
-        has_hook = (dist_root / entry["source"] / hooks_rel).exists()
+        has_hook = deprecation.enforces(dist_root / entry["source"] / hooks_rel)
         enforcing += has_hook
         posture = words["row"] if has_hook else "advisory"
         name = entry["name"]

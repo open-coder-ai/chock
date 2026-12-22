@@ -23,7 +23,7 @@ from chock.plugin.claude import (
 from chock.plugin.cli import main as plugin_main
 
 GUARD_MANIFEST = {
-    "id": "block-destructive-commands",
+    "id": "acme-block-destructive-commands",
     "name": "Block Destructive Commands",
     "version": "0.0.1",
     "description": "Block rm -rf and friends before they run.",
@@ -37,7 +37,7 @@ GUARD_MANIFEST = {
 }
 
 RULE_MANIFEST = {
-    "id": "code-safety",
+    "id": "acme-code-safety",
     "name": "Code Safety Rule",
     "version": "0.0.1",
     "description": "Advisory rule with no gate.",
@@ -66,7 +66,7 @@ def policy(tmp_path: Path):
 
 def test_guard_policy_ships_hooks_adapter_and_guard(policy, tmp_path: Path) -> None:
     pack = policy(GUARD_MANIFEST, guard=True)
-    out = tmp_path / "dist" / "claude" / "block-destructive-commands"
+    out = tmp_path / "dist" / "claude" / "acme-block-destructive-commands"
     build_claude_plugin(pack, GUARD_MANIFEST, tmp_path, out)
 
     hooks = json.loads((out / "hooks" / "hooks.json").read_text(encoding="utf-8"))
@@ -76,7 +76,7 @@ def test_guard_policy_ships_hooks_adapter_and_guard(policy, tmp_path: Path) -> N
     assert "${CLAUDE_PLUGIN_ROOT}/scripts/claude_code.py" in command
     head = guarded_launch("${CLAUDE_PLUGIN_ROOT}/scripts/launch.sh") + '"${CLAUDE_PLUGIN_ROOT}/scripts/claude_code.py"'
     members = folded_members(command, head, lambda rel: (out / rel).read_text(encoding="utf-8"))
-    assert argvs(members) == [["--guard", "scripts/block-destructive-commands.sh"]]
+    assert argvs(members) == [["--guard", "scripts/acme-block-destructive-commands.sh"]]
 
 
 def test_adapter_and_guard_are_verbatim_copies(policy, tmp_path: Path) -> None:
@@ -87,7 +87,7 @@ def test_adapter_and_guard_are_verbatim_copies(policy, tmp_path: Path) -> None:
 
     source = runtime_bundle.render("claude_code")
     assert (out / "scripts" / "claude_code.py").read_text(encoding="utf-8") == source
-    assert (out / "scripts" / "block-destructive-commands.sh").read_text(encoding="utf-8") == GUARD_BODY
+    assert (out / "scripts" / "acme-block-destructive-commands.sh").read_text(encoding="utf-8") == GUARD_BODY
 
 
 def test_descriptions_state_the_fail_posture(policy, tmp_path: Path) -> None:
@@ -107,20 +107,20 @@ def test_rule_policy_gets_no_hooks_or_scripts(policy, tmp_path: Path) -> None:
     """A policy with no guard must not grow one in packaging."""
     pack = policy(RULE_MANIFEST)
     files = claude_plugin_files(pack, RULE_MANIFEST, tmp_path)
-    assert set(files) == {Path(".claude-plugin/plugin.json"), Path("skills/code-safety/SKILL.md")}
+    assert set(files) == {Path(".claude-plugin/plugin.json"), Path("skills/acme-code-safety/SKILL.md")}
 
 
 def test_advisory_skill_is_the_shared_builder_output(policy, tmp_path: Path) -> None:
     """A guardless policy's skill is the shared builder's output, unmodified."""
     pack = policy(RULE_MANIFEST)
     files = claude_plugin_files(pack, RULE_MANIFEST, tmp_path)
-    assert files[Path("skills/code-safety/SKILL.md")] == build_skill(pack, RULE_MANIFEST, tmp_path)
+    assert files[Path("skills/acme-code-safety/SKILL.md")] == build_skill(pack, RULE_MANIFEST, tmp_path)
 
 
 def test_enforcing_package_skill_does_not_call_itself_advisory(policy, tmp_path: Path) -> None:
     """The packaged skill must not contradict the hook shipped beside it."""
     pack = policy(GUARD_MANIFEST, guard=True)
-    skill = claude_plugin_files(pack, GUARD_MANIFEST, tmp_path)[Path("skills/block-destructive-commands/SKILL.md")]
+    skill = claude_plugin_files(pack, GUARD_MANIFEST, tmp_path)[Path("skills/acme-block-destructive-commands/SKILL.md")]
     assert "advisory: the client reading it has no mechanism to enforce it" not in skill
     assert "enforced in this client by a PreToolUse hook" in skill
     assert "`chock sync`" in skill, "repo-wide enforcement still has to be pointed at"
@@ -161,7 +161,7 @@ def test_cli_builds_a_distribution_tree(policy, tmp_path: Path) -> None:
     dist = tmp_path / "dist"
 
     assert plugin_main(["build", "--repo", str(tmp_path), "--format", "all", "--out-dir", str(dist)]) == 0
-    for plugin_id in ("block-destructive-commands", "code-safety"):
+    for plugin_id in ("acme-block-destructive-commands", "acme-code-safety"):
         claude_root = dist / "claude" / plugin_id
         assert (claude_root / ".claude-plugin" / "plugin.json").exists()
         assert (claude_root / "skills" / plugin_id / "SKILL.md").exists()
@@ -171,11 +171,11 @@ def test_cli_builds_a_distribution_tree(policy, tmp_path: Path) -> None:
         assert (generic_root / "plugin.json").exists()
         assert (generic_root / "skills" / plugin_id / "SKILL.md").exists()
         assert not (generic_root / "hooks").exists(), "the standard defines no hooks"
-    assert (dist / "claude" / "block-destructive-commands" / "hooks" / "hooks.json").exists()
-    assert not (dist / "claude" / "code-safety" / "hooks").exists()
+    assert (dist / "claude" / "acme-block-destructive-commands" / "hooks" / "hooks.json").exists()
+    assert not (dist / "claude" / "acme-code-safety" / "hooks").exists()
 
     assert plugin_main(["build", "--repo", str(tmp_path), "--format", "all", "--out-dir", str(dist), "--check"]) == 0
-    (dist / "agent-plugins" / "code-safety" / "plugin.json").write_text("{}", encoding="utf-8")
+    (dist / "agent-plugins" / "acme-code-safety" / "plugin.json").write_text("{}", encoding="utf-8")
     assert plugin_main(["build", "--repo", str(tmp_path), "--format", "all", "--out-dir", str(dist), "--check"]) == 1
 
 
@@ -186,7 +186,7 @@ def test_losing_a_guard_removes_its_hook(policy, tmp_path: Path) -> None:
     build_claude_plugin(pack, GUARD_MANIFEST, tmp_path, out)
     assert (out / "hooks" / "hooks.json").exists()
 
-    (pack / "implementations" / "block-destructive-commands.sh").unlink()
+    (pack / "implementations" / "acme-block-destructive-commands.sh").unlink()
     assert claude_plugin_differences(pack, GUARD_MANIFEST, tmp_path, out), "check reports the stale hook"
 
     build_claude_plugin(pack, GUARD_MANIFEST, tmp_path, out)
@@ -200,7 +200,7 @@ def test_check_reports_a_stale_hook_without_deleting_it(policy, tmp_path: Path) 
     pack = policy(GUARD_MANIFEST, guard=True)
     out = tmp_path / "out"
     build_claude_plugin(pack, GUARD_MANIFEST, tmp_path, out)
-    (pack / "implementations" / "block-destructive-commands.sh").unlink()
+    (pack / "implementations" / "acme-block-destructive-commands.sh").unlink()
 
     assert any("stale" in d for d in claude_plugin_differences(pack, GUARD_MANIFEST, tmp_path, out))
     assert (out / "hooks" / "hooks.json").exists(), "check must not delete what it reports"
@@ -212,22 +212,22 @@ def test_a_removed_policy_stops_being_published(policy, tmp_path: Path) -> None:
     bare = policy(RULE_MANIFEST)
     dist = tmp_path / "dist"
     assert plugin_main(["build", "--repo", str(tmp_path), "--format", "all", "--out-dir", str(dist)]) == 0
-    assert (dist / "claude" / "code-safety").is_dir()
+    assert (dist / "claude" / "acme-code-safety").is_dir()
 
     shutil.rmtree(bare)
     assert plugin_main(["build", "--repo", str(tmp_path), "--format", "all", "--out-dir", str(dist), "--check"]) == 1
 
     assert plugin_main(["build", "--repo", str(tmp_path), "--format", "all", "--out-dir", str(dist)]) == 0
-    assert not (dist / "claude" / "code-safety").exists()
-    assert not (dist / "agent-plugins" / "code-safety").exists()
-    assert (dist / "claude" / "block-destructive-commands").is_dir(), "the surviving policy is untouched"
+    assert not (dist / "claude" / "acme-code-safety").exists()
+    assert not (dist / "agent-plugins" / "acme-code-safety").exists()
+    assert (dist / "claude" / "acme-block-destructive-commands").is_dir(), "the surviving policy is untouched"
 
 
 def test_duplicate_policy_ids_are_refused(policy, tmp_path: Path, capsys) -> None:
     """Two folders declaring one id would package into one directory, the second winning."""
     policy(GUARD_MANIFEST, guard=True)
     twin = dict(RULE_MANIFEST)
-    twin["id"] = "block-destructive-commands"
+    twin["id"] = "acme-block-destructive-commands"
     pack = tmp_path / ".agents" / "policies" / "a-different-folder"
     pack.mkdir(parents=True)
     (pack / "manifest.yaml").write_text(yaml.safe_dump(twin), encoding="utf-8")

@@ -14,7 +14,7 @@ from chock.plugin.listing import ICON_REL, LICENSE_REL, icon_svg, license_text, 
 ROOT = Path(__file__).resolve().parents[1]
 
 MANIFEST = {
-    "id": "protect-main-branch",
+    "id": "acme-protect-main-branch",
     "name": "Protect Main Branch",
     "version": "0.0.1",
     "description": (
