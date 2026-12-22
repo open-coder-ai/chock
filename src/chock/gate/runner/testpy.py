@@ -14,16 +14,28 @@ _ANALYSIS_LIMIT = 200_000
 
 
 @lru_cache(maxsize=256)
-def parsed(text: str) -> ast.Module | None:
-    """The module, once per text; None when it is too large or the parser gives up."""
+def _parse(text: str) -> tuple[ast.Module | None, bool]:
+    """(module or None, whether it was nested too deeply to parse), once per text."""
     if len(text) > _ANALYSIS_LIMIT:
-        return None
+        return None, False
     try:
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
-            return ast.parse(text)
-    except (SyntaxError, ValueError, RecursionError, MemoryError):
-        return None
+            return ast.parse(text), False
+    except (SyntaxError, ValueError):
+        return None, False
+    except (RecursionError, MemoryError):
+        return None, True
+
+
+def parsed(text: str) -> ast.Module | None:
+    """The module; None when it is too large or the parser gives up."""
+    return _parse(text)[0]
+
+
+def too_deep(text: str) -> bool:
+    """Nested past what the parser reads."""
+    return _parse(text)[1]
 
 
 def functions(tree: ast.Module | None) -> Iterator[tuple[str, ast.FunctionDef, bool]]:

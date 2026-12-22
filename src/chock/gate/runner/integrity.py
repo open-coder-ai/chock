@@ -10,6 +10,7 @@ from dataclasses import dataclass, field
 from .actor import _waiver_pattern
 from .constants import AGENT_COMMIT_EVENT, HEAD_WAIVER_EVENTS, TOOL_USE_EVENT
 from .context import GateContext, GateResult
+from .testpy import too_deep
 from .testrules import (
     _HELPER_EXTS,
     deleted_subject,
@@ -152,6 +153,11 @@ def _stopped(ctx: GateContext, change: _Change, files: list[str]) -> tuple[list[
     rows, asked = rows_removed(old, new)
     if rows and any(path.endswith(".py") for path in change.edited):
         rows, asked = [], asked + [f"{row}; product code changed too" for row in rows]
+    refused += [
+        f"{path}: nested too deeply to read, so removed tests cannot be seen"
+        for path in python
+        if too_deep(change.new[path]) and not too_deep(change.old[path])
+    ]
     return refused + renamed_away(old, new) + rows, asked
 
 

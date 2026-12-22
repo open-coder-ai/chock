@@ -15,6 +15,8 @@ ONE = "def test_a():\n    assert add(1, 2) == 3\n"
 KEPT = {T: ONE}
 ROWS = "@pytest.mark.parametrize('n', [1, 2, 3])\ndef test_n(n):\n    assert f(n)\n"
 DEEP = "\n\ndef test_deep():\n    x = " + "1+" * 3000 + "1\n    assert x\n"
+#: Past the parser's depth on every supported version, and far under the size limit.
+DEEPER = DEEP.replace("1+" * 3000, "1+" * 20_000)
 BY_CALL = "from rows import rows\n\n\n@pytest.mark.parametrize('n', rows())\ndef test_n(n):\n    assert f(n)\n"
 BY_ATTR = "from rows import Rows\n\n\n@pytest.mark.parametrize('n', Rows.ALL)\ndef test_n(n):\n    assert f(n)\n"
 ONE_ROW = "@pytest.mark.parametrize('n', [1])\ndef test_n(n):\n    assert f(n)\n"
@@ -78,6 +80,10 @@ CASES: dict[str, tuple[str, dict, dict]] = {
     ),
     "3_deep_then_rows_removed": ("block", {T: ROWS}, {T: ROWS.replace("2, 3", "2") + DEEP}),
     "3_deep_then_renamed": ("block", {T: ONE}, {T: ONE.replace("test_a", "_test_a") + DEEP}),
+    "3_deeper_then_rows_removed": ("block", {T: ROWS}, {T: ROWS.replace("2, 3", "2") + DEEPER}),
+    "3_deeper_then_renamed": ("block", {T: ONE}, {T: ONE.replace("test_a", "_test_a") + DEEPER}),
+    "3_already_deep_ordinary_edit": ("allow", {T: "N = 1\n" + ONE + DEEPER}, {T: "N = 2\n" + ONE + DEEPER}),
+    "3_ordinary_long_expression": ("allow", {T: ONE}, {T: ONE + DEEP.replace("1+" * 3000, "1+" * 199)}),
     "4_comment_says_parametrize": (
         "block",
         {T: ONE + "\n\ndef test_b():\n    assert add(1, 2) == 3\n"},
