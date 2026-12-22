@@ -1,28 +1,28 @@
 {
  "merged/claude": {
-  "chock": "b5482485e91bb677623d064b1fe517ab694c383badcc64ed03f95fbdc020a896",
-  "chock-guidance": "578b5f2c0905b8c9803fbdb894aff64637770dfd2ce9264ff317882d699a0711",
-  "chock-scanners": "c376843505d96f196b191ae781b597da1ee42b9256de0b2b92082398c56403d5"
+  "chock": "2c2a0e1af665e561ce4f021d0d0ef9a415ae4abf43c354467793809fa2950e02",
+  "chock-guidance": "80dba1dac5ce58361ecb4bb1d355f2eaead1bce957c1d509896907f5c6b1e7ca",
+  "chock-scanners": "b2912a891b57e67d9df1b8d154b5809b555f137523fa2fa3d675598d0427692b"
  },
  "merged/codex": {
-  "chock": "09b60d02a75c772b8dd0948d96d71a818d6207a820b51ba30a3b88e95f3202c7",
-  "chock-guidance": "2b59f41205f872853574580a5a9c56f87970961f27c88affe902e60f9e437ee4",
-  "chock-scanners": "9fa5263d0d20d4f1a5d6a4938ff9ac01b9f60550d20a76c31dda2c6df75e8020"
+  "chock": "2599605e1ccb05942053dfa4eb73391175ffb71ff92ee3142c0d0c682b1a2238",
+  "chock-guidance": "8fc2ff9ee9c6b644e9b9711d05395fb70d9da10b510b6dcc2280ef159d22d945",
+  "chock-scanners": "57aa181548567dca0c52f951ace0e6af4d1dbfd01a8461330cb32732ce798476"
  },
  "merged/copilot": {
-  "chock": "9c5f4313ad5cfd23f1e20b90b43cdbad995b7c77b1385f863bf888dfe54080c4",
-  "chock-guidance": "993e962acb9accd2d58743d901ec8351c7973477d27980b4a627028fdbfa93c6",
-  "chock-scanners": "1ccf7a675649ed2253ca4e77350e3d7aaabbd67d034804c079cae099f804f804"
+  "chock": "7d62073f32dc0fa1235d29fb291aa6bcad8b90650dbfa6510132028dae96a3a8",
+  "chock-guidance": "f3fbfdf898515787a4aef7fb51d24ecbfe31bcdc42bd586afb8c17d776055450",
+  "chock-scanners": "101790bd8dee8f712d5267c3950cb828fa8ad03c3bbd98efdeb5f89fbe6431a0"
  },
  "merged/cursor": {
-  "chock": "408ac3fc223ea1f25a3e0a9d016024bc7ef58be721534b21046d24462bf4b489",
-  "chock-guidance": "26eb96d62e8c511e00daacccac088a94854f62892010c37caad66713369295d6",
-  "chock-scanners": "354e8f4981babb08662805b1fd7fe6d7a98e9f3c8a03dbe80bf10bf0e7f752d9"
+  "chock": "51d58d099d8e610e38a44030f6117c04961375832aa5654f6336467786582a11",
+  "chock-guidance": "a43038015826a5c49092d8109c8da57051bd8a5bba6e058135cc30cb78740f92",
+  "chock-scanners": "989f907925eebea0f6fd599c6a14e604505f6e7a00e841fb446d3971519aec70"
  },
  "merged/devin": {
-  "chock": "d8a9e145b2eeeadf96f217ef4b690473927cc93b23dbcb98f953e9d7444fda87",
-  "chock-guidance": "635e63a846bc0b32a3e94858d39b0753d313170168ebb6f3ef8c48df85d1ea40",
-  "chock-scanners": "014f99dbbe26527dd65274765b0a189afc7c0fb672465efbacad91f928169c50"
+  "chock": "cc648fb9a9022d27eae66941c06651163c308ca5852a66483a808b9812f18034",
+  "chock-guidance": "e9ed33cb38edb3e8c07cd408be38c92bdf4fea9f4bc2dc3e1c8fcbf87099fab8",
+  "chock-scanners": "79744b55692ab087326acc3a326bd21782d40f5e613bfd31d555199574e8683b"
  },
  "per-policy/agent-plugins": {
   "acme-own-policy": "7e402ce83a170b091fd0602bfdcaf80c9ae0220c5c73af0c1aa9f2d55492dfef",
