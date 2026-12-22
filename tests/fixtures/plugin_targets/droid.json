@@ -6,13 +6,29 @@
     "scripts/chock-guardrails-protect/chock-guardrails-protect-gate.py",
     "scripts/chock-guardrails-protect/chock-guardrails-protect.py",
     "scripts/chock-guardrails-protect/chock_guardrails_protect/__init__.py",
+    "scripts/chock-guardrails-protect/chock_guardrails_protect/bounds.py",
+    "scripts/chock-guardrails-protect/chock_guardrails_protect/gitclean.py",
+    "scripts/chock-guardrails-protect/chock_guardrails_protect/helper.py",
+    "scripts/chock-guardrails-protect/chock_guardrails_protect/messages.py",
+    "scripts/chock-guardrails-protect/chock_guardrails_protect/more.py",
     "scripts/chock-guardrails-protect/chock_guardrails_protect/names.py",
+    "scripts/chock-guardrails-protect/chock_guardrails_protect/simple.py",
+    "scripts/chock-guardrails-protect/chock_guardrails_protect/switch.py",
+    "scripts/chock-guardrails-protect/chock_guardrails_protect/words.py",
     "scripts/chock-guardrails-protect/gate.json",
     "scripts/chock-guardrails-protect/gate.py",
     "scripts/chock-guardrails-protect/implementations/chock-guardrails-protect-gate.py",
     "scripts/chock-guardrails-protect/implementations/chock-guardrails-protect.py",
     "scripts/chock-guardrails-protect/implementations/chock_guardrails_protect/__init__.py",
+    "scripts/chock-guardrails-protect/implementations/chock_guardrails_protect/bounds.py",
+    "scripts/chock-guardrails-protect/implementations/chock_guardrails_protect/gitclean.py",
+    "scripts/chock-guardrails-protect/implementations/chock_guardrails_protect/helper.py",
+    "scripts/chock-guardrails-protect/implementations/chock_guardrails_protect/messages.py",
+    "scripts/chock-guardrails-protect/implementations/chock_guardrails_protect/more.py",
     "scripts/chock-guardrails-protect/implementations/chock_guardrails_protect/names.py",
+    "scripts/chock-guardrails-protect/implementations/chock_guardrails_protect/simple.py",
+    "scripts/chock-guardrails-protect/implementations/chock_guardrails_protect/switch.py",
+    "scripts/chock-guardrails-protect/implementations/chock_guardrails_protect/words.py",
     "scripts/chock_bundle.json",
     "scripts/chock_bundle.py",
     "scripts/chock_bundle_choice.py",
@@ -47,7 +63,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "git -c 'alias.chock-sh=!set -f; IFS=; test -f $1 || { echo chock: the plugin launcher is missing, so this call cannot be checked. Refusing. >&2; exit 2; }; sh' chock-sh \"${DROID_PLUGIN_ROOT}/scripts/launch.sh\" \"${DROID_PLUGIN_ROOT}/scripts/chock_bundle.py\" --bundle demo-bundle --members \"${DROID_PLUGIN_ROOT}/scripts/factory_droid.py\" --multi \"${DROID_PLUGIN_ROOT}/scripts/chock_index/PreToolUse-f8a1fdfc.json\" --index-sha256 b4bfa01435480446986bbea30be8e8f7db5bb0c7ef8d77a385abe06fe9f22a4d --root \"${DROID_PLUGIN_ROOT}\"",
+            "command": "git -c 'alias.chock-sh=!set -f; IFS=; test -f $1 || { echo chock: the plugin launcher is missing, so this call cannot be checked. Refusing. >&2; exit 2; }; sh' chock-sh \"${DROID_PLUGIN_ROOT}/scripts/launch.sh\" \"${DROID_PLUGIN_ROOT}/scripts/chock_bundle.py\" --bundle demo-bundle --members \"${DROID_PLUGIN_ROOT}/scripts/factory_droid.py\" --multi \"${DROID_PLUGIN_ROOT}/scripts/chock_index/PreToolUse-f8a1fdfc.json\" --index-sha256 33eeb052fd976fb61d2476192e3867478643e1355487efae00ab27fdd56d6190 --root \"${DROID_PLUGIN_ROOT}\"",
             "timeout": 45
           }
         ],
@@ -57,7 +73,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "git -c 'alias.chock-sh=!set -f; IFS=; test -f $1 || { echo chock: the plugin launcher is missing, so this call cannot be checked. Refusing. >&2; exit 2; }; sh' chock-sh \"${DROID_PLUGIN_ROOT}/scripts/launch.sh\" \"${DROID_PLUGIN_ROOT}/scripts/chock_bundle.py\" --bundle demo-bundle --members \"${DROID_PLUGIN_ROOT}/scripts/factory_droid.py\" --multi \"${DROID_PLUGIN_ROOT}/scripts/chock_index/PreToolUse-91dc9fe9.json\" --index-sha256 33ca68f12a93fb851819999992b8b31f20cfef4f1c7c895c31a165aa25c62a20 --root \"${DROID_PLUGIN_ROOT}\"",
+            "command": "git -c 'alias.chock-sh=!set -f; IFS=; test -f $1 || { echo chock: the plugin launcher is missing, so this call cannot be checked. Refusing. >&2; exit 2; }; sh' chock-sh \"${DROID_PLUGIN_ROOT}/scripts/launch.sh\" \"${DROID_PLUGIN_ROOT}/scripts/chock_bundle.py\" --bundle demo-bundle --members \"${DROID_PLUGIN_ROOT}/scripts/factory_droid.py\" --multi \"${DROID_PLUGIN_ROOT}/scripts/chock_index/PreToolUse-91dc9fe9.json\" --index-sha256 3fb486e1ba52a35058e47e03bdc1ca8123e067adac22b1c22bec6c6fd85bcd1e --root \"${DROID_PLUGIN_ROOT}\"",
             "timeout": 45
           }
         ],
