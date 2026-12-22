@@ -5,6 +5,7 @@ stand-alone package uses, and are only placed under the bundle -- skills stay un
 name, its scripts move under `scripts/<member>/`, its hook commands are re-pointed there and the
 hook documents are concatenated. The client's runtime and launcher are chock's own and identical
 in every member, so they are shared, and two members that disagree about a shared file are an error.
+Members' own `.py` files with the same bytes ship once too (`shared_copy`).
 """
 
 from __future__ import annotations
@@ -17,7 +18,7 @@ from typing import Any, Callable
 
 from chock.guardrails import plugin as guardrails
 from chock.hooks import heartbeat, stop_check
-from chock.plugin import bundle_grade, bundles, claude, hook_dir, multi_plugin
+from chock.plugin import bundle_grade, bundles, claude, hook_dir, multi_plugin, shared_copy
 from chock.plugin.clients import CLIENTS, Client
 from chock.plugin.listing import LICENSE_REL, license_text
 from chock.plugin.store import SCRIPTS_TEMPLATE
@@ -271,6 +272,7 @@ def merged_files(  # noqa: PLR0913 -- a bundle's build keeps its claim and its f
     recommended = frozenset(bundle.get("recommended") or ())
     for rel, content in guardrails.files(bundle["id"], _rows(client, bundle, packages), skill_rel, recommended).items():
         _place(files, rel, content)
+    files = shared_copy.share(files)  # before the hooks are folded: an index pins what each member ships
     if manifest_rel is not None:
         manifest = _bundle_manifest(client, bundle, packages, carries_hooks=bool(hooks))
         if not aggregate:
