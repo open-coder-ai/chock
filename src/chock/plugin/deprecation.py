@@ -25,6 +25,11 @@ def _data() -> dict[str, Any]:
     return json.loads((_DATA / "deprecation.json").read_text(encoding="utf-8"))
 
 
+def replacements() -> dict[str, list[str]]:
+    """{published policy id: [the new plugin, the policy to turn on there]} as the notices name them."""
+    return _data()["policies"]
+
+
 def _quoted(value: str) -> str:
     """`value` as a single-quoted sh word the script can splice into a JSON string unescaped."""
     if "'" in value or '"' in value or "\\" in value.replace("\\n", ""):
