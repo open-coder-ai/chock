@@ -42,7 +42,6 @@ STOP_PHASE = "stop"
 STOP_TURN_KEYS = ("turn_id", "generation_id")
 STOP_COUNT_KEY = "loop_count"
 STOP_DIGEST_CHARS = 16
-
 REENTRY_CLEAN = "clean"
 REENTRY_REFUSED = "refused"
 REENTRY_CAPPED = "cap-reached"

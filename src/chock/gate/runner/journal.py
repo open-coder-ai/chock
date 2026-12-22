@@ -13,13 +13,12 @@ from pathlib import Path
 from .chain import (
     LOG_CHAIN_KEYS,
     LOG_CHAIN_UNCHAINED,
-    LOG_MODE_DIR,
-    LOG_MODE_MASK,
     LOG_OPEN_FLAGS,
     log_chain_after,
     log_last_line,
     log_require_safe,
     log_rotated,
+    log_self_ignore,
     log_tail,
 )
 
@@ -64,25 +63,6 @@ _LOG_BYTES_RANGE = "a whole number from 65536 (64 KiB) to 1073741824 (1 GiB)"
 #: How long a writer waits for the chain's lock before it writes its line unchained; held for one read and one write.
 LOG_CHAIN_WAIT = 1.0
 _LOG_CHAIN_POLL = 0.0002
-#: The folders under `.chock/` that hold the runtime's own files: each ignores itself, whatever the repo ignores.
-LOG_SELF_IGNORED = ("state", "log")
-
-
-def log_self_ignore(folder):
-    """Give `.chock/state` or `.chock/log` a `.gitignore` of `*` unless something is there. Never raises."""
-    folder = Path(folder)
-    if folder.name not in LOG_SELF_IGNORED or folder.parent.name != ".chock":
-        return
-    try:
-        if any(os.lstat(part).st_mode & LOG_MODE_MASK != LOG_MODE_DIR for part in (folder, folder.parent)):
-            return
-        fd = os.open(str(folder / ".gitignore"), os.O_WRONLY | os.O_CREAT | os.O_EXCL | LOG_OPEN_FLAGS, 0o600)
-        try:
-            os.write(fd, b"*\n")
-        finally:
-            os.close(fd)
-    except OSError:
-        return
 
 
 def log_settings_read(path):
@@ -158,7 +138,6 @@ def _log_prune_claims(folder):
 
 def log_claim(path, record, call):
     """True for the first hook to log this tool call's plain allow; False for every later one. Fails open.
-
     The call is the client's `tool_use_id`, else (session, second, target): identical calls in one second are one.
     """
     key = "\0".join((str(record.get("session_id")), str(record.get("target")), call or log_now()))

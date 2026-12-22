@@ -23,6 +23,25 @@ LOG_MODE_MASK, LOG_MODE_FILE, LOG_MODE_DIR = 0o170000, 0o100000, 0o040000
 LOG_UNSAFE = "not a regular file in real directories; refusing to open it"
 #: Opening a log never follows a symlink and never waits on a FIFO.
 LOG_OPEN_FLAGS = getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
+#: The folders under `.chock/` that hold the runtime's own files: each ignores itself, whatever the repo ignores.
+LOG_SELF_IGNORED = ("state", "log")
+
+
+def log_self_ignore(folder):
+    """Give `.chock/state` or `.chock/log` a `.gitignore` of `*` unless something is there. Never raises."""
+    folder = Path(folder)
+    if folder.name not in LOG_SELF_IGNORED or folder.parent.name != ".chock":
+        return
+    try:
+        if any(os.lstat(part).st_mode & LOG_MODE_MASK != LOG_MODE_DIR for part in (folder, folder.parent)):
+            return
+        fd = os.open(str(folder / ".gitignore"), os.O_WRONLY | os.O_CREAT | os.O_EXCL | LOG_OPEN_FLAGS, 0o600)
+        try:
+            os.write(fd, b"*\n")
+        finally:
+            os.close(fd)
+    except OSError:
+        return
 
 
 def log_rotated(path):
