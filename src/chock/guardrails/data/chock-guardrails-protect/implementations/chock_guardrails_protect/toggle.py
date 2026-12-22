@@ -7,8 +7,8 @@ from pathlib import Path
 
 from . import deletes, gitcmds, switch, writes
 from .names import fold
-from .shell import readings, segments, split_redirects, unwrapped
-from .targets import MENTION, NAME, RECORD, SESSION, Place
+from .shell import basename, readings, segments, split_redirects, unwrapped
+from .targets import MENTION, NAME, PLUGIN, RECORD, SESSION, Place, in_plugin
 
 _NAMES = (NAME, RECORD, SESSION)
 #: git subcommands whose words are not themselves files to be written.
@@ -49,10 +49,20 @@ def _written(words: tuple[str, ...], place: Place) -> tuple[list[str], list[str]
     return any_kind, [*files, *writes.assigned(words)]
 
 
+def _inside_plugin(word: str, place: Place) -> bool:
+    return any(in_plugin(path) for path in place.paths(word))
+
+
+def _runs_plugin(words: tuple[str, ...], place: Place) -> bool:
+    """Whether a segment's command is itself a file of the plugin: the client runs those, an agent never does."""
+    name = unwrapped(words)[0]
+    return any(basename(w) == name and ("/" in w or "\\" in w) and _inside_plugin(w, place) for w in words)
+
+
 def _writes_protected(words: tuple[str, ...], place: Place, *, assemblable: bool) -> bool:
     """Whether a segment writes a protected path, or one only expansion can tell on a line that could make it."""
     found = _written(words, place)
-    if found is None:
+    if found is None or _runs_plugin(words, place):
         return True
     any_kind, files = found
     if assemblable and any(_EXPANDED.search(word) for word in [*any_kind, *files]):
@@ -89,6 +99,8 @@ def _walk_refused(command: str, place: Place) -> bool:
 def _view_refused(command: str, place: Place) -> bool:
     """`refuses` for one reading of the line."""
     if switch.refused(command) or deletes.refused(command, place) or _walk_refused(command, place):
+        return True
+    if PLUGIN and _runs_code(segments(command)) and any(_inside_plugin(t, place) for t in deletes.literals(command)):
         return True
     lowered = fold(command)
     named = bool(MENTION.search(command)) and any(n in lowered for n in _NAMES)

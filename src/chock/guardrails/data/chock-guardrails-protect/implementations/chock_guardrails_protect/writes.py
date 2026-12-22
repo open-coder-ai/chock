@@ -8,8 +8,11 @@ from .shell import ASSIGNMENT, READERS, command_of
 
 #: Copy or move and write only the destination (a move's sources are judged as deletes).
 _COPIERS = frozenset({"cp", "rsync", "install", "copy-item", "copy", "scp", "mv", "move-item", "move"})
-#: Can put a folder in place of `.chock`, or files inside it, through any argument.
-_PLACERS = frozenset({"ln", "unzip", "ditto"})
+#: Can put a folder or a file in place of `.chock` or its `state`, or files inside them, through any argument.
+_PLACERS = frozenset(
+    {"ln", "unzip", "ditto", "touch", "mkfifo", "mknod", "truncate", "tee", "new-item", "ni", "set-content",
+     "add-content", "out-file"}
+)  # fmt: skip
 #: Programs for which `-o` names an output file.
 _SHORT_O = frozenset({"sort", "curl", "yq", "shuf", "tree", "openssl", "pandoc"})
 _LONG_OUT = ("--output", "--out-file", "--output-file", "-destination")

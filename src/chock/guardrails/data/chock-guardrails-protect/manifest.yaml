@@ -10,10 +10,13 @@ description: >
   (chock.selection.json), which would accept custom code for a person, and its write to the decision log's
   settings (.chock/chock-log.json, ~/.chock/chock-log.json), raising or lowering. Also refuses deleting or moving a
   .chock or .chock/state folder, or a parent folder holding one, and `git clean` or `git stash -u` where a settings
-  file would be removed. Reads pass. A person changes the file with `chock bundle on|off`, and accepts custom code, in
-  their own shell. It reads command text and what exists on disk, never runs git, and is not a boundary. It misses:
+  file would be removed; putting a file where a .chock/state folder belongs; and, run from an installed plugin, an
+  agent's change to that plugin's folder or a run of its scripts. Reads pass. A person changes the file with
+  `chock bundle on|off`, and accepts custom code, in their own shell. It reads command text and what exists on disk, never runs git, and is not a boundary. It misses:
   `git reset --hard`, plain `git stash`, `git checkout .` and `git restore .` discarding an uncommitted change to a
-  tracked settings file (the turn-end check on a settings file changed during the session is the backstop); a name that
+  tracked settings file (the turn-end check on a settings file changed during the session is the backstop); a change
+  to the committed settings themselves by `git reset --hard <commit>`, `git switch --orphan`, `git symbolic-ref HEAD`
+  or `git replace`, which this guard does not judge; a name that
   code builds (character codes, base64, reversing, replacing) or reads from a file or the environment; a script written
   first and run later; a recursive delete of the filesystem root; and a settings folder deeper than the deleted folder
   itself that is neither above where the command runs nor in the home folder.

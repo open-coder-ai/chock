@@ -26,7 +26,8 @@ REFUSED = (
     "chock: an agent may not change .chock/guardrails.json or ~/.chock/guardrails.json (or their .chock/state "
     "record or session binding), the files that switch "
     "this bundle's guardrails on and off, nor delete or move a `.chock` or `.chock/state` folder, nor run "
-    "`chock bundle on|off` or `--adopt`. Reading is fine. To clean or stash untracked files, leave the folder "
+    "`chock bundle on|off` or `--adopt`, nor change or run anything in this plugin's own installed folder. "
+    "Reading is fine. To clean or stash untracked files, leave the folder "
     "out (`git clean -fd -e .chock`) or name the paths you mean. To switch a policy, show the person "
     "the exact `chock bundle on|off <policy-id>` command to run in their own shell, and wait."
 )
