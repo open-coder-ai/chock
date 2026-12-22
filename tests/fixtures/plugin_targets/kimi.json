@@ -33,6 +33,8 @@
     "scripts/chock_bundle_choice.py",
     "scripts/chock_bundle_log.py",
     "scripts/chock_bundle_memory.py",
+    "scripts/chock_bundle_start.json",
+    "scripts/chock_bundle_start.py",
     "scripts/chock_bundle_state.py",
     "scripts/chock_chain.py",
     "scripts/chock_index/hooks-55aaba09.json",
