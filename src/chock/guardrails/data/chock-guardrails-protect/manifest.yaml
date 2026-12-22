@@ -1,6 +1,6 @@
 id: chock-guardrails-protect
 name: "Guardrails toggle protection"
-version: "1.3.0"
+version: "1.3.1"
 description: >
   Built into every chock bundle and never switched off: refuses an agent's write to .chock/guardrails.json
   and ~/.chock/guardrails.json (and their record and the session binding, .chock/state/guardrails-session-*.json), the
@@ -25,8 +25,8 @@ description: >
   guardrail on. A person makes the other changes
   in their own shell. It reads command text and what exists on disk, runs nothing, and is not a boundary.
   A line over 50,000 characters or 2,000 commands, with a brace list in a word over 4,096 characters, or holding a
-  NUL byte, is refused unread. It is given the command only and runs in the folder the client starts hooks in, so a
-  folder the agent changed to on an earlier call is not known to it.
+  NUL byte, is refused unread. It is given the command only and runs in the folder the client's call names, else its
+  workspace root, else where the client starts hooks, so a folder the client does not report is not known to it.
   Known wrong refusals, accepted: on a line that names a settings file or .chock folder, almost any program that is
   not a plain reader, and any read behind a variable, redirection, loop, shell or interpreter; a name that is only
   text in a message the first rule reads as a command; a clean or stash limited to other paths on a line that is not

@@ -5,7 +5,9 @@ Cursor sends no `cwd` and spells a Windows root `/C:/x`. Measured live: Cursor 3
 
 from __future__ import annotations
 
-from pathlib import PurePosixPath, PureWindowsPath
+import os
+import shutil
+from pathlib import Path, PurePosixPath, PureWindowsPath
 
 _PARENT = ".."
 #: A Windows root is spelled with a drive (`C:`), which a POSIX root never is.
@@ -55,3 +57,35 @@ def workspace_root(event):
     roots = workspace_roots(event)
     path = getattr(event, "path", None)
     return next((root for root in roots if path and _holds(root, path)), roots[0] if roots else None)
+
+
+#: Startup files bash reads by path: a relative one would be read from the folder the guard moves to.
+_BASH_STARTUP = ("BASH_ENV", "ENV")
+
+
+def placed(interpreter, guard, env, folder):
+    """(interpreter, guard, env, cwd) to start a guard in `folder` with nothing picked out of that folder.
+
+    No folder, or an interpreter only a relative PATH entry holds, keeps the hook's own folder.
+    """
+    if folder is None:
+        return interpreter, guard, env, None
+    moved = {k: v for k, v in env.items() if k not in _BASH_STARTUP or os.path.isabs(v)}
+    if "PATH" in moved:
+        moved["PATH"] = os.pathsep.join(p for p in moved["PATH"].split(os.pathsep) if os.path.isabs(p))
+    if os.name == "nt":  # CreateProcess and `which` look in the current folder first without this
+        moved["NoDefaultCurrentDirectoryInExePath"] = "1"
+    found = shutil.which(interpreter, path=moved.get("PATH"))
+    if found is None:
+        return interpreter, guard, env, None
+    # abspath, not resolve: a guard reached through a link still finds the files beside the link.
+    return os.path.abspath(found), Path(os.path.abspath(guard)), moved, folder
+
+
+def command_folder(event):
+    """The folder a command runs in: the payload's own, else the workspace root; None when neither can be entered."""
+    for named in (getattr(event, "cwd", None), workspace_root(event)):
+        folder = _workspace_root(named) if isinstance(named, str) else ""
+        if os.path.isabs(folder) and os.path.isdir(folder) and os.access(folder, os.X_OK):
+            return folder
+    return None
