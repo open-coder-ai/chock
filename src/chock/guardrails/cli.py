@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import stat
 import sys
 import tempfile
 from pathlib import Path
@@ -71,9 +72,12 @@ def _current(path: Path, root: Path | None) -> dict[str, dict[str, str]]:
 
 def _atomic(path: Path, text: str) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
+    mode = stat.S_IMODE(path.stat().st_mode) if path.exists() else None
     fd, tmp = tempfile.mkstemp(prefix=f".{path.name}-", dir=path.parent)
     with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as fh:
         fh.write(text)
+    if mode is not None:
+        os.chmod(tmp, mode)
     Path(tmp).replace(path)
 
 
@@ -106,6 +110,8 @@ def switch(policy_id: str, state: str, bundle: str | None, scope: str | None) ->
     path, scope = _scope_path(scope)
     strict = older(bundles)
     why = toggle.drift(path) if strict else None
+    if why == toggle.DELETED and (path == toggle.user_path() or legacy.handed_to_user() is None):
+        why = None  # a deletion that only tightens: the record written below replaces the stale one
     if why and (why == toggle.DELETED or toggle.has_off(path) or not path.is_file()):
         # Recording this file would vouch, for an older plugin, for an `off` nobody showed.
         msg = f"{path}: {why}. Review it, then run `chock bundle status --adopt` before switching anything."
@@ -136,6 +142,7 @@ def _still_on(policy_id: str, name: str, bundles: list[Installed]) -> None:
     if not item:
         return
     print("Sessions already started, resumed ones included, keep it on until they end.")
+    print("A client that sends no session id remembers nothing: there an `off` in your own file counts at once.")
     if policy_id in chosen(item).on:
         print(f"note: {policy_id} is still on here: another choice file, or HEAD's copy, turns it on.")
 
@@ -198,7 +205,7 @@ def _drift_lines() -> None:
         if why == toggle.DELETED and path != toggle.user_path():
             why = legacy.handed_to_user() or why
         if why == toggle.DELETED:
-            print(f"note: {path}: {why}; every member is on, and the next turn end drops its record")
+            print(f"note: {path}: {why}; every member is on, and the next switch there drops its record")
         elif why:
             print(
                 f"warning: {path}: {why}; turn ends refuse until a person re-applies it or runs `chock bundle status --adopt`"

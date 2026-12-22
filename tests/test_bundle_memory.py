@@ -160,12 +160,12 @@ def test_the_turn_end_and_the_session_start_say_what_memory_holds(world: World) 
     assert f"only because this session saw it on earlier: {R}" in world.start("s1", source="resume")
 
 
-def test_a_second_start_without_a_session_id_keeps_what_the_first_saw(world: World) -> None:
-    world.write("user", choice(R, O))
+def test_a_start_without_a_session_id_leaves_nothing_for_another_repository(world: World, tmp_path: Path) -> None:
+    world.write("repo", choice(R, O))
     world.start("")
-    world.write("user", choice())
+    (world.repo / TOGGLE).unlink()
     world.start("")
-    assert world.on("") == ON_BOTH
+    assert world.on("") == set()
 
 
 def test_a_long_session_id_outside_ascii_is_still_remembered(world: World) -> None:

@@ -47,7 +47,13 @@ _BLOCKING_EXIT = 2  # the launcher's refusal too: the wrapper speaks no client's
 _BAD = "a choice file is invalid, so the recommended guardrails and whatever was already chosen are on: "
 _NO_LIST = "the plugin's member list cannot be read, so every guardrail is on"
 _NO_HEAD = "git could not read HEAD's copy, so what was committed may be missing: "
-_ALL_ON = ", so every guardrail is on"
+_ALL_ON = (
+    ": every guardrail is on because of it. Fix the folder's permissions, or delete that one file to clear this "
+    "session's memory"
+)
+_NO_ID = (
+    "chock: this client sends no session id, so nothing is remembered: a removal from your own file counts at once."
+)
 _KEPT = "sessions already started, resumed ones included, keep it on until they end"
 
 
@@ -91,10 +97,13 @@ def _removed(wheres: list[Path], session: str) -> list[str]:
     found = _found(wheres, members)
     lines = [*found.bad, *found.refused]
     try:
-        seen = memory.held(session, members.bundle)
-    except memory.NoteError as exc:
-        return [*lines, f"{exc}{_ALL_ON}"]
-    gone = sorted(seen & set(members.ids) - found.on)
+        seen = memory.held(session, members)
+    except memory.NoteError:
+        seen = set()  # `effective` says why
+    _on, trouble = memory.effective(found, members, session, fresh=False)
+    if trouble:
+        lines.append(f"{trouble}{_ALL_ON}")
+    gone = sorted(seen - found.on)
     return lines + ([f"no longer chosen: {', '.join(gone)}; {_KEPT}"] if gone else [])
 
 
@@ -170,7 +179,8 @@ def start(argv: list[str], payload: bytes) -> None:
             on, trouble = memory.effective(found, members, session, fresh=fresh)
         except Exception as exc:  # noqa: BLE001 -- the member checks keep every member on, and this says why
             return adapter.Decision.allow(context=f"chock: {_NO_LIST} ({type(exc).__name__}).")
-        return adapter.Decision.allow(context=notice(members, on, found, trouble))
+        said = notice(members, on, found, trouble)
+        return adapter.Decision.allow(context=f"{said}\n{_NO_ID}" if session == ts.SESSION_UNKNOWN else said)
 
     adapter.handle = handle
     sys.argv = list(argv)

@@ -7,8 +7,10 @@ the lock every writer of a choice file takes. What a session remembers is `memor
 from __future__ import annotations
 
 import contextlib
+import hashlib
 import json
 import os
+import platform
 import secrets
 import time
 from collections.abc import Iterator
@@ -27,8 +29,8 @@ MEMBERS_NAME = "chock_bundle.json"
 #: The member list's `default` in a plugin whose members are off until chosen; a list without it is an older plugin's.
 OFF_BY_DEFAULT = "off"
 LOCK = "guardrails-add.lock"
-#: A writer holds the lock for one read and one write, so an older lock, or one dated far ahead, was left behind.
-LOCK_STALE_SECONDS = 60
+#: For a lock with no live holder on this host: left behind once this old, or dated this far ahead.
+LOCK_STALE_SECONDS = 10 * 60
 _LOCK_TRIES = 20
 _LOCK_WAIT_MS = 50
 
@@ -174,7 +176,32 @@ def self_ignore(state: Path) -> None:
         out.write("*\n")
 
 
+def _host() -> str:
+    return hashlib.sha256(platform.node().encode("utf-8", "surrogatepass")).hexdigest()[:8]
+
+
+def _running(pid: int) -> bool:
+    if os.name == "nt":  # signal 0 is Ctrl-C there, so the process is opened instead
+        import ctypes  # noqa: PLC0415 -- Windows only
+
+        handle = ctypes.windll.kernel32.OpenProcess(0x1000, 0, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
+        if handle:
+            ctypes.windll.kernel32.CloseHandle(handle)
+        return bool(handle)
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except OSError:
+        return True
+    return True
+
+
 def _live(lock: Path) -> bool:
+    """Whether another writer may still hold `lock`, a `guardrails-add.lock.<host>.<pid>.<random>`."""
+    owner = lock.name[len(LOCK) + 1 :].split(".")
+    if len(owner) > 1 and owner[0] == _host() and owner[1].isdigit() and int(owner[1]) and _running(int(owner[1])):
+        return True
     try:
         return abs(time.time() - lock.stat().st_mtime) <= LOCK_STALE_SECONDS
     except OSError:
@@ -188,7 +215,7 @@ def _take(state: Path) -> Path:
     steps back: nothing is ever taken over.
     """
     for _ in range(_LOCK_TRIES):
-        mine = state / f"{LOCK}.{os.getpid()}.{secrets.token_hex(8)}"
+        mine = state / f"{LOCK}.{_host()}.{os.getpid()}.{secrets.token_hex(8)}"
         os.close(os.open(mine, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600))
         others = [state / name for name in os.listdir(state) if name.startswith(LOCK) and name != mine.name]
         if not any(map(_live, others)):

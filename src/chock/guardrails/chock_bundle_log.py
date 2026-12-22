@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import subprocess
 from pathlib import Path
 
@@ -31,6 +32,25 @@ def _failed(proc: subprocess.CompletedProcess) -> GitError:
     return GitError(f"git failed: {proc.stderr.decode('utf-8', 'replace').strip()}")
 
 
+def _unborn(root: Path) -> bool:
+    """Whether HEAD names a branch that has no ref anywhere, loose or packed: there is no commit yet."""
+    head = _git(root, "symbolic-ref", "--quiet", "HEAD")
+    common = _git(root, "rev-parse", "--git-common-dir")
+    if head.returncode or common.returncode:
+        return False
+    ref = head.stdout.decode("utf-8", "surrogateescape").strip()
+    folder = root / common.stdout.decode("utf-8", "surrogateescape").strip()
+    if os.path.lexists(folder / ref):  # a ref that is there and does not resolve is broken
+        return False
+    try:
+        packed = (folder / "packed-refs").read_bytes()
+    except FileNotFoundError:
+        return True
+    except OSError:
+        return False
+    return f" {ref}\n".encode("utf-8", "surrogateescape") not in packed.replace(b"\r", b"")
+
+
 def head_blob(root: Path, name: str) -> bytes | None:
     """`name` as HEAD of the repository at `root` holds it; None when HEAD's tree has no such path.
 
@@ -38,7 +58,7 @@ def head_blob(root: Path, name: str) -> bytes | None:
     """
     listed = _git(root, "ls-tree", "-z", "--full-tree", "HEAD", "--", name)
     if listed.returncode:
-        if _git(root, "rev-parse", "--verify", "--quiet", "HEAD").returncode == 1:  # no commit yet
+        if _unborn(root):
             return None
         raise _failed(listed)
     if not listed.stdout:
