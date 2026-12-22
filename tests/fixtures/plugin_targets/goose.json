@@ -15,7 +15,6 @@
     "scripts/chock_bundle.json",
     "scripts/chock_bundle.py",
     "scripts/chock_bundle_choice.py",
-    "scripts/chock_bundle_legacy.py",
     "scripts/chock_bundle_log.py",
     "scripts/chock_bundle_memory.py",
     "scripts/chock_bundle_state.py",

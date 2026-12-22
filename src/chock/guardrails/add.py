@@ -125,9 +125,9 @@ def _listed() -> choice.Listing:
     path = Path(__file__).with_name(choice.MEMBERS_NAME)
     members = choice.listing(path)
     older = _older_plugin(json.loads(path.read_text(encoding="utf-8")).get("plugin_folders", []))
-    if older or not members.off_by_default:
+    if older:
         msg = (
-            f"an older chock plugin ({older or 'this one'}) would refuse a file this helper wrote, so turn it on "
+            f"an older chock plugin ({older}) would refuse a file this helper wrote, so turn it on "
             "with `chock bundle on <policy-id>` instead"
         )
         raise RefusedError(msg)

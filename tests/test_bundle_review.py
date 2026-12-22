@@ -162,15 +162,16 @@ def test_the_helper_refuses_beside_an_older_plugin(world: World) -> None:
     assert not world.path("user").exists()
 
 
-def test_a_member_list_without_a_default_keeps_every_member_on(world: World) -> None:
+def test_a_member_list_without_a_default_is_damaged_and_keeps_every_member_on(world: World) -> None:
     listing = world.plugin / MEMBERS
     listed = json.loads(listing.read_text(encoding="utf-8"))
     del listed["default"]
     listing.write_text(json.dumps(listed), encoding="utf-8")
-    assert world.on("s1") == ON_BOTH
-    path = world.write("user", choice(off=(O,)))
-    cli.record(path)
-    assert world.on("s2") == {R}
+    cli.record(world.write("user", choice(off=(O,))))
+    assert world.on("s1") == ON_BOTH, "a recorded off switches nothing: there are no older rules in this plugin"
+    assert "member list is damaged" in world.start("s1")
+    assert not world.stop_refused("s1")
+    assert not _notes(world)
 
 
 # --- D: the helper ---

@@ -26,7 +26,7 @@ except ImportError:
 
 FILENAME = ".chock/guardrails.json"
 MEMBERS_NAME = "chock_bundle.json"
-#: The member list's `default` in a plugin whose members are off until chosen; a list without it is an older plugin's.
+#: The member list's `default` in a plugin whose members are off until chosen; an installed list without it is older.
 OFF_BY_DEFAULT = "off"
 LOCK = "guardrails-add.lock"
 #: For a lock with no live holder on this host: left behind once this old, or dated this far ahead.
@@ -45,7 +45,6 @@ class Listing(NamedTuple):
     bundle: str
     ids: tuple[str, ...]
     recommended: tuple[str, ...]
-    off_by_default: bool = True
 
 
 class Choice(NamedTuple):
@@ -62,20 +61,21 @@ class Choice(NamedTuple):
     #: Why HEAD could not be read, and the members on for this call only because of it.
     failed: tuple[str, ...] = ()
     forced: frozenset[str] = frozenset()
-    #: What a turn end refuses under the older rules: a file nobody vouched for.
-    refused: tuple[str, ...] = ()
 
 
 def listing(path: Path) -> Listing:
-    """The member list at `path`; raises on anything it cannot read, so the caller keeps every member on."""
+    """The member list at `path`; raises on one it cannot read or that is damaged, so every member stays on."""
     doc = json.loads(path.read_text(encoding="utf-8"))
+    if doc.get("default") != OFF_BY_DEFAULT:  # every list this code ships beside says so
+        msg = "the member list does not say its members are off by default"
+        raise ValueError(msg)
     members = doc["members"]
     ids = tuple(m["id"] for m in members)
     if not ids or not all(isinstance(i, str) for i in ids):
         msg = "the member list names no member"
         raise ValueError(msg)
     marked = tuple(m["id"] for m in members if m.get("recommended") is True)
-    return Listing(str(doc["bundle"]), ids, marked, doc.get("default") == OFF_BY_DEFAULT)
+    return Listing(str(doc["bundle"]), ids, marked)
 
 
 def user_path() -> Path:

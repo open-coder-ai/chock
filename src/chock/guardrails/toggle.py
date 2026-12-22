@@ -19,12 +19,11 @@ from pathlib import Path
 
 try:  # beside this wrapper in a merged plugin; inside the chock package everywhere else
     import chock_bundle_choice as choice
-    import chock_bundle_legacy as legacy
     import chock_bundle_memory as memory
     import chock_bundle_state as ts
     from chock_bundle_log import log_off
 except ImportError:
-    from chock.guardrails import choice, legacy, memory
+    from chock.guardrails import choice, memory
     from chock.guardrails import toggle_state as ts
     from chock.guardrails.chock_bundle_log import log_off
 
@@ -45,7 +44,7 @@ SOURCE_COMPACT = "compact"
 _VERDICT_DENY = "deny"
 _BLOCKING_EXIT = 2  # the launcher's refusal too: the wrapper speaks no client's dialect
 _BAD = "a choice file is invalid, so the recommended guardrails and whatever was already chosen are on: "
-_NO_LIST = "the plugin's member list cannot be read, so every guardrail is on"
+_NO_LIST = "the plugin's member list is damaged or cannot be read, so every guardrail is on"
 _NO_HEAD = "git could not read HEAD's copy, so what was committed may be missing: "
 _ALL_ON = (
     ": every guardrail is on because of it. Fix the folder's permissions, or delete that one file to clear this "
@@ -59,10 +58,6 @@ _KEPT = "sessions already started, resumed ones included, keep it on until they 
 
 def _members() -> choice.Listing:
     return choice.listing(Path(__file__).with_name(choice.MEMBERS_NAME))
-
-
-def _found(wheres: list[Path], members: choice.Listing) -> choice.Choice:
-    return (choice.chosen if members.off_by_default else legacy.chosen)(wheres, members)
 
 
 def _wheres(payload: bytes) -> list[Path]:
@@ -94,8 +89,8 @@ def _removed(wheres: list[Path], session: str) -> list[str]:
         members = _members()
     except Exception:  # noqa: BLE001 -- every member is on then, so nothing was removed
         return []
-    found = _found(wheres, members)
-    lines = [*found.bad, *found.refused]
+    found = choice.chosen(wheres, members)
+    lines = [*found.bad]
     try:
         seen = memory.held(session, members)
     except memory.NoteError:
@@ -133,7 +128,6 @@ def verify(argv: list[str], payload: bytes) -> None:
 def notice(members: choice.Listing, on: set[str], found: choice.Choice, trouble: str | None = None) -> str:
     """The session-start text: always what is on; the offer of the recommended set while nothing is."""
     lines = [f"chock: {_BAD}{'; '.join(found.bad)}."] if found.bad else []
-    lines += [f"chock: {line}." for line in found.refused]
     remembered = sorted(on - found.on - found.forced)
     if trouble:
         lines.append(f"chock: {trouble}{_ALL_ON}.")
@@ -175,7 +169,7 @@ def start(argv: list[str], payload: bytes) -> None:
             return decision
         try:
             members = _members()
-            found = _found(wheres, members)
+            found = choice.chosen(wheres, members)
             on, trouble = memory.effective(found, members, session, fresh=fresh)
         except Exception as exc:  # noqa: BLE001 -- the member checks keep every member on, and this says why
             return adapter.Decision.allow(context=f"chock: {_NO_LIST} ({type(exc).__name__}).")
@@ -198,7 +192,7 @@ def wrapped(argv: list[str], payload: bytes) -> list[str]:
     offs: dict[str, Path] = {}
     try:
         members = _members()
-        found = _found(_wheres(payload), members)
+        found = choice.chosen(_wheres(payload), members)
         on, trouble = memory.effective(found, members, session_id(payload), fresh=False)
         off, offs = set(members.ids) - on, found.offs
         if trouble:

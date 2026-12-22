@@ -16,7 +16,6 @@ from test_bundle_off_by_default import ON_BOTH, O, R, World, choice
 from test_bundle_review import _age, _break_git, _helper, _lock, _notes
 
 from chock.guardrails import cli
-from chock.guardrails.plugin import MEMBERS
 
 RESUMED = "resumed ones included"
 
@@ -190,30 +189,3 @@ def test_the_helper_keeps_the_mode_of_the_file_it_replaces(world: World) -> None
     path.chmod(0o400)
     assert _helper(world, R).returncode == 0
     assert stat.S_IMODE(path.stat().st_mode) == 0o400
-
-
-# --- a member list without `default` keeps the older turn-end refusals ---
-
-
-def _older_rules(world: World) -> None:
-    listing = world.plugin / MEMBERS
-    listing.write_text(listing.read_text(encoding="utf-8").replace('"default": "off",', ""), encoding="utf-8")
-
-
-@pytest.mark.parametrize("text", [choice(off=(R,)), "{half"], ids=["unrecorded-off", "invalid"])
-def test_older_rules_refuse_a_turn_end_over_a_file_nobody_vouched_for(world: World, text: str) -> None:
-    _older_rules(world)
-    world.write("user", text)
-    assert world.stop_refused("s1")
-
-
-@pytest.mark.parametrize("recorded", [True, False], ids=["looser", "unrecorded"])
-def test_older_rules_refuse_a_deletion_that_hands_control_to_the_personal_file(world: World, recorded: bool) -> None:
-    _older_rules(world)
-    cli.record(world.write("repo", choice()))
-    user = world.write("user", choice(off=(R,)) if recorded else choice())
-    if recorded:
-        cli.record(user)
-    assert not recorded or not world.stop_refused("s0")
-    (world.repo / TOGGLE).unlink()
-    assert world.stop_refused("s1")
