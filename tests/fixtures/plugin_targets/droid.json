@@ -47,7 +47,7 @@
     "scripts/chock_shared/30190ec5e956481f82c39d50e45af5c98e701665947ca71c94cf0d0d9ed6574f.py",
     "scripts/chock_shared/39e2d3469558223cf460df7484486bc35d3753fac1f09c08f14c22883ef17b6f.py",
     "scripts/chock_shared/7bf0b060839c782c885d44c681c41f8e5e260fa5d0bbbcedeb191a269a1f2183.py",
-    "scripts/chock_shared/8224c7995481b8de4e5df50486ac60b5f203ed27280ee8af31ccbbc10584af8f.py",
+    "scripts/chock_shared/82f627896c3bcb2dd804648ea0421f6b802b2bd995819eb03ef4707078b23084.py",
     "scripts/chock_shared/a53763c6fe3f7e3cc60dfbd09178f5cf98e3f86d68c7b2e3d61cf85b93257d96.py",
     "scripts/chock_shared/d7c735476b1e404d85a7d3165036aa9089b30f21fda1093affab1cb9ee5ff563.py",
     "scripts/chock_shared/e7a57b42f9bf7019f7e422a9ca432a411a5f329c3ccea26b68123a186070bf3a.py",
@@ -73,7 +73,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "git -c 'alias.chock-sh=!set -f; IFS=; test -f $1 || { echo chock: the plugin launcher is missing, so this call cannot be checked. Refusing. >&2; exit 2; }; sh' chock-sh \"${DROID_PLUGIN_ROOT}/scripts/launch.sh\" \"${DROID_PLUGIN_ROOT}/scripts/chock_bundle.py\" --bundle demo-bundle --members \"${DROID_PLUGIN_ROOT}/scripts/factory_droid.py\" --multi \"${DROID_PLUGIN_ROOT}/scripts/chock_index/PreToolUse-f8a1fdfc.json\" --index-sha256 548d261c0bbcfe33a1f03b7315a096e838aa7ab8e77780d57915c7a2ff9ba14a --root \"${DROID_PLUGIN_ROOT}\"",
+            "command": "git -c 'alias.chock-sh=!set -f; IFS=; test -f $1 || { echo chock: the plugin launcher is missing, so this call cannot be checked. Refusing. >&2; exit 2; }; sh' chock-sh \"${DROID_PLUGIN_ROOT}/scripts/launch.sh\" \"${DROID_PLUGIN_ROOT}/scripts/chock_bundle.py\" --bundle demo-bundle --members \"${DROID_PLUGIN_ROOT}/scripts/factory_droid.py\" --multi \"${DROID_PLUGIN_ROOT}/scripts/chock_index/PreToolUse-f8a1fdfc.json\" --index-sha256 b67af95908b8db6f32761934c63d9bdca57c7fdb5ddae1fc69e381fe5a388bd7 --root \"${DROID_PLUGIN_ROOT}\"",
             "timeout": 45
           }
         ],
@@ -83,7 +83,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "git -c 'alias.chock-sh=!set -f; IFS=; test -f $1 || { echo chock: the plugin launcher is missing, so this call cannot be checked. Refusing. >&2; exit 2; }; sh' chock-sh \"${DROID_PLUGIN_ROOT}/scripts/launch.sh\" \"${DROID_PLUGIN_ROOT}/scripts/chock_bundle.py\" --bundle demo-bundle --members \"${DROID_PLUGIN_ROOT}/scripts/factory_droid.py\" --multi \"${DROID_PLUGIN_ROOT}/scripts/chock_index/PreToolUse-91dc9fe9.json\" --index-sha256 337481ee7c17d1779b89db3dec5dfe001a81547009ffbbc319867af90d54112b --root \"${DROID_PLUGIN_ROOT}\"",
+            "command": "git -c 'alias.chock-sh=!set -f; IFS=; test -f $1 || { echo chock: the plugin launcher is missing, so this call cannot be checked. Refusing. >&2; exit 2; }; sh' chock-sh \"${DROID_PLUGIN_ROOT}/scripts/launch.sh\" \"${DROID_PLUGIN_ROOT}/scripts/chock_bundle.py\" --bundle demo-bundle --members \"${DROID_PLUGIN_ROOT}/scripts/factory_droid.py\" --multi \"${DROID_PLUGIN_ROOT}/scripts/chock_index/PreToolUse-91dc9fe9.json\" --index-sha256 91634a87e89a67e9b04465f08dca29e8b094162641827c8ede12e17f6b23c857 --root \"${DROID_PLUGIN_ROOT}\"",
             "timeout": 45
           }
         ],
@@ -104,7 +104,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "git -c 'alias.chock-sh=!set -f; IFS=; test -f $1 || { echo chock: the plugin launcher is missing, so this call cannot be checked. Refusing. >&2; exit 2; }; sh' chock-sh \"${DROID_PLUGIN_ROOT}/scripts/launch.sh\" \"${DROID_PLUGIN_ROOT}/scripts/chock_bundle.py\" --bundle demo-bundle --members \"${DROID_PLUGIN_ROOT}/scripts/factory_droid.py\" --multi \"${DROID_PLUGIN_ROOT}/scripts/chock_index/Stop-185f9750.json\" --index-sha256 111ca5ed26a0120fd37088b4cbae20b6ef2ed9c85e59bda323f515a8f586c8d3 --root \"${DROID_PLUGIN_ROOT}\"",
+            "command": "git -c 'alias.chock-sh=!set -f; IFS=; test -f $1 || { echo chock: the plugin launcher is missing, so this call cannot be checked. Refusing. >&2; exit 2; }; sh' chock-sh \"${DROID_PLUGIN_ROOT}/scripts/launch.sh\" \"${DROID_PLUGIN_ROOT}/scripts/chock_bundle.py\" --bundle demo-bundle --members \"${DROID_PLUGIN_ROOT}/scripts/factory_droid.py\" --multi \"${DROID_PLUGIN_ROOT}/scripts/chock_index/Stop-185f9750.json\" --index-sha256 ac933104580b8c5ccd00d7c384c54f2fc373d6f632c8c0c335706780cadf5a2f --root \"${DROID_PLUGIN_ROOT}\"",
             "timeout": 45
           }
         ]

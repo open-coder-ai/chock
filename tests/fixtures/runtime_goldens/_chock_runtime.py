@@ -911,8 +911,11 @@ def _no_interpreter(guard: _chock_Path, deadline: float) -> tuple[str, str]:
     print(f'chock: {reason}', file=sys.stderr)
     return (GUARD_ERRORED, reason)
 
-def run_guard_detailed(guard: _chock_Path, command: str, tool: str='', *, can_ask: bool | None=None) -> tuple[str, str]:
-    """`run_guard`'s verdict plus the guard's own first line, which an ask carries to the user."""
+def run_guard_detailed(guard: _chock_Path, command: str, tool: str='', *, can_ask: bool | None=None, folder: str | None=None) -> tuple[str, str]:
+    """`run_guard`'s verdict plus the guard's own first line, which an ask carries to the user.
+
+    The guard runs in `folder`, an existing absolute folder, when one is given.
+    """
     args, fallback = split_command(command)
     if not args:
         return (GUARD_UNCHECKED, '')
@@ -925,8 +928,9 @@ def run_guard_detailed(guard: _chock_Path, command: str, tool: str='', *, can_as
         if fallback:
             env[ARGV_FALLBACK_ENV] = '1'
         env.update({} if can_ask is None else {CAN_ASK_ENV: '1' if can_ask else '0'})
+        interpreter, guard, env, cwd = placed(interpreter, guard, env, folder)
         argv, env = _guard_start(interpreter, guard, args, env)
-        proc = run_tree(argv, capture_output=True, text=True, encoding='utf-8', errors='replace', env=env, timeout=time_left(deadline, [interpreter, str(guard)]), check=False)
+        proc = run_tree(argv, cwd=cwd, capture_output=True, text=True, encoding='utf-8', errors='replace', env=env, timeout=time_left(deadline, [interpreter, str(guard)]), check=False)
     except _chock_subprocess.TimeoutExpired:
         print(f'chock: guard timed out after {ENGINE_BUDGET_SECONDS}s, not checked', file=sys.stderr)
         return (GUARD_ERRORED, '')
@@ -956,15 +960,15 @@ def append_gate_log(chock_root: _chock_Path, record: dict) -> None:
     """Append one sync-route record to `<chock_root>/log/gate-events.jsonl` at the level in force; raises on I/O."""
     log_write(_chock_Path(chock_root) / 'log' / 'gate-events.jsonl', {'route': 'sync', **record}, _chock_Path(chock_root).parent)
 
-def evaluate(argv: list[str], command: str, tool: str='', *, can_ask: bool | None=None) -> tuple[str, str] | None:
-    """Run the guard named on `argv` (`--guard <path>`) against `command`."""
+def evaluate(argv: list[str], command: str, tool: str='', *, can_ask: bool | None=None, folder: str | None=None) -> tuple[str, str] | None:
+    """Run the guard named on `argv` (`--guard <path>`) against `command`, in `folder` when given."""
     guard = guard_path_from_argv(argv)
     if guard is None:
         return None
     if not guard.exists():
         last_state(GUARD_LAST)['outcome'] = GUARD_MISSING
         return (VERDICT_DENY, f"chock guard {guard} is missing, so this command cannot be checked. Run `chock sync --repo .` to reinstall the policy's guards.")
-    verdict, message = run_guard_detailed(guard, command, tool, can_ask=can_ask)
+    verdict, message = run_guard_detailed(guard, command, tool, can_ask=can_ask, folder=folder)
     last_state(GUARD_LAST)['outcome'] = verdict
     if verdict == GUARD_BLOCKED:
         return (VERDICT_DENY, f'Blocked by chock policy: {guard.stem}: {message}')
@@ -2347,6 +2351,33 @@ def workspace_root(event):
     roots = workspace_roots(event)
     path = getattr(event, 'path', None)
     return next((root for root in roots if path and _holds(root, path)), roots[0] if roots else None)
+
+_BASH_STARTUP = ('BASH_ENV', 'ENV')
+
+def placed(interpreter, guard, env, folder):
+    """(interpreter, guard, env, cwd) to start a guard in `folder` with nothing picked out of that folder.
+
+    No folder, or an interpreter only a relative PATH entry holds, keeps the hook's own folder.
+    """
+    if folder is None:
+        return (interpreter, guard, env, None)
+    moved = {k: v for k, v in env.items() if k not in _BASH_STARTUP or _chock_os.path.isabs(v)}
+    if 'PATH' in moved:
+        moved['PATH'] = _chock_os.pathsep.join((p for p in moved['PATH'].split(_chock_os.pathsep) if _chock_os.path.isabs(p)))
+    if _chock_os.name == 'nt':
+        moved['NoDefaultCurrentDirectoryInExePath'] = '1'
+    found = _chock_shutil.which(interpreter, path=moved.get('PATH'))
+    if found is None:
+        return (interpreter, guard, env, None)
+    return (_chock_os.path.abspath(found), _chock_Path(_chock_os.path.abspath(guard)), moved, folder)
+
+def command_folder(event):
+    """The folder a command runs in: the payload's own, else the workspace root; None when neither can be entered."""
+    for named in (getattr(event, 'cwd', None), workspace_root(event)):
+        folder = _workspace_root(named) if isinstance(named, str) else ''
+        if _chock_os.path.isabs(folder) and _chock_os.path.isdir(folder) and _chock_os.access(folder, _chock_os.X_OK):
+            return folder
+    return None
 
 _MODE_LINK = 40960
 
