@@ -12,8 +12,8 @@ NOTE = (
     "this replaces a plugin whose guardrails were on unless switched off (chock 1.4), so they stay that way; "
     "`chock bundle on --keep-current` moves to the new rules"
 )
-#: The first engine whose plugins ship every member off.
-_OFF_BY_DEFAULT_SINCE = (1, 5)
+#: In the marker's block: this build ships its members off. 1.4 never wrote it; its engine version still matches main's.
+DEFAULT_KEY = "members_default"
 
 
 def _ran(marker: Path, ids: list[str]) -> set[str]:
@@ -23,8 +23,7 @@ def _ran(marker: Path, ids: list[str]) -> set[str]:
     """
     try:
         record = json.loads(marker.read_text(encoding="utf-8"))
-        major, minor = record["marker"]["engine"]["version"].split(".")[:2]
-        if (int(major), int(minor)) < _OFF_BY_DEFAULT_SINCE:
+        if record["marker"].get(DEFAULT_KEY) != choice.OFF_BY_DEFAULT:
             return {str(p["id"]) for p in record["policies"]} or set(ids)
         return set(choice.carried(marker))
     except (OSError, ValueError, KeyError, TypeError, AttributeError, RecursionError):
