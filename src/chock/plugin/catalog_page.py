@@ -13,7 +13,7 @@ from pathlib import Path
 from agentseam import packaging
 
 from chock import evidence, vendors
-from chock.plugin import deprecation, merged
+from chock.plugin import merged
 from chock.plugin.bundle_grade import _GATE_FLAG, _GUARD_FLAG, events_for
 from chock.plugin.marketplace_core import CLAUDE_TREE, NEWLINE, is_merged, manifests
 from chock.vendors import CHOCK_AGENT
@@ -152,7 +152,7 @@ def render_catalog_page(dist_root: Path, tree: str = CLAUDE_TREE) -> str:
             )
             continue
         hooks_path = pkg / hooks_rel
-        has_hook = deprecation.enforces(hooks_path)
+        has_hook = hooks_path.exists()
         if has_hook:
             enforcing += 1
             kinds = _package_kinds(hooks_path)

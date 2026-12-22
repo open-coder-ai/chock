@@ -12,7 +12,7 @@ from chock.compile.emitters.in_agent import GATE_FILE
 from chock.compile.emitters.in_agent_hooks import hooks_map_file
 from chock.gate import runtime_bundle
 from chock.hooks import launch, stop_check
-from chock.plugin import deprecation, gate_package, guard_gate, multi_plugin, store
+from chock.plugin import gate_package, guard_gate, multi_plugin, store
 from chock.plugin.build import (
     LICENSE_REL,
     _author,
@@ -155,10 +155,11 @@ def claude_plugin_files(
         guard_gate.place(files, store.guard_files(policy_dir, script))
     if gate:
         guard_gate.place(files, gate_package.packaged_gate_files(policy_dir, gate, _SCRIPTS_TEMPLATE))
-    if not folded:
-        return files
-    files = multi_plugin.fold_files(files, Path(packaging.supports("claude_code", packaging.HOOKS)), "claude_code")
-    return deprecation.mark(files, "claude_code", str(policy_id), manifest_rel=_MANIFEST_REL)
+    return (
+        multi_plugin.fold_files(files, Path(packaging.supports("claude_code", packaging.HOOKS)), "claude_code")
+        if folded
+        else files
+    )
 
 
 def stale_claude_files(policy_dir: Path, manifest: dict[str, Any], repo_root: Path, out_dir: Path) -> list[Path]:
