@@ -1,5 +1,5 @@
 {
-  "_comment": "Read by plugin/deprecation.py. The 59 per-policy plugins published before the combined plugins, each as [new plugin, policy to turn on there]; a policy not listed here is not marked. Install, turn-on and uninstall wording is not final.",
+  "_comment": "Read by plugin/deprecation.py. The 59 per-policy plugins published before the combined plugins, each as [new plugin, policy to turn on there]; a policy not listed here is not marked. The install and uninstall commands in the notice are unverified placeholders, marketplace names included (chock@chock, chock@chock-codex), and the command that turns a guard on is missing: fill them in and check each against its client before release.",
   "descriptions": {
     "chock": "Deprecated: use the `chock` plugin and turn on `__POLICY__` there (it ships switched off). ",
     "chock-guidance": "Deprecated: use the `chock-guidance` plugin. ",

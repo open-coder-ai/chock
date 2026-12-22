@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import subprocess
+import time
 from pathlib import Path
 
 import pytest
@@ -226,3 +228,50 @@ def test_a_notice_that_cannot_keep_count_stays_silent_and_passes(built, broken: 
     (tmp_path / "a-file").write_text("", encoding="utf-8")
     value = "" if broken == "HOME" else str(tmp_path / "a-file")
     assert _said([_start(built[1], "claude", ADVICE, tmp_path, **{broken: value})]) == []
+
+
+def _state(tmp_path: Path) -> Path:
+    return tmp_path / "chock" / "deprecation" / "claude_code"
+
+
+@pytest.mark.skipif(os.name == "nt", reason="the command is quoted for git's sh, not cmd.exe")
+@pytest.mark.parametrize("target_text", ['{"hooks": {}}\n', None])
+def test_a_link_at_the_plugins_name_is_replaced_not_followed(built, target_text: str | None, tmp_path: Path) -> None:
+    target = tmp_path / "settings.json"
+    if target_text is not None:
+        target.write_text(target_text, encoding="utf-8")
+    _state(tmp_path).mkdir(parents=True)
+    line = _state(tmp_path) / f"{ADVICE}.plugin"
+    line.symlink_to(target)
+    (message,) = _said([_start(built[1], "claude", ADVICE, tmp_path)])
+    assert ADVICE in message
+    assert (target.read_text(encoding="utf-8") if target.exists() else None) == target_text
+    assert line.is_file() and not line.is_symlink()
+
+
+@pytest.mark.skipif(os.name == "nt", reason="the command is quoted for git's sh, not cmd.exe")
+def test_a_linked_state_folder_gets_nothing(built, tmp_path: Path) -> None:
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    _state(tmp_path).parent.mkdir(parents=True)
+    _state(tmp_path).symlink_to(elsewhere, target_is_directory=True)
+    assert _said([_start(built[1], "claude", ADVICE, tmp_path)]) == []
+    assert list(elsewhere.iterdir()) == []
+
+
+@pytest.mark.skipif(os.name == "nt", reason="the command is quoted for git's sh, not cmd.exe")
+def test_a_link_among_the_lines_read_is_skipped(built, tmp_path: Path) -> None:
+    today = time.strftime("%Y%m%d")
+    planted = tmp_path / "planted"
+    planted.write_text(f"{today} none \n", encoding="utf-8")
+    _state(tmp_path).mkdir(parents=True)
+    (_state(tmp_path) / "planted-name.plugin").symlink_to(planted)
+    (message,) = _said([_start(built[1], "claude", ADVICE, tmp_path)])
+    assert ADVICE in message and "planted-name" not in message
+
+
+def test_the_script_runs_no_eval() -> None:
+    from chock.plugin import deprecation
+
+    script = (deprecation._DATA / "deprecation-notice.sh").read_text(encoding="utf-8")
+    assert not re.search(r"\beval\b", script)
