@@ -5,29 +5,25 @@ from __future__ import annotations
 import argparse
 import json
 import os
-import stat
 import sys
-import tempfile
 from pathlib import Path
 
 from chock.guardrails import choice, legacy, toggle
 from chock.guardrails.installed import Installed, chosen, installed, older
 from chock.guardrails.plugin import PROTECT_ID
+from chock.guardrails.writer import (
+    RESET,
+    atomic,
+    current,
+    honours_records,
+    record,
+    refuse_unvouched,
+    scope_path,
+    write,
+)
 from chock.stop_common import person_only_refused
 
 EXIT_USAGE = 2
-RESET = "chock bundle status --adopt --reset"
-
-
-def _scope_path(scope: str | None) -> tuple[Path, str]:
-    root = toggle.repo_root(Path.cwd())
-    scope = scope or (toggle.REPO if root else toggle.USER)
-    if scope == toggle.USER:
-        return toggle.user_path(), scope
-    if root is None:
-        msg = "--scope repo needs a repository here; run it inside one, or use --scope user"
-        raise SystemExit(msg)
-    return root / toggle.FILENAME, scope
 
 
 def _bundle_for(policy_id: str, given: str | None, bundles: list[Installed]) -> str:
@@ -48,70 +44,6 @@ def _bundle_for(policy_id: str, given: str | None, bundles: list[Installed]) -> 
     raise SystemExit(msg)
 
 
-def _current(path: Path, root: Path | None) -> dict[str, dict[str, str]]:
-    """The file's toggles before the change; a link, a folder or an invalid file is refused, never overwritten.
-
-    A deleted repository file is rebuilt from the `on` entries HEAD holds, so committing the change removes no other.
-    """
-    if not os.path.lexists(path):
-        try:
-            head = choice.seed(root) if root else {}
-        except (choice.GitError, toggle.ToggleError) as exc:
-            msg = f"what is committed cannot be read, so nothing is written: {exc}"
-            raise SystemExit(msg) from exc
-        return {b: {m: s for m, s in members.items() if s == toggle.ON} for b, members in head.items()}
-    if path.is_symlink() or not path.is_file():
-        msg = f"{path} is a link or not a regular file; replace it with a plain file first"
-        raise SystemExit(msg)
-    try:
-        return toggle.read(path)
-    except toggle.ToggleError as exc:
-        msg = f"{path} is invalid: {exc}. Fix it, or run `{RESET}` to rewrite it empty."
-        raise SystemExit(msg) from exc
-
-
-def _atomic(path: Path, text: str) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    mode = stat.S_IMODE(path.stat().st_mode) if path.exists() else None
-    fd, tmp = tempfile.mkstemp(prefix=f".{path.name}-", dir=path.parent)
-    with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as fh:
-        fh.write(text)
-    if mode is not None:
-        os.chmod(tmp, mode)
-    Path(tmp).replace(path)
-
-
-def record(path: Path) -> None:
-    """Record the sha256 of the toggle file as it now is, or drop the record when there is no file."""
-    now = toggle.digest(path)
-    if now is None:
-        toggle.record_path(path).unlink(missing_ok=True)
-    else:
-        _atomic(toggle.record_path(path), now + "\n")
-        choice.self_ignore(toggle.record_path(path).parent)
-
-
-def _write(path: Path, toggles: dict[str, dict[str, str]]) -> None:
-    document = {"version": toggle.VERSION, "bundles": toggles}
-    _atomic(path, json.dumps(document, indent=2, sort_keys=True) + "\n")
-    record(path)
-
-
-def _honours_records(bundles: list[Installed]) -> bool:
-    """Whether a plugin that acts on an `off` only once it is recorded may be there: an older or an upgraded one."""
-    return older(bundles) or any(b.upgraded for b in bundles)
-
-
-def _refuse_unvouched(path: Path) -> None:
-    """Refuse to write a file whose record would then vouch, for such a plugin, for an `off` nobody showed."""
-    why = toggle.drift(path)
-    if why == toggle.DELETED and (path == toggle.user_path() or legacy.handed_to_user() is None):
-        why = None  # a deletion that only tightens: the record written next replaces the stale one
-    if why and (why == toggle.DELETED or toggle.has_off(path) or not path.is_file()):
-        msg = f"{path}: {why}. Review it, then run `chock bundle status --adopt` before switching anything."
-        raise SystemExit(msg)
-
-
 def keep_current(bundle: str | None, scope: str | None) -> int:
     """Move each upgraded plugin to the new rules: write `on` for every member that is on now, then forget it was 1.4."""
     found = [b for b in installed() if b.upgraded and bundle in (None, b.name)]
@@ -121,19 +53,19 @@ def keep_current(bundle: str | None, scope: str | None) -> int:
     if scope is None:
         msg = "--keep-current needs --scope user or --scope repo"
         raise SystemExit(msg)
-    path, scope = _scope_path(scope)
+    path, scope = scope_path(scope)
     keeping: dict[str, set[str]] = {}
     for item in found:
         keeping.setdefault(item.name, set()).update(chosen(item).on)
     for name, ids in keeping.items():
         print(f"{name}: on now, to be written as on: {', '.join(sorted(ids)) or '(none)'}")
-    _refuse_unvouched(path)
+    refuse_unvouched(path)
     try:
         with choice.locked(path.parent / "state"):
-            toggles = _current(path, toggle.repo_root(Path.cwd()) if scope == toggle.REPO else None)
+            toggles = current(path, toggle.repo_root(Path.cwd()) if scope == toggle.REPO else None)
             for name, ids in keeping.items():
                 toggles.setdefault(name, {}).update(dict.fromkeys(sorted(ids), toggle.ON))
-            _write(path, toggles)
+            write(path, toggles)
     except choice.LockedError as exc:
         raise SystemExit(str(exc)) from exc
     print(f"written to {path}.")
@@ -141,7 +73,7 @@ def keep_current(bundle: str | None, scope: str | None) -> int:
         marker = item.folder / choice.MARKER_NAME
         record_of = json.loads(marker.read_text(encoding="utf-8"))
         del record_of["marker"]["upgraded"]
-        _atomic(marker, json.dumps(record_of, indent=2, sort_keys=True) + "\n")
+        atomic(marker, json.dumps(record_of, indent=2, sort_keys=True) + "\n")
         print(f"{item.folder}: from now on only what a choice file says is on.")
     print("A client that keeps its own copy of the plugin keeps the earlier guardrails on until it updates that copy.")
     if scope == toggle.REPO:
@@ -159,15 +91,15 @@ def switch(policy_id: str, state: str, bundle: str | None, scope: str | None) ->
         raise SystemExit(msg)
     bundles = installed()
     name = _bundle_for(policy_id, bundle, bundles)
-    path, scope = _scope_path(scope)
-    strict = _honours_records(bundles)
+    path, scope = scope_path(scope)
+    strict = honours_records(bundles)
     if strict:
-        _refuse_unvouched(path)
+        refuse_unvouched(path)
     try:
         with choice.locked(path.parent / "state"):  # the add-only helper takes the same lock
-            toggles = _current(path, toggle.repo_root(Path.cwd()) if scope == toggle.REPO else None)
+            toggles = current(path, toggle.repo_root(Path.cwd()) if scope == toggle.REPO else None)
             toggles.setdefault(name, {})[policy_id] = state
-            _write(path, toggles)
+            write(path, toggles)
     except choice.LockedError as exc:
         raise SystemExit(str(exc)) from exc
     print(f"{policy_id} in {name} is now {state} at {scope} scope ({path}).")
@@ -210,7 +142,7 @@ def _unadoptable(path: Path) -> str | None:
 def _reset(path: Path) -> None:
     """Rewrite `path` as a valid file with no entry, and record it."""
     path.unlink(missing_ok=True)
-    _write(path, {})
+    write(path, {})
     print(f"{path}: reset to an empty file (no member is named on or off).")
 
 

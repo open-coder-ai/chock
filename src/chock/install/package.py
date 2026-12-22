@@ -15,6 +15,7 @@ from agentseam import tier_table
 from chock import __version__, vendors
 from chock.emit import write_generated
 from chock.gate import runtime_bundle
+from chock.guardrails import choice
 from chock.install import selection
 from chock.plugin import bundle_build, bundle_grade, hook_dir
 from chock.plugin.build import _one_line
@@ -24,7 +25,7 @@ from chock.resources import package_data_dir
 from chock.scaffold.pin import engine_commit
 
 #: Written into every plugin it builds: the selection it came from, and proof the directory is chock's to replace.
-MARKER = "chock.selection.json"
+MARKER = choice.MARKER_NAME
 #: The marker's own block: its version, the engine that built the plugin, and the local hashes the person accepted.
 MARKER_KEY = "marker"
 MARKER_VERSION = 1

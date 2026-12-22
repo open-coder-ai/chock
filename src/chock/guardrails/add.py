@@ -23,9 +23,6 @@ except ImportError:
     from chock.guardrails import choice
     from chock.guardrails import toggle_state as ts
 
-#: What `chock install` leaves in every plugin folder it builds.
-_MARKER = "chock.selection.json"
-
 
 class RefusedError(Exception):
     """Nothing was written."""
@@ -36,7 +33,9 @@ def _older_plugin(folders: list[str]) -> Path | None:
     for parent in (Path(folder).expanduser() for folder in folders):
         if not parent.is_dir():
             continue
-        for found in sorted(p for p in parent.iterdir() if (p / _MARKER).is_file() and not p.name.startswith(".")):
+        for found in sorted(
+            p for p in parent.iterdir() if (p / choice.MARKER_NAME).is_file() and not p.name.startswith(".")
+        ):
             try:
                 listed = json.loads((found / "scripts" / choice.MEMBERS_NAME).read_text(encoding="utf-8"))
                 older = listed.get("default") != choice.OFF_BY_DEFAULT
