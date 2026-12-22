@@ -26,6 +26,7 @@ from .budget import (
     run_tree,
     time_left,
 )
+from .pool import child_run
 from .session_log import session_for
 from .tool_call_gate import (
     _TOOL_CALL_UNDECIDED,
@@ -86,7 +87,8 @@ def _prompt_script(spec, root, payload, deadline, policy):
         return ("deny", f"{refusing} not installed{_TOOL_CALL_UNDECIDED}")
     argv, env = isolated_child([sys.executable, str(script)])
     try:
-        proc = run_tree(
+        proc = child_run(
+            run_tree,
             argv,
             input=json.dumps(payload),
             capture_output=True,

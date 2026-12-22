@@ -23,6 +23,7 @@ from .edit_image import added_from_event, created_text, edited_text
 from .gate_outcome import GATE_ERRORED, gate_decision, runner_outcome
 from .outside_repo import judged_files, outside_globs
 from .patch_image import patch_added, patched_files
+from .pool import child_run
 from .repo_names import repo_paths
 from .session_log import session_for
 from .stop_reentry import settle_stop
@@ -169,7 +170,8 @@ def run_gate(gate, writes, event, run_in, deadline):
         return GATE_ERRORED, "the vendored gate runner is not installed beside this gate"
     argv, env = isolated_child([sys.executable, str(runner), "run", "--gate", str(gate), "--event", event])
     try:
-        proc = run_tree(
+        proc = child_run(
+            run_tree,
             argv,
             env=env,
             input=json.dumps({"writes": writes, **(extra or {})}),
