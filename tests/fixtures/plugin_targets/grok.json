@@ -31,8 +31,8 @@
     "scripts/grok.py",
     "scripts/launch.sh",
     "skills/customize-guardrails/SKILL.md",
+    "skills/customize-guardrails/references/policies.md",
     "skills/demo-advice/SKILL.md",
-    "skills/demo-shell-guard/SKILL.md",
     "skills/demo-write-gate/SKILL.md"
   ],
   "manifest": null,

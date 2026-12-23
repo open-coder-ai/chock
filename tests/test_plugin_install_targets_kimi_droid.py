@@ -72,8 +72,9 @@ def test_kimi_ships_its_hooks_in_the_manifest_and_names_its_skills(tmp_path: Pat
     # Every rule holds only the four documented [[hooks]] fields, with chock's 45 s over Kimi's 30 s default.
     assert all(set(rule) <= {"event", "matcher", "command", "timeout"} for rule in manifest["hooks"])
     assert all(rule["timeout"] == 45 for rule in manifest["hooks"])
-    for member in (GATE_ID, GUARD_ID, ADVISORY_ID):
-        assert f"skills/{member}/SKILL.md" in found["files"]
+    assert "skills/customize-guardrails/references/policies.md" in found["files"]
+    assert f"skills/{ADVISORY_ID}/SKILL.md" in found["files"]
+    assert not {f"skills/{GATE_ID}/SKILL.md", f"skills/{GUARD_ID}/SKILL.md"} & set(found["files"])
     with pytest.raises(PluginNameError, match="Kimi Code"):
         kimi_code.build_kimi_manifest({"id": "a.b"}, tmp_path, enforced=False)
 

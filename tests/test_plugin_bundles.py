@@ -138,8 +138,12 @@ def _hooks_file(out: Path) -> Path:
 @pytest.mark.parametrize("client", MERGED_CLIENTS)
 def test_every_member_keeps_its_own_skills_scripts_and_sibling_package(tmp_path: Path, client: str) -> None:
     out, _ = _merged(tmp_path, client)
+    guards = (out / "skills" / "customize-guardrails" / "references" / "policies.md").read_text(encoding="utf-8")
     for member in (GATE_ID, GUARD_ID):
-        assert (out / "skills" / member / "SKILL.md").is_file()
+        own = out / "skills" / member / "SKILL.md"
+        # a member this client cannot enforce is advice there, and keeps its own skill
+        assert (f"## {member}\n" in guards) != own.is_file()
+    assert f"## {GUARD_ID}\n" in guards
     assert (out / "scripts" / GUARD_ID / f"{GUARD_ID}.py").is_file()
     assert (out / "scripts" / GUARD_ID / SIBLING / "__init__.py").is_file()
     assert not (out / "scripts" / SIBLING).exists(), "a sibling package stays under its member"

@@ -54,8 +54,8 @@ def _package_dir(manifest_path: Path, manifest_rel: str) -> Path:
 
 
 def is_merged(package_dir: Path) -> bool:
-    """Whether a built package is a merged plugin: it carries a member list."""
-    return (package_dir / MEMBERS).is_file()
+    """Whether a built package is a merged plugin: it carries a member list, or is the one that is text only."""
+    return (package_dir / MEMBERS).is_file() or package_dir.name == merged.settings()["text_only"]
 
 
 def manifests(dist_root: Path, tree: str) -> list[Path]:

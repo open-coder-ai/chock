@@ -63,8 +63,9 @@ def test_the_layout_is_the_documented_one(tmp_path: Path, fmt: str) -> None:
     assert CLIENTS[fmt].layout()[:2] == (manifest_rel, hooks_rel)
     assert hooks_rel in found["files"]
     assert not any(f.endswith("plugin.json") for f in found["files"] if not manifest_rel)
-    for member in (GATE_ID, GUARD_ID, ADVISORY_ID):
-        assert f"skills/{member}/SKILL.md" in found["files"]
+    assert "skills/customize-guardrails/references/policies.md" in found["files"]
+    assert f"skills/{GUARD_ID}/SKILL.md" not in found["files"]
+    assert f"skills/{ADVISORY_ID}/SKILL.md" in found["files"]
 
 
 def test_goose_entries_fail_closed_and_antigravity_keeps_its_hook_group(tmp_path: Path) -> None:

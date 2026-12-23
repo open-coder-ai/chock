@@ -18,7 +18,7 @@ from typing import Any, Callable
 
 from chock.guardrails import plugin as guardrails
 from chock.hooks import heartbeat, stop_check
-from chock.plugin import bundle_grade, bundles, claude, hook_dir, multi_plugin, shared_copy
+from chock.plugin import bundle_grade, bundles, claude, hook_dir, multi_plugin, one_skill, shared_copy
 from chock.plugin.clients import CLIENTS, Client
 from chock.plugin.listing import LICENSE_REL, license_text
 from chock.plugin.store import SCRIPTS_TEMPLATE
@@ -242,10 +242,12 @@ def merged_files(  # noqa: PLR0913 -- a bundle's build keeps its claim and its f
     *,
     aggregate: bool = True,
     folded: bool = True,
+    fold_advice: bool = False,
 ) -> dict[Path, str]:
-    """One plugin carrying every member's skills, hooks, scripts and packages; `aggregate=False` drops the bundle claim.
+    """One plugin carrying every member's hooks, scripts and packages; `aggregate=False` drops the bundle claim.
 
     `folded=False` keeps one hook entry per policy instead of one pinned index per (event, matcher).
+    A guard's skill becomes a section of the one guardrails skill; `fold_advice` does the same to an advice member.
     """
     client = CLIENTS[client_name]
     manifest_name, hooks_name, skill_rel = client.layout()
@@ -255,7 +257,13 @@ def merged_files(  # noqa: PLR0913 -- a bundle's build keeps its claim and its f
     packages = _member_packages(client, members, repo_root, hooks_rel.as_posix())
     files: dict[Path, str] = {}
     hooks: Any = None  # a map of events, or (kimi) a flat list of rules
-    for member, member_files, _grade, _what in packages:
+    base = Path(skill_rel.format(name=guardrails.SKILL_NAME)).parent
+    sections: list[str] = []
+    for member, member_files, grade, _what in packages:
+        if fold_advice or grade != bundle_grade.ADVISORY:
+            section, own = one_skill.take(member.id, member_files, Path(skill_rel.format(name=member.id)))
+            sections.append(section)
+            files.update({base / one_skill.REFERENCE.parent / rel: content for rel, content in own.items()})
         doc = _merge_member(client, member.id, member_files, files, special)
         if doc is not None:
             hooks = _merge_into(hooks, guardrails.wrap_doc(doc, client.agent, bundle["id"], member.id))
@@ -272,6 +280,7 @@ def merged_files(  # noqa: PLR0913 -- a bundle's build keeps its claim and its f
     recommended = frozenset(bundle.get("recommended") or ())
     for rel, content in guardrails.files(bundle["id"], _rows(client, bundle, packages), skill_rel, recommended).items():
         _place(files, rel, content)
+    _place(files, base / one_skill.REFERENCE, one_skill.reference(sections, "What each policy says once on"))
     files = shared_copy.share(files)  # before the hooks are folded: an index pins what each member ships
     if manifest_rel is not None:
         manifest = _bundle_manifest(client, bundle, packages, carries_hooks=bool(hooks))
