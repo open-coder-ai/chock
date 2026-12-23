@@ -2367,17 +2367,64 @@ def placed(interpreter, guard, env, folder):
     if _chock_os.name == 'nt':
         moved['NoDefaultCurrentDirectoryInExePath'] = '1'
     found = _chock_shutil.which(interpreter, path=moved.get('PATH'))
-    if found is None:
+    if found is None or moved.get('PATH') == '':
         return (interpreter, guard, env, None)
     return (_chock_os.path.abspath(found), _chock_Path(_chock_os.path.abspath(guard)), moved, folder)
 
+PROJECT_ENV = ('CLAUDE_PROJECT_DIR', 'GEMINI_PROJECT_DIR', 'OPENHANDS_PROJECT_DIR')
+
+_PLUGIN_ROOT_ENV = ('CLAUDE_PLUGIN_ROOT', 'CURSOR_PLUGIN_ROOT', 'PLUGIN_ROOT', 'DEVIN_PLUGIN_ROOT')
+
+_PLUGIN_SCRIPTS = 'scripts'
+
+def _entered(named):
+    """`named` as a path when it is an absolute folder that can be entered, else ""."""
+    folder = _workspace_root(named) if isinstance(named, str) else ''
+    usable = _chock_os.path.isabs(folder) and _chock_os.path.isdir(folder) and _chock_os.access(folder, _chock_os.X_OK)
+    return folder if usable else ''
+
+def _inside(path, folder):
+    """Whether `path` is `folder` or under it, links followed."""
+    path, folder = (_chock_os.path.normcase(_chock_os.path.realpath(each)) for each in (path, folder))
+    return path == folder or path.startswith(folder.rstrip(_chock_os.sep) + _chock_os.sep)
+
+def _project(named):
+    """`named` as a project folder: one that can be entered and is in no plugin's own folder."""
+    folder = _entered(named)
+    plugins = [value for name in _PLUGIN_ROOT_ENV if _chock_os.path.isabs((value := _chock_os.environ.get(name, '')))]
+    scripts = _chock_os.path.dirname(_chock_os.path.abspath(__file__))
+    if _chock_os.path.basename(scripts) == _PLUGIN_SCRIPTS:
+        plugins.append(_chock_os.path.dirname(scripts))
+    return folder if folder and (not any((_inside(folder, plugin) for plugin in plugins))) else ''
+
+def _git_home(folder):
+    """The nearest folder at or above `folder` holding `.git`, links followed; None outside a repository."""
+    here = _chock_Path(_chock_os.path.realpath(folder))
+    return next((each for each in (here, *here.parents) if (each / '.git').exists()), None)
+
+def _project_root(event, own):
+    """The project: the payload's workspace root (the one holding `own`), else the client's variable, else the
+    repository of the folder the hook starts in. None when none of them says."""
+    named = workspace_roots(event)
+    holding = [root for root in named if own and _entered(root) and _inside(own, root)]
+    for each in (*holding, workspace_root(event), *map(_chock_os.environ.get, PROJECT_ENV)):
+        if (found := _project(each)):
+            return found
+    start = _project(_chock_os.getcwd())
+    home = _git_home(start) if start else None
+    return str(home) if home else None
+
 def command_folder(event):
-    """The folder a command runs in: the payload's own, else the workspace root; None when neither can be entered."""
-    for named in (getattr(event, 'cwd', None), workspace_root(event)):
-        folder = _workspace_root(named) if isinstance(named, str) else ''
-        if _chock_os.path.isabs(folder) and _chock_os.path.isdir(folder) and _chock_os.access(folder, _chock_os.X_OK):
-            return folder
-    return None
+    """The folder a command guard runs in; None keeps the hook's own, as when no project is known.
+
+    The agent's folder only inside the project and in its repository: elsewhere the guard runs at the project's
+    root, where the project's allowlists are.
+    """
+    own = _entered(getattr(event, 'cwd', None))
+    root = _project_root(event, own)
+    if root is None:
+        return None
+    return own if own and _inside(own, root) and (_git_home(own) == _git_home(root)) else root
 
 _MODE_LINK = 40960
 
@@ -2474,8 +2521,6 @@ def repo_paths(path, root, *, case_blind=_CASE_BLIND):
         names += [on_disk_case(name, root) for name in (lexical, resolved) if not is_outside(name)]
     return tuple(dict.fromkeys(names))
 
-_REPO_STOP_PROJECT_ENV = ('CLAUDE_PROJECT_DIR', 'GEMINI_PROJECT_DIR', 'OPENHANDS_PROJECT_DIR')
-
 _REPO_STOP_PROJECT_KEYS = ('workspacePaths',)
 
 _REPO_STOP_URI = 'file://'
@@ -2543,7 +2588,7 @@ def repo_stop_projects(event):
     """The session's project roots as the client names them (its hook environment, its payload); [] for none."""
     raw = getattr(event, 'raw', None)
     listed = [raw.get(key) for key in _REPO_STOP_PROJECT_KEYS] if isinstance(raw, dict) else []
-    named = [_chock_os.environ.get(name) for name in _REPO_STOP_PROJECT_ENV] + workspace_roots(event)
+    named = [_chock_os.environ.get(name) for name in PROJECT_ENV] + workspace_roots(event)
     named += [root for roots in listed if isinstance(roots, list) for root in roots]
     return [root for root in named if isinstance(root, str) and root]
 
