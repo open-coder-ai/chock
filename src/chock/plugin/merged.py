@@ -11,7 +11,7 @@ from typing import Any
 from chock import __version__, yamlio
 from chock.compile.compiler import _load_manifest
 from chock.install import package
-from chock.plugin import bundle_build
+from chock.plugin import bundle_build, guidance
 from chock.plugin.bundle_build import Member
 from chock.plugin.clients import CLIENTS
 from chock.scaffold.add import locate
@@ -37,6 +37,12 @@ class Plugin:
     name: str
     ids: tuple[str, ...]
     recommended: tuple[str, ...]
+    #: The file's `guidance_groups`, unchecked, for the plugin that is text only.
+    groups: Any = None
+
+    @property
+    def text_only(self) -> bool:
+        return self.name == settings()["text_only"]
 
 
 def _plugin(doc: dict[str, Any], name: str) -> Plugin:
@@ -48,7 +54,8 @@ def _plugin(doc: dict[str, Any], name: str) -> Plugin:
     if len(set(ids)) != len(ids):
         msg = f"the membership file lists a member of {name!r} twice"
         raise MembershipError(msg)
-    return Plugin(name, ids, tuple(e["id"] for e in entries if e.get("recommended") is True))
+    groups = doc.get("guidance_groups") if name == settings()["text_only"] else None
+    return Plugin(name, ids, tuple(e["id"] for e in entries if e.get("recommended") is True), groups)
 
 
 def load(repo_root: Path) -> list[Plugin] | None:
@@ -117,8 +124,18 @@ def _versioned(files: dict[Path, str], fmt: str) -> dict[Path, str]:
     return {**files, manifest_rel: json.dumps(manifest, indent=2) + "\n"}
 
 
+def _text_files(fmt: str, plugin: Plugin, repo_root: Path) -> dict[Path, str]:
+    chosen = guidance.groups(plugin.groups, plugin.ids)
+    found = members(repo_root, plugin)
+    record = package.bundle(found, plugin.name, __version__)
+    record["description"] = settings()["plugins"][plugin.name]
+    return guidance.files(fmt, record, chosen, {m.id: (m, _status(m)) for m in found}, repo_root)
+
+
 def plugin_files(fmt: str, plugin: Plugin, repo_root: Path) -> tuple[dict[Path, str], list[str]]:
     """(the merged plugin's files for `fmt`, members left out); no files when no member can be built."""
+    if plugin.text_only:
+        return _text_files(fmt, plugin, repo_root), []
     kept, left_out = _buildable(fmt, members(repo_root, plugin), repo_root)
     if not kept:
         return {}, left_out
@@ -126,5 +143,5 @@ def plugin_files(fmt: str, plugin: Plugin, repo_root: Path) -> tuple[dict[Path, 
     record["description"] = settings()["plugins"][plugin.name]
     labels = package.labels(kept, repo_root, settings()["clients"][fmt])
     record["labels"] = {m.id: f"{_status(m)}; {label.text()}" for m, label in zip(kept, labels, strict=True)}
-    files = bundle_build.merged_files(fmt, record, kept, repo_root, aggregate=False)
+    files = bundle_build.merged_files(fmt, record, kept, repo_root, aggregate=False, fold_advice=True)
     return _versioned(files, fmt), left_out

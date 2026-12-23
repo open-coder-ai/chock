@@ -61,8 +61,9 @@ def test_the_selection_builds_one_plugin_in_a_local_marketplace(catalog, tmp_pat
     manifest = json.loads((_plugin(dest) / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))
     assert manifest["name"] == PLUGIN
     assert "dependencies" not in manifest
-    for policy_id in (GUARD_ID, GATE_ID, ADVISORY_ID):
-        assert (_plugin(dest) / "skills" / policy_id / "SKILL.md").is_file()
+    guards = _plugin(dest) / "skills" / "customize-guardrails" / "references" / "policies.md"
+    assert all(f"## {policy_id}\n" in guards.read_text(encoding="utf-8") for policy_id in (GUARD_ID, GATE_ID))
+    assert (_plugin(dest) / "skills" / ADVISORY_ID / "SKILL.md").is_file()
     marker = json.loads((_plugin(dest) / package.MARKER).read_text(encoding="utf-8"))
     block = marker.pop(package.MARKER_KEY)
     assert marker == sel.upgrade(selection(root, ref))

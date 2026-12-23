@@ -76,8 +76,9 @@ def test_each_client_builds_its_own_layout_and_index_in_its_own_default_folder(
     assert manifest["version"].startswith("2.0.0+")
     assert manifest["version"] == f"2.0.0+{sel.digest(v2(root, ref, client))[:12]}"
     assert _read(plugin / package.MARKER)["client"] == client
-    for policy_id in (GUARD_ID, GATE_ID, ADVISORY_ID):
-        assert (plugin / "skills" / policy_id / "SKILL.md").is_file()
+    guards = (plugin / "skills" / "customize-guardrails" / "references" / "policies.md").read_text(encoding="utf-8")
+    assert all(f"## {policy_id}\n" in guards for policy_id in (GUARD_ID, GATE_ID))
+    assert (plugin / "skills" / ADVISORY_ID / "SKILL.md").is_file()
     for index in indexes:
         listed = _read(dest / index)["plugins"]
         assert [p["name"] for p in listed] == ["chock-guardrails"]

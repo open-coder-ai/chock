@@ -36,13 +36,13 @@ def test_two_bundles_for_one_client_coexist_and_both_are_indexed(catalog, tmp_pa
     assert _run(tmp_path, v2(root, ref, "claude-code", (GUARD_ID,), name="set-one")) == 0
     assert _run(tmp_path, v2(root, ref, "claude-code", (GATE_ID,), name="set-two")) == 0
     dest = place.default_dest("claude-code")
-    assert (dest / "claude" / "set-one" / "skills" / GUARD_ID).is_dir()
-    assert (dest / "claude" / "set-two" / "skills" / GATE_ID).is_dir()
+    assert (dest / "claude" / "set-one" / "scripts" / GUARD_ID).is_dir()
+    assert (dest / "claude" / "set-two" / "scripts" / GATE_ID).is_dir()
     index = _read(dest / ".claude-plugin" / "marketplace.json")
     assert [p["name"] for p in index["plugins"]] == ["set-one", "set-two"]
     assert _run(tmp_path, v2(root, ref, "claude-code", (ADVISORY_ID,), name="set-one")) == 0
-    assert not (dest / "claude" / "set-one" / "skills" / GUARD_ID).exists(), "a rebuild replaces only its own bundle"
-    assert (dest / "claude" / "set-two" / "skills" / GATE_ID).is_dir()
+    assert not (dest / "claude" / "set-one" / "scripts" / GUARD_ID).exists(), "a rebuild replaces only its own bundle"
+    assert (dest / "claude" / "set-two" / "scripts" / GATE_ID).is_dir()
 
 
 @pytest.mark.parametrize("client", ["cursor", "devin"])

@@ -1,11 +1,13 @@
 {
-  "_comment": "Read by plugin/merged.py and plugin/marketplace_core.py. `plugins` is in listing order; `clients` maps each format that gets the merged plugins to its client in install/data/install.json.",
+  "_comment": "Read by plugin/merged.py and plugin/marketplace_core.py. `plugins` is in listing order; `clients` maps each format that gets the merged plugins with hooks to its client in install/data/install.json; the `text_only` one is built for every format.",
   "membership": "plugins/membership.yaml",
   "plugins": {
     "chock": "Chock's guards in one plugin. Friction, not a security boundary.",
     "chock-guidance": "Chock's advice policies in one plugin: they advise and do not block.",
     "chock-scanners": "Chock's code scanners in one plugin. Friction, not a security boundary."
   },
+  "text_only": "chock-guidance",
+  "text_posture": "advises, does not block",
   "clients": {
     "claude": "claude-code",
     "codex": "codex",

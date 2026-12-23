@@ -236,12 +236,14 @@ def main(argv: list[str] | None = None) -> int:
 
     if plugins and out_root is not None:
         try:
-            found, said = merged_build.emit(plugins, formats, repo_root, out_root, check=args.check)
+            found, said, failed = merged_build.emit(plugins, formats, repo_root, out_root, check=args.check)
         except (merged.MembershipError, BundleError) as exc:
             error(str(exc))
             return 2
         differences.extend(found)
         print("\n".join(said), end="\n" if said else "")
+        if failed:
+            return 2
 
     if args.check:
         if differences:

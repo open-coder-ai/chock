@@ -146,9 +146,11 @@ def render_catalog_page(dist_root: Path, tree: str = CLAUDE_TREE) -> str:
         pkg = manifest_path.parent.parent
         data = json.loads(manifest_path.read_text(encoding="utf-8"))
         if is_merged(pkg):
+            words_of = merged.settings()
+            stands = words_of["text_posture" if pkg.name == words_of["text_only"] else "listing_posture"]
             combined.append(
                 f"| [`{data['name']}`](./{tree}/{pkg.name}) | {data.get('version', '-')} "
-                f"| {merged.settings()['listing_posture']} | {_summary(data.get('description', ''))} |"
+                f"| {stands} | {_summary(data.get('description', ''))} |"
             )
             continue
         hooks_path = pkg / hooks_rel

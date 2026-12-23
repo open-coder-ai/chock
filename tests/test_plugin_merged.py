@@ -22,7 +22,10 @@ MEMBERSHIP = {
     "chock-guidance": [{"id": ADVISORY_ID}],
     "chock-scanners": [{"id": SCANNER_ID}],
     "none": [],
+    "guidance_groups": [{"name": "habits", "description": "Load for habits.", "ids": [ADVISORY_ID]}],
 }
+#: The plugins with hooks: each carries a member list. `chock-guidance` is text only (test_plugin_guidance.py).
+SWITCHED = ("chock", "chock-scanners")
 
 
 def _write_membership(repo: Path, doc: dict) -> None:
@@ -69,7 +72,8 @@ def _member_list(plugin: Path) -> dict:
 def test_each_client_gets_three_plugins_with_every_member_off(repo: Path, tmp_path: Path, fmt: str) -> None:
     dist = tmp_path / "dist"
     assert _build(repo, fmt, dist) == 0
-    for name in MERGED:
+    assert not (dist / fmt / "chock-guidance" / "scripts").exists()
+    for name in SWITCHED:
         listed = _member_list(dist / fmt / name)
         assert listed["default"] == "off", name
         assert [m["id"] for m in listed["members"]] == [e["id"] for e in MEMBERSHIP[name]], name
