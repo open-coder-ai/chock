@@ -73,11 +73,18 @@ def _fixture_plugin(client: str, tmp_path: Path) -> Path:
     return out
 
 
-def _said(client: str, plugin: Path, project: Path, command: str, path_first: str = "") -> set[str]:
-    """What each shell hook of `plugin` answers when started in the plugin's own folder."""
+def _said(client: str, plugin: Path, project: Path, command: str, path_first: str = "", cwd: str = "") -> set[str]:
+    """What each shell hook of `plugin` answers, started where `client` starts it.
+
+    cursor starts in the plugin's folder and names workspace roots; claude may too, and documents the
+    project variable; the others name neither, so their hook starts in the project.
+    """
     env = {**os.environ, **dict.fromkeys(ROOT_VARS, str(plugin)), "CHOCK_GATE_LOG": "0"}
     for name in ("CHOCK_AGENT_COMMIT", "CLAUDECODE", "AI_AGENT"):
         env.pop(name, None)
+    if client == "claude":
+        env["CLAUDE_PROJECT_DIR"] = str(project)
+    start = plugin if client in ("claude", "cursor") or not project.is_dir() else project
     if path_first:
         env["PATH"] = path_first + os.pathsep + env["PATH"]
     doc = json.loads((plugin / STORES[client][2]).read_text(encoding="utf-8"))
@@ -85,11 +92,12 @@ def _said(client: str, plugin: Path, project: Path, command: str, path_first: st
     for _event, matcher, hook in hook_entries(doc):
         if _kind(hook, plugin) != "shell":
             continue
+        payload = json.loads(_payload(client, "shell", project, command, matcher).lstrip("\ufeff"))
         proc = subprocess.run(
             [bash_executable(), "-c", hook],
-            cwd=plugin,
+            cwd=start,
             env=env,
-            input=_payload(client, "shell", project, command, matcher),
+            input=json.dumps({**payload, **({"cwd": cwd} if cwd else {})}),
             capture_output=True,
             text=True,
             encoding="utf-8",
@@ -148,14 +156,77 @@ def _event(cwd: str | None, *workspaces: str) -> SimpleNamespace:
     return SimpleNamespace(cwd=cwd, path=None, raw={"workspace_roots": list(workspaces)})
 
 
-def test_the_payloads_folder_comes_before_the_workspace_root(tmp_path: Path) -> None:
-    here, root = tmp_path / "here", tmp_path / "root"
-    here.mkdir()
-    root.mkdir()
-    assert roots.command_folder(_event(str(here), str(root))) == str(here)
+@pytest.fixture
+def places(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, str]:
+    """A project with a folder, a nested repository and a submodule, a folder outside, and a plugin's folder.
+
+    The process stands in the folder outside, which is no repository."""
+    for name in ("project/sub", "project/nested/.git", "project/module", "outside", "project/plugin/scripts"):
+        (tmp_path / name).mkdir(parents=True)
+    (tmp_path / "project" / ".git").mkdir()
+    (tmp_path / "project" / "module" / ".git").write_text("gitdir: ../.git/modules/module\n", encoding="utf-8")
+    monkeypatch.chdir(tmp_path / "outside")
+    names = ("project", "project/sub", "project/nested", "project/module", "outside", "project/plugin")
+    return {name.rsplit("/", 1)[-1]: str(tmp_path / name) for name in names}
+
+
+def test_a_folder_inside_the_projects_own_repository_is_used(places: dict) -> None:
+    assert roots.command_folder(_event(places["sub"], places["project"])) == places["sub"]
+
+
+@pytest.mark.parametrize("where", ["nested", "module", "outside"])
+def test_elsewhere_the_guard_runs_at_the_projects_root(places: dict, where: str) -> None:
+    assert roots.command_folder(_event(places[where], places["project"])) == places["project"]
+
+
+def test_an_unusable_folder_falls_to_the_projects_root(places: dict, tmp_path: Path) -> None:
     for unusable in (None, "", "relative/dir", str(tmp_path / "gone"), str(tmp_path / "a\0b")):
-        assert roots.command_folder(_event(unusable, str(root))) == str(root)
+        assert roots.command_folder(_event(unusable, places["project"])) == places["project"]
         assert roots.command_folder(_event(unusable)) is None
+
+
+def test_the_workspace_root_holding_the_folder_is_the_project(places: dict) -> None:
+    assert roots.command_folder(_event(places["sub"], places["outside"], places["project"])) == places["sub"]
+
+
+@pytest.mark.parametrize("variable", roots.PROJECT_ENV)
+def test_the_clients_variable_names_the_project(places: dict, variable: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv(variable, places["project"])
+    assert roots.command_folder(_event(places["outside"])) == places["project"]
+
+
+def test_the_repository_the_hook_starts_in_is_the_last_word(places: dict, monkeypatch: pytest.MonkeyPatch) -> None:
+    assert roots.command_folder(_event(places["sub"])) is None
+    monkeypatch.chdir(places["sub"])
+    assert roots.command_folder(_event(places["outside"])) == places["project"]
+
+
+def test_a_plugins_own_folder_is_never_the_project(places: dict, monkeypatch: pytest.MonkeyPatch) -> None:
+    plugin = places["plugin"]
+    monkeypatch.chdir(plugin)
+    monkeypatch.setattr(roots, "__file__", str(Path(plugin) / "scripts" / "_chock_runtime.py"))
+    assert roots.command_folder(_event(plugin, plugin)) is None
+    monkeypatch.setattr(roots, "__file__", str(Path(places["outside"]) / "x.py"))
+    monkeypatch.setenv("CURSOR_PLUGIN_ROOT", plugin)
+    monkeypatch.setenv("CLAUDE_PROJECT_DIR", plugin)
+    assert roots.command_folder(_event(plugin, plugin)) is None
+
+
+def test_a_relative_only_path_keeps_the_hooks_folder_and_environment(tmp_path: Path) -> None:
+    for path in (".", "::", "bin"):
+        env = {"PATH": path, "BASH_ENV": "x"}
+        kept = roots.placed("sh", tmp_path / "g.sh", env, str(tmp_path))
+        assert kept == ("sh", tmp_path / "g.sh", env, None)
+
+
+@pytest.mark.parametrize("client", ["claude", "cursor"])
+def test_from_a_nested_repository_the_projects_state_is_judged(client: str, tmp_path: Path) -> None:
+    plugin, project = _fixture_plugin(client, tmp_path), _project(tmp_path)
+    nested = project / "nested"
+    nested.mkdir()
+    init_repo(nested)
+    (project / "notes.txt").write_text("x", encoding="utf-8")
+    assert "allow" not in _said(client, plugin, project, "rm notes.txt", cwd=str(nested))
 
 
 def test_a_windows_root_spelling_is_read_as_a_drive(monkeypatch: pytest.MonkeyPatch) -> None:

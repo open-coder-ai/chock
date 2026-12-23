@@ -76,16 +76,70 @@ def placed(interpreter, guard, env, folder):
     if os.name == "nt":  # CreateProcess and `which` look in the current folder first without this
         moved["NoDefaultCurrentDirectoryInExePath"] = "1"
     found = shutil.which(interpreter, path=moved.get("PATH"))
-    if found is None:
+    if found is None or moved.get("PATH") == "":
         return interpreter, guard, env, None
     # abspath, not resolve: a guard reached through a link still finds the files beside the link.
     return os.path.abspath(found), Path(os.path.abspath(guard)), moved, folder
 
 
+#: The variables a client documents its session's project root in.
+PROJECT_ENV = ("CLAUDE_PROJECT_DIR", "GEMINI_PROJECT_DIR", "OPENHANDS_PROJECT_DIR")
+#: The variables a client names an installed plugin's folder in.
+_PLUGIN_ROOT_ENV = ("CLAUDE_PLUGIN_ROOT", "CURSOR_PLUGIN_ROOT", "PLUGIN_ROOT", "DEVIN_PLUGIN_ROOT")
+#: Where a plugin keeps the runtime, under its own folder.
+_PLUGIN_SCRIPTS = "scripts"
+
+
+def _entered(named):
+    """`named` as a path when it is an absolute folder that can be entered, else ""."""
+    folder = _workspace_root(named) if isinstance(named, str) else ""
+    usable = os.path.isabs(folder) and os.path.isdir(folder) and os.access(folder, os.X_OK)
+    return folder if usable else ""
+
+
+def _inside(path, folder):
+    """Whether `path` is `folder` or under it, links followed."""
+    path, folder = (os.path.normcase(os.path.realpath(each)) for each in (path, folder))
+    return path == folder or path.startswith(folder.rstrip(os.sep) + os.sep)
+
+
+def _project(named):
+    """`named` as a project folder: one that can be entered and is in no plugin's own folder."""
+    folder = _entered(named)
+    plugins = [value for name in _PLUGIN_ROOT_ENV if os.path.isabs(value := os.environ.get(name, ""))]
+    scripts = os.path.dirname(os.path.abspath(__file__))
+    if os.path.basename(scripts) == _PLUGIN_SCRIPTS:
+        plugins.append(os.path.dirname(scripts))
+    return folder if folder and not any(_inside(folder, plugin) for plugin in plugins) else ""
+
+
+def _git_home(folder):
+    """The nearest folder at or above `folder` holding `.git`, links followed; None outside a repository."""
+    here = Path(os.path.realpath(folder))
+    return next((each for each in (here, *here.parents) if (each / ".git").exists()), None)
+
+
+def _project_root(event, own):
+    """The project: the payload's workspace root (the one holding `own`), else the client's variable, else the
+    repository of the folder the hook starts in. None when none of them says."""
+    named = workspace_roots(event)
+    holding = [root for root in named if own and _entered(root) and _inside(own, root)]
+    for each in (*holding, workspace_root(event), *map(os.environ.get, PROJECT_ENV)):
+        if found := _project(each):
+            return found
+    start = _project(os.getcwd())
+    home = _git_home(start) if start else None
+    return str(home) if home else None
+
+
 def command_folder(event):
-    """The folder a command runs in: the payload's own, else the workspace root; None when neither can be entered."""
-    for named in (getattr(event, "cwd", None), workspace_root(event)):
-        folder = _workspace_root(named) if isinstance(named, str) else ""
-        if os.path.isabs(folder) and os.path.isdir(folder) and os.access(folder, os.X_OK):
-            return folder
-    return None
+    """The folder a command guard runs in; None keeps the hook's own, as when no project is known.
+
+    The agent's folder only inside the project and in its repository: elsewhere the guard runs at the project's
+    root, where the project's allowlists are.
+    """
+    own = _entered(getattr(event, "cwd", None))
+    root = _project_root(event, own)
+    if root is None:
+        return None
+    return own if own and _inside(own, root) and _git_home(own) == _git_home(root) else root

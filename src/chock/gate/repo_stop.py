@@ -28,10 +28,9 @@ from .runner.halt import (
     halt_registry_find,
     halt_repos,
 )
-from .workspace_root import workspace_roots
+from .workspace_root import PROJECT_ENV, workspace_roots
 
 #: The environment variables a client sets on its hooks to name the session's project root.
-_REPO_STOP_PROJECT_ENV = ("CLAUDE_PROJECT_DIR", "GEMINI_PROJECT_DIR", "OPENHANDS_PROJECT_DIR")
 #: The payload keys a client lists the session's workspace folders under, beside `workspace_roots`.
 _REPO_STOP_PROJECT_KEYS = ("workspacePaths",)
 _REPO_STOP_URI = "file://"
@@ -108,7 +107,7 @@ def repo_stop_projects(event):
     """The session's project roots as the client names them (its hook environment, its payload); [] for none."""
     raw = getattr(event, "raw", None)
     listed = [raw.get(key) for key in _REPO_STOP_PROJECT_KEYS] if isinstance(raw, dict) else []
-    named = [os.environ.get(name) for name in _REPO_STOP_PROJECT_ENV] + workspace_roots(event)
+    named = [os.environ.get(name) for name in PROJECT_ENV] + workspace_roots(event)
     named += [root for roots in listed if isinstance(roots, list) for root in roots]
     return [root for root in named if isinstance(root, str) and root]
 
