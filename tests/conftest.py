@@ -27,6 +27,15 @@ def no_gate_log(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.fixture(autouse=True)
+def own_home(tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """An empty home for each test, so none reads or writes the person's `~/.chock/log`."""
+    home = tmp_path_factory.mktemp("own-home")
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("USERPROFILE", str(home))
+    return home
+
+
+@pytest.fixture(autouse=True)
 def fresh_head_reads() -> None:
     """The runner reads HEAD once per process; one test process holds many repos and commits."""
     from chock.gate.runner.headread import _head_forget
