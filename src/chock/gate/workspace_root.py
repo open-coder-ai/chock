@@ -119,27 +119,35 @@ def _git_home(folder):
     return next((each for each in (here, *here.parents) if (each / ".git").exists()), None)
 
 
+def _plugin_hook():
+    """Whether this runtime is a plugin's: one installed in a repository runs from its `.chock/bin`."""
+    return os.path.basename(os.path.dirname(os.path.abspath(__file__))) == _PLUGIN_SCRIPTS
+
+
 def _project_root(event, own):
-    """The project: the payload's workspace root (the one holding `own`), else the client's variable, else the
-    repository of the folder the hook starts in. None when none of them says."""
-    named = workspace_roots(event)
-    holding = [root for root in named if own and _entered(root) and _inside(own, root)]
-    for each in (*holding, workspace_root(event), *map(os.environ.get, PROJECT_ENV)):
-        if found := _project(each):
-            return found
+    """A plugin's project: of the payload's workspace root, the client's variables and the repository of the folder
+    the hook starts in, the first that holds `own`, else the first at all. None when none of them says."""
     start = _project(os.getcwd())
     home = _git_home(start) if start else None
-    return str(home) if home else None
+    named = [*workspace_roots(event), *map(os.environ.get, PROJECT_ENV), str(home) if home else None]
+    found = [root for root in map(_project, named) if root]
+    holding = [root for root in found if own and _inside(own, root)]
+    return next(iter(holding or found), None)
 
 
 def command_folder(event):
     """The folder a command guard runs in; None keeps the hook's own, as when no project is known.
 
-    The agent's folder only inside the project and in its repository: elsewhere the guard runs at the project's
-    root, where the project's allowlists are.
+    A hook installed in a repository belongs to it, whatever the payload or a variable names: it only follows the
+    agent into a folder of that repository. A plugin's guard takes the agent's folder only inside the project and in
+    its repository, else runs at the project's root, where the project's allowlists are.
     """
     own = _entered(getattr(event, "cwd", None))
+    if not _plugin_hook():
+        home = _git_home(os.getcwd())
+        return own if own and home and _git_home(own) == home else None
     root = _project_root(event, own)
     if root is None:
         return None
-    return own if own and _inside(own, root) and _git_home(own) == _git_home(root) else root
+    home = _git_home(root)
+    return own if own and home and _inside(own, root) and _git_home(own) == home else root

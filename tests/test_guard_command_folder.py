@@ -166,6 +166,7 @@ def places(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, str]:
     (tmp_path / "project" / ".git").mkdir()
     (tmp_path / "project" / "module" / ".git").write_text("gitdir: ../.git/modules/module\n", encoding="utf-8")
     monkeypatch.chdir(tmp_path / "outside")
+    monkeypatch.setattr(roots, "__file__", str(tmp_path / "installed" / "scripts" / "_chock_runtime.py"))
     names = ("project", "project/sub", "project/nested", "project/module", "outside", "project/plugin")
     return {name.rsplit("/", 1)[-1]: str(tmp_path / name) for name in names}
 
@@ -206,10 +207,56 @@ def test_a_plugins_own_folder_is_never_the_project(places: dict, monkeypatch: py
     monkeypatch.chdir(plugin)
     monkeypatch.setattr(roots, "__file__", str(Path(plugin) / "scripts" / "_chock_runtime.py"))
     assert roots.command_folder(_event(plugin, plugin)) is None
-    monkeypatch.setattr(roots, "__file__", str(Path(places["outside"]) / "x.py"))
+    monkeypatch.setattr(roots, "__file__", str(Path(places["outside"]) / "scripts" / "x.py"))
     monkeypatch.setenv("CURSOR_PLUGIN_ROOT", plugin)
     monkeypatch.setenv("CLAUDE_PROJECT_DIR", plugin)
     assert roots.command_folder(_event(plugin, plugin)) is None
+
+
+@pytest.mark.parametrize("variable", roots.PROJECT_ENV)
+def test_the_project_holding_the_folder_beats_a_variable_naming_another(
+    places: dict, variable: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("CLAUDE_PROJECT_DIR", places["outside"])
+    monkeypatch.setenv(variable, places["outside"])
+    monkeypatch.chdir(places["project"])
+    assert roots.command_folder(_event(places["sub"])) == places["sub"]
+    monkeypatch.chdir(places["outside"])
+    monkeypatch.setenv("CLAUDE_PROJECT_DIR", places["outside"])
+    monkeypatch.setenv("GEMINI_PROJECT_DIR", places["project"])
+    assert roots.command_folder(_event(places["sub"])) == places["sub"]
+
+
+def test_without_a_repository_the_projects_root_is_used(places: dict, tmp_path: Path) -> None:
+    bare = tmp_path / "bare" / "sub"
+    bare.mkdir(parents=True)
+    assert roots.command_folder(_event(str(bare), str(bare.parent))) == str(bare.parent)
+
+
+@pytest.fixture
+def installed(places: dict, monkeypatch: pytest.MonkeyPatch) -> dict[str, str]:
+    """A hook installed in the project: its runtime is under `.chock/bin`, and it starts in the project."""
+    monkeypatch.setattr(roots, "__file__", str(Path(places["project"]) / ".chock" / "bin" / "_chock_runtime.py"))
+    monkeypatch.chdir(places["project"])
+    return places
+
+
+@pytest.mark.parametrize("where", ["nested", "module", "outside", "project"])
+def test_an_installed_hook_keeps_its_folder_outside_its_repository(
+    installed: dict, where: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("CLAUDE_PROJECT_DIR", installed["outside"])
+    moved = roots.command_folder(_event(installed[where], installed["outside"], installed["project"]))
+    assert moved == (installed["project"] if where == "project" else None)
+
+
+def test_an_installed_hook_follows_into_a_folder_of_its_repository(
+    installed: dict, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("CLAUDE_PROJECT_DIR", installed["outside"])
+    assert roots.command_folder(_event(installed["sub"], installed["outside"])) == installed["sub"]
+    for nowhere in (None, "gone"):
+        assert roots.command_folder(_event(nowhere, installed["project"])) is None
 
 
 def test_a_relative_only_path_keeps_the_hooks_folder_and_environment(tmp_path: Path) -> None:
@@ -233,4 +280,5 @@ def test_a_windows_root_spelling_is_read_as_a_drive(monkeypatch: pytest.MonkeyPa
     monkeypatch.setattr(roots.os.path, "isabs", lambda path: path.startswith("C:"))
     monkeypatch.setattr(roots.os.path, "isdir", lambda path: path == "C:/x")
     monkeypatch.setattr(roots.os, "access", lambda *_: True)
+    monkeypatch.setattr(roots, "__file__", "/installed/scripts/_chock_runtime.py")
     assert roots.command_folder(_event(None, "/C:/x")) == "C:/x"

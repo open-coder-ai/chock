@@ -6,6 +6,7 @@ import os
 import re
 import subprocess
 import tempfile
+from collections import Counter
 from pathlib import Path
 
 from .context import _GIT, GateContext
@@ -23,6 +24,7 @@ _NO_REPLACE = "--no-replace-objects"
 #: Above these, no three-way result is computed and the files are judged as before.
 _MERGE_FILES = 100
 _MERGE_CHARS = 200_000
+_REGULAR = frozenset({"100644", "100755"})
 
 
 def _commit_id(ctx: GateContext, ref: str) -> str:
@@ -71,6 +73,21 @@ def _run(ctx: GateContext, *args: str) -> bytes | None:
     return proc.stdout if proc.returncode == 0 else None
 
 
+def _modes(ctx: GateContext, *revs: str) -> dict[str, tuple[str, str]]:
+    """{path: (mode before, mode after)} for every path that differs."""
+    tokens = ctx._listing("diff", *revs, "--raw", "--no-renames", options=(_NO_REPLACE,))
+    return {path: (meta.split()[0][1:], meta.split()[1]) for meta, path in zip(tokens[::2], tokens[1::2], strict=True)}
+
+
+def _same_mode(path: str, ours: dict, theirs: dict, index: dict) -> bool:
+    """Whether the index holds `path` as the regular file the merge would make of both sides' modes."""
+    if path not in index:
+        return False
+    base, mine = ours[path]
+    other = theirs[path][1]
+    return {mine, other} <= _REGULAR and index[path][1] == (other if other != base else mine)
+
+
 def _clean_merge(ctx: GateContext, path: str, base: str, head: str) -> bool:
     """Whether the index holds exactly git's own conflict-free three-way result: nothing was edited by hand."""
     names = ("HEAD", base, head, ":0")
@@ -97,9 +114,40 @@ def _taken_from(ctx: GateContext, head: str, default: str, wanted: set[str]) -> 
     one_sided = set.intersection(*(t - o for t, o in zip(theirs, ours, strict=True)))
     taken = one_sided - _differs(ctx, "--cached", head) - _differs(ctx, "--cached", default)
     both = wanted & theirs[0] & ours[0] - _differs(ctx, head, default) if len(bases) == 1 else set()
-    if len(both) <= _MERGE_FILES:
-        taken |= {path for path in both if _clean_merge(ctx, path, bases[0], head)}
+    if both and len(both) <= _MERGE_FILES:
+        base = bases[0]
+        modes = (_modes(ctx, base, "HEAD"), _modes(ctx, base, head), _modes(ctx, "--cached", base))
+        taken |= {path for path in both if _same_mode(path, *modes) and _clean_merge(ctx, path, base, head)}
     return taken
+
+
+def _lines_of(ctx: GateContext, spec: str) -> Counter | None:
+    blob = _run(ctx, "cat-file", "blob", spec)
+    return None if blob is None else Counter(blob.decode("utf-8", "replace").splitlines())
+
+
+def removed_by_parent(ctx: GateContext, paths: list[str]) -> dict[str, Counter]:
+    """{path: lines} the merge's one other parent removed from it, and origin's default branch still lacks.
+
+    Only with one merge base, a parent on that branch and a regular file: else nothing, and every line counts.
+    """
+    try:
+        default = _default_commit(ctx)
+        heads = _merge_heads(ctx) if default else []
+        if len(heads) != 1 or ctx._git(_NO_REPLACE, "merge-base", heads[0], default).strip() != heads[0]:
+            return {}
+        bases = ctx._git(_NO_REPLACE, "merge-base", "--all", "HEAD", heads[0]).split()
+        if len(bases) != 1:
+            return {}
+        index = _modes(ctx, "--cached", bases[0])
+        found = {}
+        for path in [p for p in paths if p in index and index[p][1] in _REGULAR][:_MERGE_FILES]:
+            was, theirs, now = (_lines_of(ctx, f"{rev}:{path}") for rev in (bases[0], heads[0], default))
+            if was is not None and theirs is not None and now is not None:
+                found[path] = (was - theirs) & (was - now)
+    except (ListingError, OSError):
+        return {}
+    return found
 
 
 def _hiding(ctx: GateContext, taken: set[str]) -> set[str]:

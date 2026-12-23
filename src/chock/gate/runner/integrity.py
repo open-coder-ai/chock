@@ -10,7 +10,7 @@ from dataclasses import dataclass, field
 from .actor import _waiver_pattern
 from .constants import AGENT_COMMIT_EVENT, HEAD_WAIVER_EVENTS, TOOL_USE_EVENT
 from .context import GateContext, GateResult
-from .mergeside import merged_from_default
+from .mergeside import merged_from_default, removed_by_parent
 from .testpy import too_deep
 from .testrules import (
     _HELPER_EXTS,
@@ -63,6 +63,14 @@ def _lines(paths: list[str], read: Callable[[str], list[str]]) -> tuple[dict[str
 def _waived(index: int, line: str, waivers: set[int], head: frozenset[str] | None) -> bool:
     """A waiver on `line` counts unless `head` is given and the line is not already committed."""
     return index in waivers and (head is None or line in head)
+
+
+def _spent(excuses: Counter | None, line: str) -> bool:
+    """Whether one of `excuses` covers `line`, using it up: each excuses one lost copy."""
+    if not (excuses and excuses[line] > 0):
+        return False
+    excuses[line] -= 1
+    return True
 
 
 @dataclass
@@ -210,6 +218,8 @@ def _weakened(ctx: GateContext, params: dict, event: str, hits: Callable) -> Gat
     gone_files, asked = _deletions(ctx, change)
     stopped, unsure = _stopped(ctx, change, files)
     refused, asked = gone_files + stopped, asked + unsure + _dropped_imports(ctx, change, files)
+    #: Lines a merge's parent itself removed from a file still judged are not this commit's loss.
+    excused = removed_by_parent(ctx, files) if event in _MERGE_EVENTS and not ctx.base and change.analysed else {}
     gained: list[str] = []
     lost: list[str] = []
     values: list[str] = []
@@ -218,7 +228,9 @@ def _weakened(ctx: GateContext, params: dict, event: str, hits: Callable) -> Gat
         fewer = [
             plain_removed[n]
             for n in removed_spans[path]
-            if n in asserted_removed and not _waived(n, removed[n], waived_removed, heads[path])
+            if n in asserted_removed
+            and not _waived(n, removed[n], waived_removed, heads[path])
+            and not _spent(excused.get(path), removed[n])
         ]
         gained += more
         lost += fewer
