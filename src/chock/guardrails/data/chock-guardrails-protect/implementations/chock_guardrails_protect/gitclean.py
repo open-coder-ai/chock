@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import fnmatch
 import functools
 import os
 import re
@@ -20,6 +21,8 @@ _DRY_RUN = re.compile(r"-(?=[^n]*n)[dfinqxX]*|--dry(?:-r(?:un?)?)?")
 _WHOLE = re.compile(r"(?:\./|/|\*\*/)?\.chock(?:/\*{0,2})?", re.IGNORECASE)
 _PATHSPEC = re.compile(r":(?:!|\^|\(exclude[^)]*\))(.*)")
 _SHORT_E = re.compile(r"-[a-df-zA-Z]*e(.*)")
+#: A bracket expression or an escape in an ignore pattern, read as "any run": it can then only match more.
+_LOOSE = re.compile(r"\\.|\[.*\]")
 #: A larger index is not read; the settings file then counts as untracked.
 _INDEX_CAP = 4 * 1024 * 1024
 _LENGTH_BITS = 0xFFF
@@ -120,25 +123,63 @@ def _git_folder(root: str) -> str:
 
 
 @functools.lru_cache(maxsize=16)
-def _ignore_lines(root: str) -> frozenset[str]:
-    """Lines of the top `.gitignore` and `info/exclude`; none where one is unsure or a line re-includes `.chock`."""
-    found: set[str] = set()
+def _ignore_lines(root: str, path: str) -> tuple[tuple[str, str], ...] | None:
+    """(folder, line) of each ignore file git reads for `path`, lowest precedence first; None where unsure."""
+    parts = path.split("/")
+    folders = ["", *("/".join(parts[:i]) + "/" for i in range(1, len(parts)))]
+    found: list[tuple[str, str]] = []
     try:
         git = _git_folder(root)
         common = os.path.join(git, "commondir")  # a linked worktree shares the main one's exclude file
         if os.path.isfile(common):
             git = os.path.join(git, Path(common).read_text(encoding="utf-8").strip())
-        for file in (os.path.join(root, ".gitignore"), os.path.join(git, "info", "exclude")):
+        files = [("", os.path.join(git, "info", "exclude"))]
+        files += [(folder, os.path.join(root, folder, ".gitignore")) for folder in folders]
+        for folder, file in files:
             if not os.path.lexists(file):
                 continue
-            if os.path.getsize(file) > _INDEX_CAP:
-                return frozenset()
-            found.update(line.strip() for line in Path(file).read_text(encoding="utf-8").splitlines())
+            linked = file.endswith(".gitignore") and os.path.islink(file)  # git does not follow one
+            if linked or os.path.getsize(file) > _INDEX_CAP:
+                return None
+            # Git's lines end at a newline only; it drops a BOM, a CR before the newline and trailing spaces.
+            for raw in Path(file).read_bytes().decode("utf-8-sig").split("\n"):
+                line = raw.removesuffix("\r").split("\0")[0].rstrip(" ")
+                if line.startswith("!") and (FOLDER in line or folder.endswith(FOLDER + "/")):
+                    return None
+                found.append((folder, line))
     except (OSError, ValueError):
-        return frozenset()
-    return frozenset() if any(line.startswith("!") and ".chock" in line for line in found) else frozenset(found)
+        return None
+    return tuple(found)
 
 
+def _may_match(pattern: str, path: str) -> bool:
+    """Whether an ignore pattern can match a path under its file's folder; errs towards yes."""
+    body = pattern.removesuffix("/")
+    wanted = body.removeprefix("/").split("/") if "/" in body else ["**", body]
+    parts = path.casefold().split("/")
+    reached = {0}  # how many of the path's parts the segments so far can have used
+    for segment in wanted:
+        if segment == "**":
+            reached = set(range(min(reached, default=len(parts) + 1), len(parts) + 1))
+        else:
+            loose = _LOOSE.sub("*", segment).casefold()
+            reached = {i + 1 for i in reached if i < len(parts) and fnmatch.fnmatchcase(parts[i], loose)}
+    return len(parts) in reached
+
+
+def _kept(level: str, lines: tuple[tuple[str, str], ...]) -> bool:
+    """Whether a top line ignores `level` and no line that outranks it can re-include it."""
+    kept = False
+    for folder, line in lines:
+        if line.startswith("!"):
+            if level.startswith(folder) and _may_match(line[1:], level[len(folder) :]):
+                kept = False
+        elif not folder and line.removeprefix("/").removesuffix("/") == level:
+            kept = True
+    return kept
+
+
+@functools.lru_cache(maxsize=64)
 def _ignored(state: str, root: str | None) -> bool:
     """Whether git leaves a state folder alone: its own `.gitignore`, or a line at the top for it or its `.chock`."""
     if os.path.isfile(os.path.join(state, ".gitignore")):
@@ -146,9 +187,8 @@ def _ignored(state: str, root: str | None) -> bool:
     if root is None:
         return False
     path = os.path.relpath(state, root).replace(os.sep, "/")
-    forms = (path, path.removesuffix("/state"))
-    wanted = {f"{lead}{form}{tail}" for form in forms for lead in ("", "/") for tail in ("", "/")}
-    return not wanted.isdisjoint(_ignore_lines(root))
+    lines = _ignore_lines(root, path)
+    return lines is not None and any(_kept(level, lines) for level in (path, path.removesuffix("/state")))
 
 
 @functools.lru_cache(maxsize=64)

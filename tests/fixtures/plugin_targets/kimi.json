@@ -43,9 +43,9 @@
     "scripts/chock_on.py",
     "scripts/chock_shared/19cef97e5ab9245d92f23670c304bfebfa83f0cbcec236f41547de871a988131.py",
     "scripts/chock_shared/30190ec5e956481f82c39d50e45af5c98e701665947ca71c94cf0d0d9ed6574f.py",
+    "scripts/chock_shared/36594e874269158fdc01a818679ab23b4a2f86fd7d421db5146a984591858a8e.py",
     "scripts/chock_shared/39e2d3469558223cf460df7484486bc35d3753fac1f09c08f14c22883ef17b6f.py",
     "scripts/chock_shared/7bf0b060839c782c885d44c681c41f8e5e260fa5d0bbbcedeb191a269a1f2183.py",
-    "scripts/chock_shared/a53763c6fe3f7e3cc60dfbd09178f5cf98e3f86d68c7b2e3d61cf85b93257d96.py",
     "scripts/chock_shared/c27e84e526105521649c2b308752e66443f0027e3a77f168fefc8e2a0f23d216.py",
     "scripts/chock_shared/d7c735476b1e404d85a7d3165036aa9089b30f21fda1093affab1cb9ee5ff563.py",
     "scripts/chock_shared/e7a57b42f9bf7019f7e422a9ca432a411a5f329c3ccea26b68123a186070bf3a.py",
@@ -72,7 +72,7 @@
       },
       {
         "event": "PreToolUse",
-        "command": "git -c 'alias.chock-sh=!set -f; IFS=; test -f $1 || { echo chock: the plugin launcher is missing, so this call cannot be checked. Refusing. >&2; exit 2; }; sh' chock-sh \"${KIMI_PLUGIN_ROOT}/scripts/launch.sh\" \"${KIMI_PLUGIN_ROOT}/scripts/chock_bundle.py\" --bundle demo-bundle --members \"${KIMI_PLUGIN_ROOT}/scripts/kimi_code.py\" --multi \"${KIMI_PLUGIN_ROOT}/scripts/chock_index/hooks-c573a7ea.json\" --index-sha256 ac2f1af0a36280abfb228490facb78861579c8ae5da20deb1772d41fd0b58936 --root \"${KIMI_PLUGIN_ROOT}\" --stop-check",
+        "command": "git -c 'alias.chock-sh=!set -f; IFS=; test -f $1 || { echo chock: the plugin launcher is missing, so this call cannot be checked. Refusing. >&2; exit 2; }; sh' chock-sh \"${KIMI_PLUGIN_ROOT}/scripts/launch.sh\" \"${KIMI_PLUGIN_ROOT}/scripts/chock_bundle.py\" --bundle demo-bundle --members \"${KIMI_PLUGIN_ROOT}/scripts/kimi_code.py\" --multi \"${KIMI_PLUGIN_ROOT}/scripts/chock_index/hooks-c573a7ea.json\" --index-sha256 e116d0644aae075170296eb39e83e9db2e5a9bfdfb858d6765366056f21bffa8 --root \"${KIMI_PLUGIN_ROOT}\" --stop-check",
         "timeout": 45
       },
       {
@@ -95,7 +95,7 @@
     },
     {
       "event": "PreToolUse",
-      "command": "git -c 'alias.chock-sh=!set -f; IFS=; test -f $1 || { echo chock: the plugin launcher is missing, so this call cannot be checked. Refusing. >&2; exit 2; }; sh' chock-sh \"${KIMI_PLUGIN_ROOT}/scripts/launch.sh\" \"${KIMI_PLUGIN_ROOT}/scripts/chock_bundle.py\" --bundle demo-bundle --members \"${KIMI_PLUGIN_ROOT}/scripts/kimi_code.py\" --multi \"${KIMI_PLUGIN_ROOT}/scripts/chock_index/hooks-c573a7ea.json\" --index-sha256 ac2f1af0a36280abfb228490facb78861579c8ae5da20deb1772d41fd0b58936 --root \"${KIMI_PLUGIN_ROOT}\" --stop-check",
+      "command": "git -c 'alias.chock-sh=!set -f; IFS=; test -f $1 || { echo chock: the plugin launcher is missing, so this call cannot be checked. Refusing. >&2; exit 2; }; sh' chock-sh \"${KIMI_PLUGIN_ROOT}/scripts/launch.sh\" \"${KIMI_PLUGIN_ROOT}/scripts/chock_bundle.py\" --bundle demo-bundle --members \"${KIMI_PLUGIN_ROOT}/scripts/kimi_code.py\" --multi \"${KIMI_PLUGIN_ROOT}/scripts/chock_index/hooks-c573a7ea.json\" --index-sha256 e116d0644aae075170296eb39e83e9db2e5a9bfdfb858d6765366056f21bffa8 --root \"${KIMI_PLUGIN_ROOT}\" --stop-check",
       "timeout": 45
     },
     {
