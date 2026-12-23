@@ -63,7 +63,6 @@ def test_the_layout_is_the_documented_one(tmp_path: Path, fmt: str) -> None:
     assert CLIENTS[fmt].layout()[:2] == (manifest_rel, hooks_rel)
     assert hooks_rel in found["files"]
     assert not any(f.endswith("plugin.json") for f in found["files"] if not manifest_rel)
-    # guards share one skill's reference file; a member with no hook here keeps its own skill
     assert "skills/customize-guardrails/references/policies.md" in found["files"]
     assert f"skills/{GUARD_ID}/SKILL.md" not in found["files"]
     assert f"skills/{ADVISORY_ID}/SKILL.md" in found["files"]
