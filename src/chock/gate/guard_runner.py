@@ -22,6 +22,7 @@ from .budget import (
     time_left,
 )
 from .runner.journal import log_write
+from .workspace_root import placed
 
 GUARD_VIOLATION = 1
 #: A guard that wants the user asked before the command runs, with its own reason.
@@ -189,8 +190,13 @@ def _no_interpreter(guard: Path, deadline: float) -> tuple[str, str]:
     return GUARD_ERRORED, reason
 
 
-def run_guard_detailed(guard: Path, command: str, tool: str = "", *, can_ask: bool | None = None) -> tuple[str, str]:
-    """`run_guard`'s verdict plus the guard's own first line, which an ask carries to the user."""
+def run_guard_detailed(
+    guard: Path, command: str, tool: str = "", *, can_ask: bool | None = None, folder: str | None = None
+) -> tuple[str, str]:
+    """`run_guard`'s verdict plus the guard's own first line, which an ask carries to the user.
+
+    The guard runs in `folder`, an existing absolute folder, when one is given.
+    """
     args, fallback = split_command(command)
     if not args:
         return GUARD_UNCHECKED, ""
@@ -205,9 +211,11 @@ def run_guard_detailed(guard: Path, command: str, tool: str = "", *, can_ask: bo
         if fallback:
             env[ARGV_FALLBACK_ENV] = "1"
         env.update({} if can_ask is None else {CAN_ASK_ENV: "1" if can_ask else "0"})
+        interpreter, guard, env, cwd = placed(interpreter, guard, env, folder)
         argv, env = _guard_start(interpreter, guard, args, env)
         proc = run_tree(
             argv,
+            cwd=cwd,
             capture_output=True,
             text=True,
             encoding="utf-8",
@@ -254,8 +262,10 @@ def append_gate_log(chock_root: Path, record: dict) -> None:
     log_write(Path(chock_root) / "log" / "gate-events.jsonl", {"route": "sync", **record}, Path(chock_root).parent)
 
 
-def evaluate(argv: list[str], command: str, tool: str = "", *, can_ask: bool | None = None) -> tuple[str, str] | None:
-    """Run the guard named on `argv` (`--guard <path>`) against `command`."""
+def evaluate(
+    argv: list[str], command: str, tool: str = "", *, can_ask: bool | None = None, folder: str | None = None
+) -> tuple[str, str] | None:
+    """Run the guard named on `argv` (`--guard <path>`) against `command`, in `folder` when given."""
     guard = guard_path_from_argv(argv)
     if guard is None:
         return None
@@ -267,7 +277,7 @@ def evaluate(argv: list[str], command: str, tool: str = "", *, can_ask: bool | N
             f"chock guard {guard} is missing, so this command cannot be checked. "
             "Run `chock sync --repo .` to reinstall the policy's guards.",
         )
-    verdict, message = run_guard_detailed(guard, command, tool, can_ask=can_ask)
+    verdict, message = run_guard_detailed(guard, command, tool, can_ask=can_ask, folder=folder)
     last_state(GUARD_LAST)["outcome"] = verdict
     if verdict == GUARD_BLOCKED:
         return (VERDICT_DENY, f"Blocked by chock policy: {guard.stem}: {message}")

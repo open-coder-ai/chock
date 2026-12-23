@@ -51,7 +51,7 @@ def _judge(event, judged, argv):
         return Decision.deny(halted)
     if event.event in ("pre_tool", "skill_shell") and event.command:
         verdict = _chock_timed(judged, "guard", lambda: evaluate(
-            argv, event.command, event.tool or "", can_ask=_chock_can_ask(event.raw)
+            argv, event.command, event.tool or "", can_ask=_chock_can_ask(event.raw), folder=command_folder(event)
         ))
         if verdict is not None:
             judged[0:2] = ["guard", _chock_Path(guard_path_from_argv(argv)).stem]

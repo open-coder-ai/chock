@@ -10,7 +10,7 @@ import unicodedata
 from pathlib import Path
 from typing import Any
 
-from .actor import _waiver_pattern
+from .actor import _ask_refusal, _waiver_pattern
 from .constants import (
     _AGENT_COMMIT_NOTE,
     _ASK_NOTES,
@@ -80,6 +80,10 @@ def _report_refusal(result: GateResult, spec: dict, judged: str, signal: str | N
     print(_encodable(ci_inert(reason) if judged == "ci" else reason, sys.stderr), file=sys.stderr)
     if judged == AGENT_COMMIT_EVENT and signal and _may_waive(spec, judged):
         print(_AGENT_COMMIT_NOTE.format(signal=signal), file=sys.stderr)
+    if result.confirmable:
+        print(_ask_refusal(policy_id, signal), file=sys.stderr)
+    if result.hint:
+        print(result.hint, file=sys.stderr)
 
 
 def _annotation(policy_id: str | None, reason: str) -> str:

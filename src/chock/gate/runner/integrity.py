@@ -10,6 +10,7 @@ from dataclasses import dataclass, field
 from .actor import _waiver_pattern
 from .constants import AGENT_COMMIT_EVENT, HEAD_WAIVER_EVENTS, TOOL_USE_EVENT
 from .context import GateContext, GateResult
+from .mergeside import merged_from_default, removed_by_parent
 from .testpy import too_deep
 from .testrules import (
     _HELPER_EXTS,
@@ -29,9 +30,16 @@ from .testtext import masked, neutral, neutral_map, relative_imports
 _DOC_RE = re.compile(r"\.(?:md|mdx|rst|adoc)$|(?:^|/)docs?/", re.IGNORECASE)
 #: Where an ask stops the change or reaches a person. At ci and the turn's end it would pass, so those block.
 _ASKING_EVENTS = frozenset({"commit", "push", AGENT_COMMIT_EVENT, TOOL_USE_EVENT})
+#: Where the change is the index, which a merge in progress may have filled.
+_MERGE_EVENTS = frozenset({"commit", AGENT_COMMIT_EVENT})
 _ASK_MESSAGE = (
     "Tests were removed or moved and the change does not prove it harmless. Each line below says what was seen. "
     "Confirm the same cases are still tested."
+)
+#: A deleted file has no line to carry a waiver, so a person confirms it with `CHOCK_ALLOW`.
+_DELETED_MESSAGE = (
+    "Test files were deleted and nothing else was found. A person confirms that the deletions are right; "
+    "a deleted file has no line to carry a waiver."
 )
 #: Above this many files a side is not analysed, so the work never grows past what plain counting costs.
 _FILE_LIMIT = 100
@@ -57,6 +65,14 @@ def _waived(index: int, line: str, waivers: set[int], head: frozenset[str] | Non
     return index in waivers and (head is None or line in head)
 
 
+def _spent(excuses: Counter | None, line: str) -> bool:
+    """Whether one of `excuses` covers `line`, using it up: each excuses one lost copy."""
+    if not (excuses and excuses[line] > 0):
+        return False
+    excuses[line] -= 1
+    return True
+
+
 @dataclass
 class _Change:
     """One change's test files, their two sides, and the other files it touches."""
@@ -73,15 +89,17 @@ class _Change:
     analysed: bool = True
 
 
-def _read(ctx: GateContext, params: dict, hits: Callable) -> _Change:
+def _read(ctx: GateContext, params: dict, event: str, hits: Callable) -> _Change:
     deleted, changed = ctx.staged_paths("D"), ctx.staged_paths("ACMRT")
     every = [path for path in ctx.changed_paths() if not path.startswith(".chock/")]
     paths = sorted({*deleted, *changed, *every})
     tests = {paths[i] for i in hits([(params["test_path_regex"], paths)])[0]}
+    #: What a merge only takes from origin's default branch was judged there; a range or a write has no merge.
+    merged = merged_from_default(ctx, tests) if event in _MERGE_EVENTS and not ctx.base else set()
     product = [path for path in every if path not in tests and not _DOC_RE.search(path)]
     change = _Change(
-        deleted=[path for path in deleted if path in tests],
-        files=[path for path in changed if path in tests],
+        deleted=[path for path in deleted if path in tests - merged],
+        files=[path for path in changed if path in tests - merged],
         product=product,
         edited=[path for path in product if path in changed],
         code_deleted=[path for path in deleted if path in product],
@@ -186,7 +204,7 @@ def _weakened(ctx: GateContext, params: dict, event: str, hits: Callable) -> Gat
     """The verdict on one change; `hits` runs patterns under the gate's deadline."""
     pragma = _waiver_pattern(params, event)
     agent = event in HEAD_WAIVER_EVENTS
-    change = _read(ctx, params, hits)
+    change = _read(ctx, params, event, hits)
     added_spans, added = _lines(change.files, ctx.net_added_lines)
     removed_spans, removed = _lines(change.files, ctx.removed_lines)
     plain_added, plain_removed = _sides(ctx, change, (added_spans, added), (removed_spans, removed))
@@ -197,9 +215,11 @@ def _weakened(ctx: GateContext, params: dict, event: str, hits: Callable) -> Gat
 
     heads = {path: frozenset(ctx.committed_blob(path).splitlines()) if agent else None for path in change.files}
     files = [p for p in change.files if not any(_waived(n, added[n], waived_added, heads[p]) for n in added_spans[p])]
-    refused, asked = _deletions(ctx, change)
+    gone_files, asked = _deletions(ctx, change)
     stopped, unsure = _stopped(ctx, change, files)
-    refused, asked = refused + stopped, asked + unsure + _dropped_imports(ctx, change, files)
+    refused, asked = gone_files + stopped, asked + unsure + _dropped_imports(ctx, change, files)
+    #: Lines a merge's parent itself removed from a file still judged are not this commit's loss.
+    excused = removed_by_parent(ctx, files) if event in _MERGE_EVENTS and not ctx.base and change.analysed else {}
     gained: list[str] = []
     lost: list[str] = []
     values: list[str] = []
@@ -208,7 +228,9 @@ def _weakened(ctx: GateContext, params: dict, event: str, hits: Callable) -> Gat
         fewer = [
             plain_removed[n]
             for n in removed_spans[path]
-            if n in asserted_removed and not _waived(n, removed[n], waived_removed, heads[path])
+            if n in asserted_removed
+            and not _waived(n, removed[n], waived_removed, heads[path])
+            and not _spent(excused.get(path), removed[n])
         ]
         gained += more
         lost += fewer
@@ -232,11 +254,20 @@ def _weakened(ctx: GateContext, params: dict, event: str, hits: Callable) -> Gat
         else:
             refused.append(counted)
     values = values if params.get("ask_on_changed_expected") and not change.product else []
-    return _result(refused, asked, values, answerable=event in _ASKING_EVENTS and not ctx.turn_end)
+    answerable = event in _ASKING_EVENTS and not ctx.turn_end
+    confirmable = [] if event == TOOL_USE_EVENT else gone_files  # a tool use has no commit to confirm
+    return _result(refused, asked, values, deleted=confirmable, answerable=answerable)
 
 
-def _result(refused: list[str], asked: list[str], values: list[str], *, answerable: bool) -> GateResult:
-    """Block what is refused, and what is only asked where no answer can come; else ask, or allow."""
+def _result(
+    refused: list[str], asked: list[str], values: list[str], *, deleted: list[str], answerable: bool
+) -> GateResult:
+    """Block what is refused, and what is only asked where no answer can come; else ask, or allow.
+
+    A block for deleted files and nothing else is one a person can confirm.
+    """
+    if answerable and refused and refused == deleted and not (asked or values):
+        return GateResult(allowed=False, message=_DELETED_MESSAGE, matches=refused, confirmable=True)
     if not answerable:
         refused, asked, values = refused + asked + values, [], []
     if refused:

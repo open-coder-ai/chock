@@ -66,22 +66,35 @@ def test_two_calls_at_once_lose_no_member(at_home: World, monkeypatch: pytest.Mo
     keep = memory._keep
 
     def slow(*args: object) -> None:
-        time.sleep(0.05)
+        time.sleep(0.8)  # longer than a count of tries waits, as on a loaded machine
         keep(*args)
 
     monkeypatch.setattr(memory, "_keep", slow)
     listed = rules.Listing(BUNDLE_ID, (R, O), ())
-    calls = [
-        threading.Thread(
-            target=memory.effective, args=(rules.Choice({m}, [], {}, set()), listed, "s1"), kwargs={"fresh": False}
-        )
-        for m in (R, O)
-    ]
+    told: dict[str, tuple[set[str], str | None]] = {}
+
+    def call_for(member: str) -> None:
+        told[member] = memory.effective(rules.Choice({member}, [], {}, set()), listed, "s1", fresh=False)
+
+    calls = [threading.Thread(target=call_for, args=(m,)) for m in (R, O)]
     for call in calls:
         call.start()
     for call in calls:
         call.join()
+    assert {member: why for member, (_, why) in told.items()} == {R: None, O: None}
+    assert all(member in on for member, (on, _) in told.items())
     assert memory.effective(rules.Choice(set(), [], {}, set()), listed, "s1", fresh=False)[0] == ON_BOTH
+
+
+def test_the_lock_gives_up_by_the_clock(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A live holder that never lets go: the wait ends after its seconds, however fast each try is."""
+    state = tmp_path / "state"
+    monkeypatch.setattr(rules, "LOCK_WAIT_SECONDS", 0.6)
+    with rules.locked(state):
+        started = time.monotonic()
+        with pytest.raises(rules.LockedError), rules.locked(state):
+            pass
+    assert 0.6 <= time.monotonic() - started < 5
 
 
 # --- 3: a broken ref is a git error ---

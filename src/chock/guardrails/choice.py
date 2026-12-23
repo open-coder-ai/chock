@@ -34,7 +34,8 @@ MARKER_NAME = "chock.selection.json"
 LOCK = "guardrails-add.lock"
 #: For a lock with no live holder on this host: left behind once this old, or dated this far ahead.
 LOCK_STALE_SECONDS = 10 * 60
-_LOCK_TRIES = 20
+#: How long a writer waits for the others, by the clock: a count of tries ran out early on a loaded machine.
+LOCK_WAIT_SECONDS = 3
 _LOCK_WAIT_MS = 50
 
 
@@ -263,7 +264,8 @@ def _take(state: Path) -> Path:
     Each writer creates its own name and only then looks for others, so of any two the later one sees the earlier and
     steps back: nothing is ever taken over.
     """
-    for _ in range(_LOCK_TRIES):
+    deadline = time.monotonic() + LOCK_WAIT_SECONDS
+    while True:
         mine = state / f"{LOCK}.{_host()}.{os.getpid()}.{secrets.token_hex(8)}"
         os.close(os.open(mine, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600))
         others = [state / name for name in os.listdir(state) if name.startswith(LOCK) and name != mine.name]
@@ -274,6 +276,8 @@ def _take(state: Path) -> Path:
             return mine
         with contextlib.suppress(OSError):
             mine.unlink()
+        if time.monotonic() >= deadline:
+            break
         time.sleep(secrets.randbelow(_LOCK_WAIT_MS) / 1000)
     msg = f"another change to a choice file is running (or left a {LOCK} file in {state} within the last minute)"
     raise LockedError(msg)

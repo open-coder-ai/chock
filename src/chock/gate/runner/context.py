@@ -26,12 +26,37 @@ class GateResult:
     #: What a script gate itself chose (`ask` or `warn`) when it did not simply refuse; the
     #: gate's declared action still caps it. Empty means "whatever the gate declares".
     verdict: str = ""
+    #: A refusal a person's `CHOCK_ALLOW` answers like an ask: what it refuses has no line to carry a waiver.
+    confirmable: bool = False
+    #: A line printed after the refusal's own words.
+    hint: str = ""
     #: Counts a gate log record carries beside the verdict (a script gate's new and baseline findings).
     detail: dict[str, int] = field(default_factory=dict)
     #: Rule id (a script finding's optional `rule`) -> how many new findings carried it.
     rules: dict[str, int] = field(default_factory=dict)
     #: The new findings themselves (a script gate's), for the GitHub annotations; never read for a verdict.
     findings: list[dict] = field(default_factory=list)
+
+    def asks(self, verdict: str) -> bool:
+        """Whether a person can answer this outcome: an ask, or a block marked confirmable."""
+        return verdict == "ask" or (self.confirmable and verdict == "block")
+
+
+#: Said when `ci` fails what people are only asked about. It names no override.
+_AT_CI_HINT = (
+    "If what was found is a secret: a real one is removed and changed at its provider; "
+    "a made-up value is replaced with a placeholder."
+)
+
+
+def at_ci(spec: dict, result: GateResult, event: str) -> dict:
+    """The spec this run is judged by: at `ci`, an ask whose gate carries `at_ci` fails as a block."""
+    if event != "ci" or spec.get("at_ci") is None or spec.get("action") != "ask":
+        return spec
+    #: A script's own gentler `warn` stays; its `ask` is what the field raises.
+    result.verdict = "" if result.verdict == "ask" else result.verdict
+    result.hint = _AT_CI_HINT
+    return {**spec, "action": "block"}
 
 
 def _is_outside(path: str) -> bool:
@@ -94,11 +119,11 @@ class GateContext:
         """The git-diff scope: a commit range in CI, the staged index otherwise."""
         return [f"{self.base}...HEAD"] if self.base else ["--cached"]
 
-    def _listing(self, command: str, *args: str) -> list[str]:
+    def _listing(self, command: str, *args: str, options: Sequence[str] = ()) -> list[str]:
         """A `-z` path listing; raises ListingError when git fails or its output does not parse."""
         try:
             proc = subprocess.run(  # noqa: S603 -- reading repo facts via git is this class's whole job
-                [_GIT, "--literal-pathspecs", command, "-z", *args],
+                [_GIT, "--literal-pathspecs", *options, command, "-z", *args],
                 cwd=str(self.repo_root),
                 capture_output=True,
                 check=False,

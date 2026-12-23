@@ -62,6 +62,9 @@ def build_gate_json(policy_dir: Path, repo_root: Path) -> dict[str, Any] | None:
     if scope:
         spec["paths"] = [str(p) for p in scope]
 
+    if "at_ci" in gate:
+        spec["at_ci"] = gate["at_ci"]
+
     outside = gate.get("outside_repo")
     if outside:
         spec["outside_repo"] = [str(g) for g in outside]

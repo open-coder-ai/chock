@@ -25,6 +25,7 @@ MODULES = (
     "kinds",
     "log",
     "material",
+    "mergeside",
     "report",
     "script",
     "testpy",

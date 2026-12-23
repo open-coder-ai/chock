@@ -31,7 +31,7 @@ from .constants import (
     TOOL_USE_EVENT,
     VERDICT_ERROR,
 )
-from .context import GateResult, ListingError
+from .context import GateResult, ListingError, at_ci
 from .halt import HALT_POLICY, HALT_REASON, halt_everywhere_read, halt_find, halt_git_roots, halt_message
 from .kinds import KINDS, PatternDeadlineError
 from .log import _actor, _held_record, _log_halt, _log_outcome, _log_script_hook
@@ -206,7 +206,7 @@ def evaluate(
     result = _judge_kind(kind, ctx, _params(gate_path, spec), judged, gate_path)
     if isinstance(result, tuple):
         return result
-    return Evaluation(spec, result, rollout(repo_root, event, signal, base), signal, judged)
+    return Evaluation(at_ci(spec, result, event), result, rollout(repo_root, event, signal, base), signal, judged)
 
 
 def _judge_kind(kind: Any, ctx: Any, params: dict, judged: str, gate_path: Path) -> GateResult | tuple[int, str]:
@@ -279,7 +279,7 @@ def _conclude(
     verdict = _verdict(result, declared, level)
     held = _verdict(result, declared)
     policy_id = _policy_id(gate_path)
-    answered = verdict == ACTION_ASK and event in _GIT_EVENTS and _ask_answered(policy_id, signal)
+    answered = result.asks(verdict) and event in _GIT_EVENTS and _ask_answered(policy_id, signal)
     who = _actor(signal, fields, hook=event in AGENT_EVENTS)
     extra = {**(_held_record(held, level) if held != verdict else {}), **who}
     if answered:
