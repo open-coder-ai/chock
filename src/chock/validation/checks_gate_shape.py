@@ -84,9 +84,14 @@ def _validate_gate(
 
 
 def _validate_in_agent_events(gate: dict[str, Any], events: list[str], gate_ref: str, report: Report) -> None:
-    """`tool_call` needs a kind that can judge a call and the tool globs; `outside_repo` needs a write to judge."""
+    """`tool_call` needs a kind that can judge a call and the tool globs; `outside_repo` needs a write to judge.
+
+    `at_ci` needs an ask to raise.
+    """
     kind, params = gate.get("kind"), gate.get("params") or {}
     problems: list[str] = []
+    if "at_ci" in gate and (gate["at_ci"] != "block" or gate.get("action") != "ask"):
+        problems.append("at_ci takes only the value block, and only beside action: ask")
     if TOOL_CALL_EVENT in events:
         if kind not in TOOL_CALL_KINDS:
             problems.append(f"tool_call is judged by {' or '.join(TOOL_CALL_KINDS)}, not {kind}")

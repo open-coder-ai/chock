@@ -42,6 +42,13 @@
             ]
           }
         },
+        "at_ci": {
+          "type": "string",
+          "enum": [
+            "block"
+          ],
+          "description": "Beside action: ask only. At ci a violation fails the check instead of annotating it."
+        },
         "outside_repo": {
           "type": "array",
           "minItems": 1,

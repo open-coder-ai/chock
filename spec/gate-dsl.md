@@ -12,6 +12,7 @@ is declared under `hook.gate` in `manifest.yaml`. A hook may also carry a `hook.
 | `kind` | yes | string | `content_regex`, `forbidden_ref`, `dependency_allowlist`, `test_integrity`, `script`, or `egress_allowlist` (gateway-only) |
 | `on` | yes | list | events: `commit`, `push`, `tool_use`, `tool_call`, `prompt_submit` ([`prompt-submit.md`](prompt-submit.md)). The key must be quoted `"on"` in YAML. |
 | `action` | no | string | `block` (default), `ask`, or `warn`: what a violation does, see [Actions](#actions). `verify` is a value of `enforcement`, not of `action`, and is refused |
+| `at_ci` | no | string | `block`, the only value, beside `action: ask`: at `ci` a violation (a script's own `ask` included, its `warn` not) fails as a block and is logged as one; a rollout level lowers it as it lowers a block. Needs `commit` in `on` |
 | `message` | yes | string | the reason: printed to stderr when the gate blocks, asks or warns |
 | `params` | yes | object | kind-specific parameters |
 | `outside_repo` | no | list | globs of files outside the repository whose writes this gate may judge (see [Writes outside the repository](#writes-outside-the-repository)); needs `tool_use` in `on` |
@@ -23,7 +24,7 @@ is declared under `hook.gate` in `manifest.yaml`. A hook may also carry a `hook.
 | surface | `block` | `ask` | `warn` |
 |---------|---------|-------|--------|
 | `commit`, `push` | refuse, exit 1 | refuse, exit 1, unless `CHOCK_ALLOW` names the policy and the command is not an agent's (below) | reason on stderr, exit 0 |
-| `ci` | fail, exit 1 | `::warning title=chock <id>::<reason>` annotation, exit 0 | the same annotation, exit 0 |
+| `ci` | fail, exit 1 | `::warning title=chock <id>::<reason>` annotation, exit 0; with `at_ci: block`, fail, exit 1 | the same annotation, exit 0 |
 | `tool_use`, at PreToolUse | deny | ask the person: `permissionDecision: ask` with the reason, on vendors that honour an ask; every other vendor denies | allow; Claude Code gets the reason as PreToolUse `additionalContext` (no `permissionDecision`, so the user's own permission prompt is untouched); every other vendor gets stderr and the gate log only, as none has a verified channel |
 | `tool_use`, at Stop | block; a re-entered Stop is refused again while findings remain, then warns (`spec/session-log.md`, Stop ledger) | a warning: nobody can be asked at the turn's end | a warning: Claude Code, Codex and VS Code Copilot show the reason to the user as `systemMessage`; never a block |
 | mcp-gateway | error to the client | block: a proxy has no person to ask | pass through, reason on stderr |
@@ -202,8 +203,7 @@ Extracted names are lowercased and compared against a lowercased allowlist.
 | `allowlist_pragma` | no | string | regex matched on a line; a match on an added line skips that file's counting entirely; on an agent commit and at `tool_use`, only a waiver already in HEAD is honoured |
 | `ask_on_changed_expected` | no | boolean | off unless set; asks (never blocks) when an assertion changes only in its literals and the change holds no non-test, non-doc file |
 
-Blocks a deleted test file, a **net** loss of assertions (matching lines in test files), a vacuous assertion, a `return` put first in a test,
-a test renamed out of collection and dropped `parametrize` rows. Comments, docstrings, imports and a deleted empty file do not count. Tests merged, moved or deleted
+Blocks a deleted test file, a **net** loss of assertions (matching lines in test files), a vacuous assertion, a `return` put first in a test, a test renamed out of collection and dropped `parametrize` rows. Comments, docstrings, imports and a deleted empty file do not count. Tests merged, moved or deleted
 with their code, and helper files, ask at commit, push and `tool_use`; at `ci` and Stop these and expected values block. A file over 200,000 characters, or over 100 test files, is only counted. When deleted test files are the only finding, the block at a git hook takes a person's `CHOCK_ALLOW` (above). At a merge's commit a file is not judged when the branch left it as the merge base has it, the other parent changed it, the index takes that parent's version, and `origin/main` or `origin/master` holds both the parent and that version (parents: `MERGE_HEAD`, or `GITHEAD_<sha>` before a clean merge's own commit). A file both sides changed, a squash merge and a repository without that ref are judged as before. Limit: that remote-tracking ref can be rewritten locally (`git update-ref`) and the commit gate believes it; `ci` judges `base...HEAD` and does not read it.
 Still misses: a comment-like line in a multi-line string, template literal or YAML block scalar; a block comment closed on a `//` line; code in a docstring without `>>>`; skip markers,
 `if False:`, `or True`, widened `raises`, runner ignore settings, a NUL byte, rewritten snapshots, a test renamed and edited at once, multi-line expected values.

@@ -82,6 +82,8 @@ def _report_refusal(result: GateResult, spec: dict, judged: str, signal: str | N
         print(_AGENT_COMMIT_NOTE.format(signal=signal), file=sys.stderr)
     if result.confirmable:
         print(_ask_refusal(policy_id, signal), file=sys.stderr)
+    if result.hint:
+        print(result.hint, file=sys.stderr)
 
 
 def _annotation(policy_id: str | None, reason: str) -> str:
