@@ -127,7 +127,7 @@ def _lines_of(ctx: GateContext, spec: str) -> Counter | None:
 
 
 def removed_by_parent(ctx: GateContext, paths: list[str]) -> dict[str, Counter]:
-    """{path: lines} the merge's one other parent removed from it, and origin's default branch still lacks.
+    """{path: lines} the merge's one other parent removed from it: only copies HEAD has beyond origin's default.
 
     Only with one merge base, a parent on that branch and a regular file: else nothing, and every line counts.
     """
@@ -142,9 +142,9 @@ def removed_by_parent(ctx: GateContext, paths: list[str]) -> dict[str, Counter]:
         index = _modes(ctx, "--cached", bases[0])
         found = {}
         for path in [p for p in paths if p in index and index[p][1] in _REGULAR][:_MERGE_FILES]:
-            was, theirs, now = (_lines_of(ctx, f"{rev}:{path}") for rev in (bases[0], heads[0], default))
-            if was is not None and theirs is not None and now is not None:
-                found[path] = (was - theirs) & (was - now)
+            was, theirs, mine, now = (_lines_of(ctx, f"{rev}:{path}") for rev in (bases[0], heads[0], "HEAD", default))
+            if None not in (was, theirs, mine, now):
+                found[path] = (was - theirs) & (mine - now)
     except (ListingError, OSError):
         return {}
     return found

@@ -126,13 +126,14 @@ def _plugin_hook():
 
 def _project_root(event, own):
     """A plugin's project: of the payload's workspace root, the client's variables and the repository of the folder
-    the hook starts in, the first that holds `own`, else the first at all. None when none of them says."""
+    the hook starts in, the first that holds `own`; else that repository, else the first of the others."""
     start = _project(os.getcwd())
     home = _git_home(start) if start else None
-    named = [*workspace_roots(event), *map(os.environ.get, PROJECT_ENV), str(home) if home else None]
+    started = _project(str(home)) if home else ""
+    named = [*workspace_roots(event), *map(os.environ.get, PROJECT_ENV), started]
     found = [root for root in map(_project, named) if root]
     holding = [root for root in found if own and _inside(own, root)]
-    return next(iter(holding or found), None)
+    return next(iter(holding or ([started] if started else found)), None)
 
 
 def command_folder(event):

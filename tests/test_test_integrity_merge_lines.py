@@ -72,3 +72,23 @@ def test_a_test_turned_into_a_link_is_not_the_merges_result(tmp_path: Path) -> N
     blob = out(repo, "rev-parse", f":{A}")
     git(repo, "update-index", "--cacheinfo", f"120000,{blob},{A}")
     assert judged(tmp_path, repo) == "block"
+
+
+def test_an_excuse_covers_only_copies_this_merge_takes_away(tmp_path: Path) -> None:
+    """Both sides dropped one copy of a line that stood twice; dropping the copy main keeps is a loss."""
+
+    def both(first: bool, second: bool, third: int) -> str:
+        shared = "    assert shared() == 1\n"
+        return _spaced(
+            "def test_a():\n" + shared * first + "    assert a() == 1\n",
+            "def test_b():\n" + shared * second + "    assert b() == 1\n",
+            _function("c", third),
+        )
+
+    repo = forked(
+        tmp_path, {A: both(False, True, 2)}, on_topic={A: both(True, False, 3)}, files={A: both(True, True, 1)}
+    )
+    merging(repo, "main")
+    assert out(repo, "diff", "--name-only", "--diff-filter=U") == A
+    resolve(repo, {A: both(False, False, 3)})
+    assert judged(tmp_path, repo) == "block"

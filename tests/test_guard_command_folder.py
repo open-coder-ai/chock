@@ -233,6 +233,15 @@ def test_without_a_repository_the_projects_root_is_used(places: dict, tmp_path: 
     assert roots.command_folder(_event(str(bare), str(bare.parent))) == str(bare.parent)
 
 
+@pytest.mark.parametrize("cwd", [None, "gone"])
+def test_the_repository_a_plugin_hook_starts_in_beats_other_candidates(
+    places: dict, cwd: str | None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("CLAUDE_PROJECT_DIR", places["outside"])
+    monkeypatch.chdir(places["project"])
+    assert roots.command_folder(_event(cwd, places["outside"], places["project"])) == places["project"]
+
+
 @pytest.fixture
 def installed(places: dict, monkeypatch: pytest.MonkeyPatch) -> dict[str, str]:
     """A hook installed in the project: its runtime is under `.chock/bin`, and it starts in the project."""
