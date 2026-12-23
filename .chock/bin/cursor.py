@@ -723,7 +723,7 @@ def degrade(decision, event):
 # Not self-contained: chock's guard logic lives in the sibling _chock_runtime.py, loaded from this
 # file's own folder and pinned to the sha256 of that file's bytes (CRLF read as LF), hashed before they are executed.
 # Missing, unreadable, another version, or failing to import: every call refuses (_CHOCK_RUNTIME_FAULT), never allows.
-_CHOCK_RUNTIME_PIN = '4073e8ee09f9a6f7338c9515953cf86bce0ed88840bd264f55c24f3f78b09748'
+_CHOCK_RUNTIME_PIN = '176ed6f1d8bbff657f0662b6010d0900ed6c903bf7ef7af722e46ab0da297835'
 
 
 def _chock_load_runtime():
@@ -944,7 +944,7 @@ def _judge(event, judged, argv):
         return Decision.deny(halted)
     if event.event in ("pre_tool", "skill_shell") and event.command:
         verdict = _chock_timed(judged, "guard", lambda: evaluate(
-            argv, event.command, event.tool or "", can_ask=_chock_can_ask(event.raw)
+            argv, event.command, event.tool or "", can_ask=_chock_can_ask(event.raw), folder=command_folder(event)
         ))
         if verdict is not None:
             judged[0:2] = ["guard", _chock_Path(guard_path_from_argv(argv)).stem]
