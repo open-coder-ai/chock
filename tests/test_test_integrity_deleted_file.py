@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import pytest
 from conftest import baseline_policy, build_test_gate_json
 from integrity_support import committed, git, put
 
-from chock.gate.runner import judge
+from chock.gate.runner import KINDS, GateContext, judge
 
 TEST_A = "def test_a():\n    assert a() == 1\n    assert a() != 2\n"
 TEST_B = "def test_b():\n    assert b() == 1\n    assert b() != 2\n"
@@ -68,6 +69,13 @@ def test_an_agent_cannot_confirm_it(
 def test_any_other_refusal_stays_a_block(tmp_path: Path, other: dict, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("CHOCK_ALLOW", POLICY)
     assert judged(tmp_path, {A: None, **other}) == (1, "block")
+
+
+@pytest.mark.parametrize(("event", "confirmable"), [("commit", True), ("agent-commit", True), ("tool_use", False)])
+def test_only_a_git_event_can_be_confirmed(tmp_path: Path, event: str, confirmable: bool) -> None:
+    spec = json.loads(installed_gate(tmp_path).read_text(encoding="utf-8"))
+    result = KINDS["test_integrity"](GateContext(changed(tmp_path, {A: None})), spec["params"], event)
+    assert (result.allowed, result.confirmable) == (False, confirmable)
 
 
 def test_ci_has_nobody_to_ask(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

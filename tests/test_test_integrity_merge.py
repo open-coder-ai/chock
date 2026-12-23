@@ -269,6 +269,127 @@ def test_a_removal_main_later_undid_excuses_nothing(tmp_path: Path) -> None:
     assert judged(tmp_path, repo) == "block"
 
 
+@pytest.mark.parametrize("kind", ["branch", "tag"])
+def test_a_local_name_spelled_like_a_remote_ref_excuses_nothing(tmp_path: Path, kind: str) -> None:
+    repo = _side(tmp_path)
+    git(repo, "update-ref", "-d", "refs/remotes/origin/main")
+    git(repo, kind, "refs/remotes/origin/master", "side")
+    merging(repo, "side")
+    assert judged(tmp_path, repo) == "block"
+
+
+def test_origin_master_counts_only_without_origin_main(tmp_path: Path) -> None:
+    repo = _side(tmp_path)
+    git(repo, "update-ref", "refs/remotes/origin/master", "side")
+    merging(repo, "side")
+    assert judged(tmp_path, repo) == "block"
+
+
+def test_the_merges_own_files_do_not_switch_the_analysis_off(tmp_path: Path) -> None:
+    """101 test files from main, and an empty package marker deleted by hand, which the analysis allows."""
+    many = {f"tests/many/test_{n}.py": f"def test_{n}():\n    assert n() == {n}\n" for n in range(101)}
+    repo = forked(tmp_path, many, files={A: TEST_A, "tests/__init__.py": ""})
+    merging(repo, "main")
+    resolve(repo, {"tests/__init__.py": None})
+    assert judged(tmp_path, repo) == "allow"
+
+
+def _function(name: str) -> str:
+    return f"def test_{name}():\n    assert {name}() == 1\n    assert {name}() != 2\n"
+
+
+def _spaced(*names: str) -> str:
+    return "\n\n# ---\n\n\n".join(_function(name) for name in names)
+
+
+def _moved_and_edited(tmp_path: Path) -> Path:
+    """main moves a test out of a file the branch also added to; the two edits do not touch."""
+    return forked(
+        tmp_path,
+        {A: _spaced("one", "two"), "tests/test_moved.py": _function("three")},
+        on_topic={A: _spaced("zero", "one", "two", "three")},
+        files={A: _spaced("one", "two", "three")},
+    )
+
+
+def test_a_clean_three_way_result_is_not_a_hand_edit(tmp_path: Path) -> None:
+    repo = _moved_and_edited(tmp_path)
+    merging(repo, "main")
+    assert not out(repo, "diff", "--name-only", "--diff-filter=U")
+    assert judged(tmp_path, repo) == "allow"
+
+
+def test_a_hand_edit_of_that_result_is_judged(tmp_path: Path) -> None:
+    repo = _moved_and_edited(tmp_path)
+    merging(repo, "main")
+    resolve(repo, {A: _spaced("zero", "one")})
+    assert judged(tmp_path, repo) == "block"
+
+
+def test_a_resolved_conflict_is_judged(tmp_path: Path) -> None:
+    repo = forked(tmp_path, {B: WEAK_A.replace("a", "b")}, on_topic={B: MORE_B.replace("== 1", "== 9")})
+    merging(repo, "main")
+    resolve(repo, {B: "def test_b():\n    b()\n"})
+    assert judged(tmp_path, repo) == "block"
+
+
+def _criss_cross(tmp_path: Path) -> Path:
+    """Each branch merged the other once, so they have two merge bases; main then deletes a test."""
+    repo = forked(tmp_path, {"app2.py": "z = 1\n"})
+    first_topic = out(repo, "rev-parse", "topic")
+    git(repo, "merge", "-q", "--no-ff", "main")
+    git(repo, "checkout", "-q", "main")
+    git(repo, "merge", "-q", "--no-ff", first_topic)
+    commit(repo, {A: None})
+    publish(repo)
+    git(repo, "checkout", "-q", "topic")
+    assert len(out(repo, "merge-base", "--all", "HEAD", "main").split()) == 2
+    merging(repo, "main")
+    return repo
+
+
+def test_two_merge_bases_still_take_mains_deletion(tmp_path: Path) -> None:
+    repo = _criss_cross(tmp_path)
+    assert not (repo / A).exists()
+    assert judged(tmp_path, repo) == "allow"
+
+
+def test_two_merge_bases_still_judge_a_deletion_made_by_hand(tmp_path: Path) -> None:
+    repo = _criss_cross(tmp_path)
+    resolve(repo, {B: None})
+    assert judged(tmp_path, repo) == "block"
+
+
+def _shallow(tmp_path: Path, depth: int) -> Path:
+    source = forked(tmp_path, {A: None})
+    clone = tmp_path / "clone"
+    git(tmp_path, "clone", "-q", "--depth", str(depth), "--no-single-branch", "--branch", "topic",
+        source.as_uri(), str(clone))  # fmt: skip
+    git(clone, "config", "user.email", "t@example.com")
+    git(clone, "config", "user.name", "t")
+    # The clone's origin/main is the source's local main, which holds the deletion.
+    subprocess.run(
+        ["git", "merge", "-q", "--no-ff", "--no-commit", "--allow-unrelated-histories", "origin/main"],
+        cwd=clone,
+        check=False,
+        capture_output=True,
+    )
+    return clone
+
+
+def test_a_shallow_clone_without_the_base_judges_the_deletion(tmp_path: Path) -> None:
+    clone = _shallow(tmp_path, 1)
+    resolve(clone, {A: None})
+    assert judged(tmp_path, clone) == "block"
+
+
+def test_a_shallow_clone_with_the_base_judges_a_hand_deletion(tmp_path: Path) -> None:
+    clone = _shallow(tmp_path, 2)
+    assert judged(tmp_path, clone) == "allow"
+    resolve(clone, {B: None})
+    assert judged(tmp_path, clone) == "block"
+
+
 def test_a_faked_githead_gains_nothing_origin_did_not_remove(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     repo = _side(tmp_path)
     monkeypatch.setenv("GITHEAD_" + out(repo, "rev-parse", "side"), "side")

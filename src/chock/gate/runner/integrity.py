@@ -83,11 +83,11 @@ class _Change:
 
 def _read(ctx: GateContext, params: dict, event: str, hits: Callable) -> _Change:
     deleted, changed = ctx.staged_paths("D"), ctx.staged_paths("ACMRT")
-    #: What a merge only takes from origin's default branch was judged there; a range or a write has no merge.
-    merged = merged_from_default(ctx) if event in _MERGE_EVENTS and not ctx.base else set()
     every = [path for path in ctx.changed_paths() if not path.startswith(".chock/")]
     paths = sorted({*deleted, *changed, *every})
     tests = {paths[i] for i in hits([(params["test_path_regex"], paths)])[0]}
+    #: What a merge only takes from origin's default branch was judged there; a range or a write has no merge.
+    merged = merged_from_default(ctx, tests) if event in _MERGE_EVENTS and not ctx.base else set()
     product = [path for path in every if path not in tests and not _DOC_RE.search(path)]
     change = _Change(
         deleted=[path for path in deleted if path in tests - merged],
@@ -96,8 +96,7 @@ def _read(ctx: GateContext, params: dict, event: str, hits: Callable) -> _Change
         edited=[path for path in product if path in changed],
         code_deleted=[path for path in deleted if path in product],
     )
-    #: Counted before the merge's files are set aside, so setting them aside never adds an analysis excuse.
-    change.analysed = sum(path in tests for path in {*changed, *deleted}) <= _FILE_LIMIT
+    change.analysed = len(change.files) + len(change.deleted) <= _FILE_LIMIT
     change.old = {path: ctx.head_blob(path) if change.analysed else "" for path in change.files}
     change.new = {path: ctx.staged_blob(path) if change.analysed else "" for path in change.files}
     return change
@@ -244,7 +243,8 @@ def _weakened(ctx: GateContext, params: dict, event: str, hits: Callable) -> Gat
             refused.append(counted)
     values = values if params.get("ask_on_changed_expected") and not change.product else []
     answerable = event in _ASKING_EVENTS and not ctx.turn_end
-    return _result(refused, asked, values, deleted=gone_files, answerable=answerable)
+    confirmable = [] if event == TOOL_USE_EVENT else gone_files  # a tool use has no commit to confirm
+    return _result(refused, asked, values, deleted=confirmable, answerable=answerable)
 
 
 def _result(
