@@ -1,5 +1,55 @@
 # Chock changelog
 
+## 1.5.0 - 2026-12-24
+
+- Chock now builds on agentseam 0.6.0. For Copilot: an ask and a deny at `PreToolUse` and a refusal at `Stop` are
+  answered at the top level as well as nested (agentseam writes both, so Chock no longer adds its own copy), and the
+  nameless camelCase `userPromptSubmitted`, `sessionStart`, `sessionEnd`, `subagentStart` and `subagentStop` payloads
+  are read as those events. Chock's own `.github/hooks/chock.json` already said `"version": 1` and is unchanged. The
+  new top-level ask and the nameless shapes have not been seen in a live Copilot client.
+- `chock plugin build` also emits the merged `chock`, `chock-guidance` and `chock-scanners` plugins for Claude Code, Codex, Copilot, Cursor and Devin when the repository it builds from holds `plugins/membership.yaml`: every member off by default, each labelled production or draft. The per-policy plugins are built beside them, unchanged. `chock marketplace build` lists the three first.
+- A repository with only a Chock plugin no longer shows an untracked `.chock/`: the runtime writes a
+  `.gitignore` holding `*` into `.chock/state/` and `.chock/log/`.
+- A writer of a plugin's choice file or session note now waits up to 3 seconds for another one, by the clock. It gave
+  up after 20 tries, about half a second, and on a loaded machine left every member on for that call.
+- New optional gate field `at_ci: block`, beside `action: ask` only: people are still asked while they work, and at
+  `ci` a violation fails the check instead of annotating it. A rollout level lowers it as it lowers a block.
+- A command guard now runs in the folder the agent works in. A hook installed in a repository follows the agent only
+  into folders of that repository. A plugin's guard takes that folder when it is in the project's repository, else the
+  project's root; a plugin hook started in the plugin's folder judged relative paths and git state there, and still
+  does where no project is named. Nothing in the project can be imported by a Python guard, and a relative `PATH`
+  entry picks no program from it.
+- A merged plugin has one `customize-guardrails` skill in place of one per guard: each guard's own words, and its Markdown files, are sections of `references/policies.md` beside it, to be read when a guard refuses. In a plugin built by `chock install --selection`, an advice member keeps its own skill. Per-policy plugins are unchanged.
+- `chock-guidance` is now text only, for every format: one skill per group, no hooks, gate, settings guard, session start or runtime. It advises and does not block. Its groups come from a `guidance_groups` list in `plugins/membership.yaml` (`name`, `description`, `ids`); without it `chock plugin build` builds the other plugins and fails for this one.
+- A merged plugin's session-start text is now sent in the field each client documents. Claude Code and
+  Codex also get one sentence for the person (`systemMessage`). For Codex, Cursor, Copilot and Devin the text is
+  sent in the documented field; not yet seen in the live client. VS Code's own output shape is not confirmed.
+- A session start whose text cannot be built now says nothing and exits 0.
+- The count of refused turn ends belongs to one plugin, bundle and member. It was named after a folder, so
+  bundle members, and plugins installed under same-named folders, shared one count and ended a turn early.
+- A person can confirm a deleted test file: when deletions are all `test_integrity` found, a commit is refused and
+  names `CHOCK_ALLOW=test-integrity`, as a deleted file has no line for a waiver. An agent's commit ignores it, and `ci`
+  and the turn's end still refuse.
+- `test_integrity` no longer counts a removed comment, docstring or import, or a deleted empty file under a test path.
+- `test_integrity` asks instead of blocking, at commit, push and `tool_use`, when tests look merged into `parametrize` rows or a fixture, moved into a helper, or deleted with the code they test, and when a helper file is deleted.
+- `test_integrity` now refuses a `return` added first in a test, a test renamed out of collection, dropped `parametrize` rows, and an assertion turned into a comment.
+- `test_integrity` refuses a change that leaves a Python test file nested too deeply to parse, which hid removed rows and renamed tests.
+- `test_integrity` asks when a test file stops importing a relative module, and an ask now refuses under every event name but the agent hooks and `ci`.
+- New gate parameter `ask_on_changed_expected` (off unless set): asks when only a test's expected value changed. Any product edit in the same change silences it. At `ci` and Stop it blocks.
+- `test_integrity` no longer refuses a merge of the default branch over the test removals it brings in. A test file is
+  set aside when this branch did not touch it, or when the commit holds git's own clean three-way result, and
+  `origin/main` (else `origin/master`) holds the other parent and that version. In a file still judged, a line that
+  parent itself removed is not counted as lost. Anything else, a removal made while resolving included, is judged.
+- The built-in protection of the toggle files (1.3.0) keeps its earlier rule as a floor and adds refusals:
+  deleting, moving or rewriting a `.chock` folder or the installed plugin, a parent delete or `git clean` that
+  takes one, and more spellings of the switch. A `#` comment no longer hides what follows it, and a very long line
+  is refused unread. A plain read, or a delete elsewhere, on a simple line now passes. Its description lists the
+  refusals that are wrong and what it misses.
+- `chock install --selection` over a plugin that chock 1.4 built keeps that plugin's guards on unless they were
+  switched off. Every session start says so, and `chock bundle on --keep-current` writes them on in your own file
+  and moves the plugin to the new rules. A plugin removed before rebuilding, a second machine, a teammate building
+  fresh and a build by another route start with every guard off.
+
 ## 1.4.0 - 2026-12-09
 
 - `chock doctor --since before.json` compares today's doctor rows with a saved `--json` run and prints, per target and concern (hooks, permission mode, sandbox, network rules, tool filters), `still applies`, `stopped` or `unknown`. A concern no row reads is `unknown`; exit 1 only when a concern `stopped`. `--json` now records `client_version` when `--client-version` is given.
