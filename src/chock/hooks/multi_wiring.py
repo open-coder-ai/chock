@@ -184,6 +184,14 @@ def _carrier(repo_root: Path, vendor: str, entry: Any) -> Carrier | None:
     return None if files is None else Carrier(entry, command, split[1], split[0], split[2], files)
 
 
+def _asked_carrier(repo_root: Path, vendor: str, entry: Any) -> Carrier | None:
+    """`_carrier` for a question about what is installed: an entry that cannot fit is carried by no index."""
+    try:
+        return _carrier(repo_root, vendor, entry)
+    except IndexRefusalError:
+        return None
+
+
 def collapse_list(  # noqa: PLR0913 -- the five places an entry list is folded each pass their own rename, eligibility and dry-run choice
     repo_root: Path,
     vendor: str,
@@ -208,8 +216,9 @@ def collapse_list(  # noqa: PLR0913 -- the five places an entry list is folded e
     repo_root = Path(repo_root)
     groups: dict[str, _Group] = {}
     placed: list[Any] = []
+    own = _carrier if write else _asked_carrier
     for entry in entries:
-        found = (carry(entry) if carry else _carrier(repo_root, vendor, entry)) if eligible(entry) else None
+        found = (carry(entry) if carry else own(repo_root, vendor, entry)) if eligible(entry) else None
         if found is None:
             placed.append(entry)
             continue
@@ -289,5 +298,5 @@ def installed_members(repo_root: Path, vendor: str, config: Any) -> set[tuple[st
 
 def member_installed(repo_root: Path, vendor: str, config: Any, entry: Any) -> bool:
     """Whether a per-policy `entry` is carried by a pinned index in `config` (the folded form of that entry)."""
-    found = _carrier(Path(repo_root), vendor, entry)
+    found = _asked_carrier(Path(repo_root), vendor, entry)
     return found is not None and tuple(found.argv) in installed_members(repo_root, vendor, config)
