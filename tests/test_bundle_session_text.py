@@ -110,6 +110,15 @@ def test_a_broken_module_leaves_the_guards_working(tmp_path: Path, home: Path) -
     assert not any_refused(commands, plugin, repo, shell("claude", repo, "ls"), home)
 
 
+def test_a_nameless_copilot_session_start_still_gets_the_text(tmp_path: Path, home: Path) -> None:
+    plugin, repo, commands = build(tmp_path, "copilot")
+    command = [c for c in commands if "--session-start" in c]
+    payload = {"sessionId": "s1", "timestamp": 1798131600000, "cwd": str(repo), "source": "new"}
+    (proc,) = outcomes(command, plugin, repo, payload, home)
+    assert proc.returncode == 0, (proc.stdout, proc.stderr)
+    assert "0 of 2 guardrails on" in json.loads(proc.stdout)["additionalContext"]
+
+
 @pytest.mark.parametrize("client", CLIENT_FIELDS)
 def test_every_field_names_its_documentation_and_claims_no_live_witness(client: str) -> None:
     fields = session_text.fields(CLIENT_FIELDS[client][0])

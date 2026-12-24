@@ -251,7 +251,7 @@ def test_a_clean_turn_is_allowed_silently_and_a_re_entry_ends_in_a_warning_not_a
     assert set(body) == {"systemMessage"} and "still on disk" in body["systemMessage"], "no loop past the cap"
 
 
-def test_only_the_copilot_runtime_carries_the_top_level_answer() -> None:
-    """Every other vendor's refusal is exactly what agentseam writes."""
+def test_no_runtime_adds_a_top_level_answer_of_its_own() -> None:
+    """agentseam writes Copilot's top-level deny and Stop block itself, so chock adds neither."""
     for agent in runtime_bundle.RUNTIME_AGENTS:
-        assert ("_chock_copilot_respond" in runtime_bundle.render(agent)) == (agent == VENDOR), agent
+        assert "_chock_copilot_respond" not in runtime_bundle.render(agent), agent
