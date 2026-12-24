@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import copy
 import hashlib
 import json
@@ -186,10 +187,9 @@ def _carrier(repo_root: Path, vendor: str, entry: Any) -> Carrier | None:
 
 def _asked_carrier(repo_root: Path, vendor: str, entry: Any) -> Carrier | None:
     """`_carrier` for a question about what is installed: an entry that cannot fit is carried by no index."""
-    try:
+    with contextlib.suppress(IndexRefusalError):
         return _carrier(repo_root, vendor, entry)
-    except IndexRefusalError:
-        return None
+    return None
 
 
 def collapse_list(  # noqa: PLR0913 -- the five places an entry list is folded each pass their own rename, eligibility and dry-run choice
@@ -207,9 +207,7 @@ def collapse_list(  # noqa: PLR0913 -- the five places an entry list is folded e
 ) -> list[Any]:
     """`entries` with every policy entry folded into one entry per identical shape; the pinned indexes are written.
 
-    A standalone stop-check entry is folded into the group with its own shape and runtime (`--stop-check` on the
-    multi command), so the multi process checks the stop first; with no such group it stays as it is.
-
+    A standalone stop-check entry joins the group of its own shape and runtime (`--stop-check`), else it stays.
     `rename(entry, command)` lets a vendor re-derive a field of the folded entry from its new command; a plugin's
     `carry` makes the member of an entry from its package, and `sink` takes the index files it would write.
     """
