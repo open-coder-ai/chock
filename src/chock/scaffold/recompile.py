@@ -236,6 +236,13 @@ def recompile(repo_root: Path | str, agents: list[str], *, skip_hooks: bool = Fa
     compiled_root = chock_dir / "compiled"
     coverage_path = chock_dir / "coverage.json"
 
+    wired = wired_vendors(agents)
+
+    def _witness() -> tuple[set[str], ...]:
+        return tuple(installed_policy_ids(repo_root, vendor) for vendor in wired)
+
+    before = None if skip_hooks else _witness()  # what the compile below sees: it reads the tree it replaces
+
     chock_dir.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="chock-recompile-", dir=chock_dir) as tmp:
         staged_chock = Path(tmp)
@@ -261,7 +268,6 @@ def recompile(repo_root: Path | str, agents: list[str], *, skip_hooks: bool = Fa
     if not skip_hooks:
         install_policy_hooks(repo_root, get_hooks_dir(repo_root))
 
-        wired = wired_vendors(agents)
         _uninstall_unwired_vendors(repo_root, wired)
         try:
             if CHOCK_AGENT["claude"] in wired and install_sessionstart_hook(repo_root):
@@ -269,10 +275,6 @@ def recompile(repo_root: Path | str, agents: list[str], *, skip_hooks: bool = Fa
         except ValueError as exc:
             warn(str(exc))
 
-        def _witness() -> tuple[set[str], ...]:
-            return tuple(installed_policy_ids(repo_root, vendor) for vendor in wired)
-
-        before = _witness()
         unwired = _install_vendors(repo_root, wired)
         prune_shared_runtime(repo_root)
         if _witness() != before:
