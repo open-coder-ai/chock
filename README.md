@@ -31,6 +31,12 @@ pipx install chock==1.4.0
 1. **In your repository, for teams.** Run `chock init .`, then `chock add <id> --skip-compile` for each policy, then `chock sync --repo . --ci`. Commit the result. A fresh clone arms itself from what is committed; a person runs `chock sync` to change it. The commit gates are enforced at commit and in CI.
 2. **In your coding agent, as one plugin.** Pick policies in the [chock.sh builder](https://chock.sh/coding/builder/) and run `chock install --selection <code> --apply`. <!-- derive:plugins -->It builds one plugin for Claude Code, GitHub Copilot, Codex, Cursor, Devin, goose, Grok or Antigravity, tested live, and, untested by chock, for OpenHands, Kimi Code or Factory Droid.<!-- /derive:plugins --> Best-effort, and it fails open. A selection can add [your own policies](docs/custom-policies.md): install shows their code and asks first. No chock? Add a per-policy marketplace (`chock-*-plugins`; needs Python 3.11+, git, a bash: Git for Windows has one), never both.
 
+> **Is it a stranger's code?** Take care before you use this plugin on it. Code you don't know can hold text and files made to trick tools and AI agents, not only people. Chock's own checks read commands and files and are built not to run them, but they stop many dangerous actions, not all of them. A policy from somebody else can bring its own scripts, which run with your rights: read it before you add it.
+>
+> - Know where the code comes from and what it is, before you start.
+> - Open it in a throwaway place, such as a container or a cloud session, not beside your own files and keys.
+> - Keep this plugin up to date.
+
 ## Application security for the code your agents write
 
 Coding agents already ask before they run a shell command. What they do not check is the code they write: SQL injection in a Spring repository, an IAM grant on `*`, an MCP server at `@latest`, a bidi override hiding in a source file, a secret written into agent memory. Chock checks that code as the agent writes it, at commit and in CI.
@@ -72,7 +78,7 @@ To write your own, run `chock new policy <id>` (manifest, gate and evals), `choc
 
 ### A refusal names the fix
 
-Each refusal names the safe alternative, so the agent can fix it in the same turn. These three are quoted from the chock-catalog manifests of `block-unsafe-code-execution`, `block-unpinned-agent-components` and `block-wildcard-iam`, in that order, all refused at commit:
+These three refusals are quoted from the chock-catalog manifests of `block-unsafe-code-execution`, `block-unpinned-agent-components` and `block-wildcard-iam`, in that order, all refused at commit:
 
 <p><img src="https://raw.githubusercontent.com/open-coder-ai/chock/main/docs/assets/readme/v2/refusal.png" alt="Three stacked cards, each holding one quoted refusal message." width="100%"></p>
 
@@ -184,7 +190,7 @@ From `registry.yaml` in [chock-catalog](https://github.com/open-coder-ai/chock-c
 | Trojan Source (CVE-2021-42574) | `block-invisible-unicode` | commit | 72 |
 <!-- /derive:incidents -->
 
-Chock does not stop every attack. It closes common, known entry points before they ship.
+Chock does not stop every attack.
 
 ### What changes, by role
 
@@ -218,33 +224,13 @@ OWASP mappings are partial and the engine is frozen at the commit above. Chock d
 
 ## FAQ for people and agents
 
-### Does Chock use an LLM?
-
-No. Each check is a deterministic script (a parser plus rules) with no model call and no network access at enforcement time.
-
-### Does my code leave my machine?
-
-Chock adds no new place your code goes. Your agent still sends context to its own model provider.
-
 ### Which agents does it work with?
 
 <!-- derive:faq_agents -->All 20 above get a git hook, a CI gate and an `AGENTS.md` rule; 15 also get a native hook. As one plugin: 8 tested, 3 untested.<!-- /derive:faq_agents -->
 
-### How do I install it?
-
-See [Install](#install): in your repo, or as one plugin from the builder.
-
-### What does it cost?
-
-Nothing: Apache-2.0, and a check costs no tokens.
-
 ### How does it compare with other tools?
 
 See [docs/compare.md](docs/compare.md).
-
-### Does it replace SAST or code review?
-
-No. It refuses known classes while the agent writes, so they are fixed before review.
 
 ### Which OWASP and CWE items does it cover?
 
