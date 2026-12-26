@@ -78,7 +78,7 @@ To write your own, run `chock new policy <id>` (manifest, gate and evals), `choc
 
 ### A refusal names the fix
 
-These three are quoted from the chock-catalog manifests of `block-unsafe-code-execution`, `block-unpinned-agent-components` and `block-wildcard-iam`, in that order, all refused at commit:
+These three refusals are quoted from the chock-catalog manifests of `block-unsafe-code-execution`, `block-unpinned-agent-components` and `block-wildcard-iam`, in that order, all refused at commit:
 
 <p><img src="https://raw.githubusercontent.com/open-coder-ai/chock/main/docs/assets/readme/v2/refusal.png" alt="Three stacked cards, each holding one quoted refusal message." width="100%"></p>
 
@@ -189,6 +189,8 @@ From `registry.yaml` in [chock-catalog](https://github.com/open-coder-ai/chock-c
 | Leaked keys | `scan-secrets` | commit | 59 |
 | Trojan Source (CVE-2021-42574) | `block-invisible-unicode` | commit | 72 |
 <!-- /derive:incidents -->
+
+Chock does not stop every attack.
 
 ### What changes, by role
 
