@@ -78,7 +78,7 @@ To write your own, run `chock new policy <id>` (manifest, gate and evals), `choc
 
 ### A refusal names the fix
 
-Each refusal names the safe alternative, so the agent can fix it in the same turn. These three are quoted from the chock-catalog manifests of `block-unsafe-code-execution`, `block-unpinned-agent-components` and `block-wildcard-iam`, in that order, all refused at commit:
+These three are quoted from the chock-catalog manifests of `block-unsafe-code-execution`, `block-unpinned-agent-components` and `block-wildcard-iam`, in that order, all refused at commit:
 
 <p><img src="https://raw.githubusercontent.com/open-coder-ai/chock/main/docs/assets/readme/v2/refusal.png" alt="Three stacked cards, each holding one quoted refusal message." width="100%"></p>
 
@@ -190,8 +190,6 @@ From `registry.yaml` in [chock-catalog](https://github.com/open-coder-ai/chock-c
 | Trojan Source (CVE-2021-42574) | `block-invisible-unicode` | commit | 72 |
 <!-- /derive:incidents -->
 
-Chock does not stop every attack. It closes common, known entry points before they ship.
-
 ### What changes, by role
 
 <p><img src="https://raw.githubusercontent.com/open-coder-ai/chock/main/docs/assets/readme/v2/roles.png" alt="Four role cards, each showing what the agent does, how Chock answers and what that role gets." width="100%"></p>
@@ -224,33 +222,13 @@ OWASP mappings are partial and the engine is frozen at the commit above. Chock d
 
 ## FAQ for people and agents
 
-### Does Chock use an LLM?
-
-No. Each check is a deterministic script (a parser plus rules) with no model call and no network access at enforcement time.
-
-### Does my code leave my machine?
-
-Chock adds no new place your code goes. Your agent still sends context to its own model provider.
-
 ### Which agents does it work with?
 
 <!-- derive:faq_agents -->All 20 above get a git hook, a CI gate and an `AGENTS.md` rule; 15 also get a native hook. As one plugin: 8 tested, 3 untested.<!-- /derive:faq_agents -->
 
-### How do I install it?
-
-See [Install](#install): in your repo, or as one plugin from the builder.
-
-### What does it cost?
-
-Nothing: Apache-2.0, and a check costs no tokens.
-
 ### How does it compare with other tools?
 
 See [docs/compare.md](docs/compare.md).
-
-### Does it replace SAST or code review?
-
-No. It refuses known classes while the agent writes, so they are fixed before review.
 
 ### Which OWASP and CWE items does it cover?
 
