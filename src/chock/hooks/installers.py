@@ -154,16 +154,21 @@ def _discover_policy_hooks(repo_root: Path, script_name: str) -> list[Path]:
     return []
 
 
-def install_policy_hooks(repo_root: Path, hooks_dir: Path) -> None:
-    """Discover compiler-generated git-<event>.sh shims and register them under each event dispatcher."""
+def install_policy_hooks(repo_root: Path, hooks_dir: Path, *, as_committed: bool = False) -> None:
+    """Discover compiler-generated git-<event>.sh shims and register them under each event dispatcher.
+
+    `as_committed` writes the hooks alone: nothing is compiled or vendored into the work tree.
+    """
     if not is_git_repo(repo_root):
         warn(NOT_A_GIT_REPO.format(root=repo_root))
         return
 
-    auto_compile(repo_root)
-    # The dispatcher asks the runner whether a stop's committer is an agent: a repo with no policy has none otherwise.
-    if not (repo_root / ".chock" / "bin" / "gate.py").exists():
-        vendor_runner(repo_root / ".chock")
+    if not as_committed:
+        auto_compile(repo_root)
+        # The dispatcher asks the runner whether a stop's committer is an agent: a repo with no policy has none
+        # otherwise.
+        if not (repo_root / ".chock" / "bin" / "gate.py").exists():
+            vendor_runner(repo_root / ".chock")
 
     events = {
         "pre-commit": "git-pre-commit.sh",
