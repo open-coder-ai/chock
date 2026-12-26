@@ -74,8 +74,10 @@ gap with three mechanisms, each consented where consent is required:
    `.chock/bin/claude_code.py` when a session opens — consented through Claude Code's
    workspace-trust prompt, the same gate PreToolUse passes through. If the hooks are
    already armed it stays silent; if `chock` is installed it runs `chock sync --committed`
-   itself, which compiles what is committed and refuses when the config, lock or a policy
-   differs from HEAD; if not, it prints the command into the session context for a person to run.
+   itself, which installs the git hooks and leaves tracked files as they are, and refuses an
+   agent when the config, lock, a policy or a tracked gate file differs from HEAD; if not, it
+   prints the command into the session context for a person to run. Agent hook configs, MCP
+   registration and the lock are written only by a person's `chock sync`.
 3. **Bootstrap piggyback (humans, and every other entry path).** Put `chock sync --repo .`
    wherever contributors already run setup:
 

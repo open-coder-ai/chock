@@ -1,7 +1,13 @@
 # Chock changelog
 
-## 1.5.0 - 2026-12-24
+## 1.5.0 - 2026-12-27
 
+- `chock check` and `chock sync` no longer end in a traceback on a repository last synced with chock before 1.0
+  (1.2.0, 1.3.0 and 1.4.0 did); the old hook entries are reported as drift, and `chock sync` rewrites them.
+- `chock sync --committed`, which the session start also runs, now installs the git hooks only and leaves tracked
+  files as they are, whichever chock version is installed. It says in one line when this version would write others.
+  An agent is refused when a tracked file under `.chock/compiled` or `.chock/bin` differs from the commit. Agent
+  hook configs, MCP registration and `chock.lock` are written only by a person's `chock sync`.
 - Chock now builds on agentseam 0.6.0. For Copilot: an ask and a deny at `PreToolUse` and a refusal at `Stop` are
   answered at the top level as well as nested (agentseam writes both, so Chock no longer adds its own copy), and the
   nameless camelCase `userPromptSubmitted`, `sessionStart`, `sessionEnd`, `subagentStart` and `subagentStop` payloads
