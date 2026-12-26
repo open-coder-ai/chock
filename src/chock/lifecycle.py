@@ -30,6 +30,7 @@ def sync_main(argv: list[str] | None) -> int:
     args = parser.parse_args(argv)
     if args.committed and (args.agents is not None or any((args.skip_hooks, args.check, args.ci, args.skills))):
         parser.error("--committed takes only --repo")
+    from chock.scaffold.arm import arm_main
     from chock.toggles import recompile_main
 
     passthrough = ["--repo", args.repo]
@@ -39,7 +40,7 @@ def sync_main(argv: list[str] | None) -> int:
         passthrough.append("--skip-hooks")
     if args.check:
         passthrough.append("--check")
-    rc = int(recompile_main(passthrough) or 0)
+    rc = int((arm_main(args.repo) if args.committed else recompile_main(passthrough)) or 0)
     if not args.check:
         from chock.guardrails.reviewed import record_reviewed
 

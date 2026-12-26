@@ -9,7 +9,7 @@ from pathlib import Path
 
 from chock import vendors
 from chock.hooks.in_agent_install import agent_hooks_rel, install_hooks
-from chock.hooks.multi_wiring import INDEX_DIR
+from chock.hooks.multi_wiring import INDEX_DIR, IndexRefusalError
 from chock.policies import discover_policy_dirs
 
 
@@ -62,6 +62,17 @@ def _index_differences(expected: dict[str, bytes], actual: dict[str, bytes]) -> 
     ]
 
 
+def _install_each(shadow: Path, wired: tuple[str, ...]) -> set[str]:
+    """Install each vendor over `shadow`; those whose compiled entries are too old to fold, which is drift too."""
+    refused: set[str] = set()
+    for vendor in wired:
+        try:
+            install_hooks(shadow, vendor)
+        except IndexRefusalError:
+            refused.add(vendor)
+    return refused
+
+
 def wiring_differences(repo_root: Path | str, wired: tuple[str, ...]) -> list[str]:
     """Where a committed config of a `wired` vendor differs from what sync would install over it.
 
@@ -80,8 +91,7 @@ def wiring_differences(repo_root: Path | str, wired: tuple[str, ...]) -> list[st
                 (shadow / rel).parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(repo_root / rel, shadow / rel)
         try:
-            for vendor in wired:
-                install_hooks(shadow, vendor)
+            refused = _install_each(shadow, wired)
         except ValueError:
             return diffs  # an unreadable config is reported by its own check, not as drift
 
@@ -89,10 +99,12 @@ def wiring_differences(repo_root: Path | str, wired: tuple[str, ...]) -> list[st
             expected, actual = shadow / rel, repo_root / rel
             if not actual.is_file():
                 continue
-            if not expected.is_file():
+            if rel in {rels[vendor] for vendor in refused}:  # nothing to compare with: sync has to rewrite it
+                diffs.append(f"differs: {rel.as_posix()}")
+            elif not expected.is_file():
                 diffs.append(f"stale: {rel.as_posix()}")
             elif _canonical(expected) != _canonical(actual):
                 diffs.append(f"differs: {rel.as_posix()}")
-        written = tuple(vendor for vendor in wired if (repo_root / rels[vendor]).is_file())
+        written = tuple(vendor for vendor in wired if vendor not in refused and (repo_root / rels[vendor]).is_file())
         diffs += _index_differences(_index_files(shadow, written), _index_files(repo_root, written))
     return diffs
