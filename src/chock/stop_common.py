@@ -18,6 +18,8 @@ UNKNOWN = "unknown"
 PERSON_ONLY_POLICY = "chock-cli"
 #: What `sync --committed` reads: the config, the lock and the installed policies.
 COMMITTED_INPUTS = (".chock/config.yaml", "chock.lock", ".agents/policies")
+#: What the armed hooks run. Only tracked files count: an ignored or never committed tree is made when arming.
+COMMITTED_GATES = (".chock/compiled", ".chock/bin")
 _STOP_RULE = "Only a person stops or resumes agents; they run this from their own shell."
 LIMITS = (
     "It refuses the NEXT action of an agent whose hooks Chock wires; it stops no running process "
@@ -64,7 +66,7 @@ def person_only_refused(repo: Path, command: str) -> bool:
 
 def committed_refused(repo: Path, command: str) -> bool:
     """`chock <command> --committed` applies only what HEAD holds: an agent's call is refused, with the person-only
-    message, when the config, lock or a policy file differs from HEAD or HEAD cannot be read."""
+    message, when the config, lock, a policy file or a tracked gate file differs from HEAD or HEAD cannot be read."""
     if agent_signal(repo) is None:
         return False
     differs = _differs_from_head(repo)
@@ -80,9 +82,9 @@ def committed_refused(repo: Path, command: str) -> bool:
 
 
 def _differs_from_head(repo: Path) -> list[str]:
-    """The committed inputs that differ from HEAD (staged, modified, untracked or ignored); HEAD itself when unreadable."""
+    """The committed inputs that differ from HEAD (staged, modified, untracked or ignored) and the tracked gate files
+    that do (staged, modified or deleted); HEAD itself when unreadable."""
     git = shutil.which("git") or "git"
-    paths = [*COMMITTED_INPUTS]
 
     def run(*args: str) -> subprocess.CompletedProcess[str] | None:
         try:
@@ -101,10 +103,14 @@ def _differs_from_head(repo: Path) -> list[str]:
     head = run("rev-parse", "--verify", "-q", "HEAD^{commit}")
     if head is None or head.returncode != 0:
         return ["HEAD (unreadable)"]
-    status = run("status", "--porcelain", "--ignored", "--untracked-files=all", "--", *paths)
-    if status is None or status.returncode != 0:
+    listings = (
+        run("status", "--porcelain", "--ignored", "--untracked-files=all", "--", *COMMITTED_INPUTS),
+        run("status", "--porcelain", "--untracked-files=no", "--", *COMMITTED_GATES),
+    )
+    if any(status is None or status.returncode != 0 for status in listings):
         return ["HEAD (unreadable)"]
-    return sorted({line[3:].strip().strip('"') for line in status.stdout.splitlines() if line[3:].strip()})
+    lines = [line for status in listings for line in status.stdout.splitlines()]
+    return sorted({line[3:].strip().strip('"') for line in lines if line[3:].strip()})
 
 
 def write_private(path: Path, text: str) -> None:

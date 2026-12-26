@@ -58,8 +58,8 @@ def _stage(repo_root: Path, agents: list[str], staged: Path) -> None:
 def _place(repo_root: Path, staged: Path) -> None:
     """Copy from `staged` only what arming needs and git does not track.
 
-    An ignored file is made again. One that is neither tracked nor ignored is made only when it is missing and is
-    the gate runner or belongs to a policy with no committed compiled file.
+    An ignored file is made again. So is one that is neither tracked nor ignored, when it is the gate runner or
+    belongs to a policy with no committed compiled file: whatever lies there was never committed, so it is not armed.
     """
     tracked = _tracked(repo_root)
     files = {p.relative_to(staged).as_posix(): p for p in (staged / ".chock").rglob("*") if p.is_file()}
@@ -70,7 +70,7 @@ def _place(repo_root: Path, staged: Path) -> None:
         dest = repo_root / rel
         unsynced = rel == _RUNNER or (rel.startswith(_COMPILED) and rel.split("/")[2] not in synced)
         # A path through a link would write somewhere else, a tracked file included.
-        if dest.resolve() != dest or not (rel in ignored or (unsynced and not dest.exists())):
+        if dest.resolve() != dest or not (rel in ignored or unsynced):
             continue
         dest.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(files[rel], dest)
@@ -96,17 +96,17 @@ def arm_main(repo: str) -> int:
         error(NOT_A_GIT_REPO.format(root=repo_root))
         return 1
     hooks_dir = get_hooks_dir(repo_root)
-    if _git(repo_root, "ls-files", "--", str(hooks_dir)).stdout:
-        error(f"not armed: git tracks the hooks in {hooks_dir}; a person runs `chock sync`")
-        return 1
     try:
+        if _git(repo_root, "ls-files", "--", str(hooks_dir)).stdout:
+            error(f"not armed: git tracks the hooks in {hooks_dir}; a person runs `chock sync`")
+            return 1
         agents = agents_from_config(repo_root)
         with tempfile.TemporaryDirectory(prefix="chock-arm-") as tmp:
             _stage(repo_root, agents, Path(tmp))
             _place(repo_root, Path(tmp))
         install_policy_hooks(repo_root, hooks_dir, as_committed=True)
         _say_other_version(repo_root, agents)
-    except (CatastrophicPatternError, OSError, ValueError) as exc:
+    except (CatastrophicPatternError, OSError, ValueError, subprocess.SubprocessError) as exc:
         error(f"not armed: {exc}")
         return 1
     return 0
