@@ -88,7 +88,7 @@ def _chock_runtime_refusal():
     gate = argv[argv.index(__GATE_FLAG__) + 1] if __GATE_FLAG__ in argv[:-1] else ""
     stop = __STOP_FLAG__ in argv or _chock_os.path.basename(_chock_os.path.dirname(gate)) == __STOP_DIR__
     event = Event(AGENT, STOP if stop else PRE_TOOL, raw=dict(_CHOCK_WIRE_RAW[STOP if stop else PRE_TOOL]))
-    text, code = __RESPOND__(degrade(Decision.deny(_CHOCK_RUNTIME_FAULT), event), event)
+    text, code = respond(degrade(Decision.deny(_CHOCK_RUNTIME_FAULT), event), event)
     return (text, code) if _chock_refuses(text, code) else ("", 2)
 
 
@@ -108,5 +108,5 @@ def _chock_unreadable():
     decision = Decision.escalate(reason) if action == "ask" else Decision.deny(reason)
     judged = ["unreadable", None, _chock_time.monotonic(), {}]
     log_decision(sys.argv[1:], event, decision, judged, {"manifests": _CHOCK_PLUGIN_MANIFESTS})
-    text, code = __RESPOND__(degrade(decision, event), event)
+    text, code = respond(degrade(decision, event), event)
     return (text, code) if _chock_refuses(text, code) else ("", 2)

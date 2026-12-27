@@ -41,8 +41,6 @@ _FLAG_TOKENS = {
 
 def _warn_answer(agent: str) -> str:
     """The respond function that carries a warning's words in `agent`'s client, as the dispatch routes it."""
-    if agent in _COPILOT_RESPOND_AGENTS:
-        return "_chock_copilot_respond"
     if agent in _WARN_RESPOND_AGENTS:
         return "_chock_warn_respond"
     return "_chock_stop_warn_respond" if agent in _STOP_WARN_RESPOND_AGENTS else "respond"
@@ -50,8 +48,7 @@ def _warn_answer(agent: str) -> str:
 
 def _unreadable_source(agent: str) -> str:
     """The unreadable-payload refusal, in `agent`'s own pre-tool and stop event names and answer."""
-    answer = "_chock_copilot_respond" if agent in _COPILOT_RESPOND_AGENTS else "respond"
-    source = _UNREADABLE.replace("__WARN_RESPOND__", _warn_answer(agent)).replace("__RESPOND__", answer)
+    source = _UNREADABLE.replace("__WARN_RESPOND__", _warn_answer(agent))
     for token, canonical in _WIRE_RAW_TOKENS.items():
         source = source.replace(token, repr(_wire_raw(agent, canonical)))
     for token, value in _FLAG_TOKENS.items():
@@ -91,14 +88,9 @@ _SESSION_START_BRANCH = _DATA_DIR.joinpath("session_start_branch.py.tmpl").read_
 
 _SESSION_START_ORCHESTRATION = _DATA_DIR.joinpath("session_start_orchestration.py.tmpl").read_text(encoding="utf-8")
 
-#: Vendors whose refusal also carries the top-level answer their runtime was witnessed honouring.
-_COPILOT_RESPOND_AGENTS = frozenset({"vscode_copilot"})
-#: agentseam's own call, in `_decide`, that the Copilot answer is routed through instead: a rebind of
+#: agentseam's own call, in `_decide`, that a chock answer is routed through instead: a rebind of
 #: `respond` would shadow its name in the one flat namespace, which test_runtime_goldens forbids.
 _RESPOND_CALL = "return respond(degrade(decision, event), event)"
-_COPILOT_RESPOND_CALL = "return _chock_copilot_respond(degrade(decision, event), event)"
-_COPILOT_RESPOND = _DATA_DIR.joinpath("copilot_respond.py.tmpl").read_text(encoding="utf-8")
-
 
 #: Vendors whose warn also reaches the agent or the user: only where the reply channel is documented.
 _WARN_RESPOND_AGENTS = frozenset({"claude_code"})
@@ -109,7 +101,7 @@ _WARN_RESPOND = _DATA_DIR.joinpath("warn_respond.py.tmpl").read_text(encoding="u
 _STOP_WARN_AGENTS = frozenset({"claude_code", "codex_cli", "vscode_copilot"})
 _STOP_WARN = _DATA_DIR.joinpath("stop_warn.py.tmpl").read_text(encoding="utf-8")
 #: Of those, the ones no other respond wrapper routes: their stop warning is routed on its own.
-_STOP_WARN_RESPOND_AGENTS = _STOP_WARN_AGENTS - _COPILOT_RESPOND_AGENTS - _WARN_RESPOND_AGENTS
+_STOP_WARN_RESPOND_AGENTS = _STOP_WARN_AGENTS - _WARN_RESPOND_AGENTS
 _STOP_WARN_RESPOND_CALL = "return _chock_stop_warn_respond(degrade(decision, event), event)"
 
 
@@ -161,8 +153,6 @@ def _entry_handler(agent: str) -> str:
     for token, value in _can_ask_tokens(agent).items():
         dispatch = dispatch.replace(token, value)
     parts.append(dispatch)
-    if agent in _COPILOT_RESPOND_AGENTS:
-        parts.append(_COPILOT_RESPOND)
     if agent in _WARN_RESPOND_AGENTS:
         parts.append(_WARN_RESPOND)
     if agent in _STOP_WARN_AGENTS:
@@ -223,7 +213,6 @@ def render(agent: str) -> str:
     if not sep2:
         raise ValueError("%s: bundle() output has no %r marker" % (agent, END))
     routes = (
-        (_COPILOT_RESPOND_AGENTS, _COPILOT_RESPOND_CALL),
         (_WARN_RESPOND_AGENTS, _WARN_RESPOND_CALL),
         (_STOP_WARN_RESPOND_AGENTS, _STOP_WARN_RESPOND_CALL),
     )

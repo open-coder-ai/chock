@@ -20,10 +20,10 @@ Agent folders at this repo's root (`.claude/`, `.cursor/`, …) are chock's comp
 
 ## Install
 
-chock 1.4.0 is on PyPI (Python 3.11 or newer):
+chock 1.5.0 is on PyPI (Python 3.11 or newer):
 
 ```bash
-pipx install chock==1.4.0
+pipx install chock==1.5.0
 ```
 
 ### Two ways to adopt it
@@ -85,7 +85,7 @@ These three refusals are quoted from the chock-catalog manifests of `block-unsaf
 ## Quick start
 
 ```bash
-pip install chock==1.4.0
+pip install chock==1.5.0
 
 git init -q demo && cd demo
 chock init .                       # wiring only, no policies
