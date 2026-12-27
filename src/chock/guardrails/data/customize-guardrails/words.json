@@ -1,0 +1,10 @@
+{
+  "chosen": {
+    "RULE": "Every member below is off until a choice file says `on`.",
+    "BY_HAND": "Removing the entry by\n   hand does the same. Say that a member stays on while another file, or HEAD's copy, still turns it on."
+  },
+  "picked": {
+    "RULE": "Every member below was picked when this plugin was built, so it is on until a choice file says `off`; an `on` in any file wins.",
+    "BY_HAND": "Writing `\"off\"` for it by\n   hand does the same, also on a machine without chock. Say that it stays on while a file, or HEAD's copy, says `on`."
+  }
+}

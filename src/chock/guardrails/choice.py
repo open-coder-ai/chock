@@ -1,7 +1,7 @@
 """Which members of a merged plugin are on: off unless a choice file says `on`. Stdlib only: shipped beside the wrapper.
 
-The repository's file, the user's and HEAD's copy are added together; an invalid file adds the recommended set. A
-plugin rebuilt over a chock 1.4 one also keeps each of that one's members on unless 1.4 would have honoured its `off`.
+The repository's file, the user's and HEAD's copy are added together; an invalid file adds the recommended set. In a
+plugin `chock install` built, whose members a person picked, each is on unless an `off` counts (`_offs_at`).
 Also the lock every writer of a choice file takes. What a session remembers is `memory`'s.
 """
 
@@ -29,7 +29,7 @@ FILENAME = ".chock/guardrails.json"
 MEMBERS_NAME = "chock_bundle.json"
 #: The member list's `default` in a plugin whose members are off until chosen; an installed list without it is older.
 OFF_BY_DEFAULT = "off"
-#: `chock install`'s marker at the plugin's root; its `upgraded` names the members a 1.4 build ran.
+#: `chock install`'s marker at the plugin's root.
 MARKER_NAME = "chock.selection.json"
 LOCK = "guardrails-add.lock"
 #: For a lock with no live holder on this host: left behind once this old, or dated this far ahead.
@@ -49,8 +49,8 @@ class Listing(NamedTuple):
     bundle: str
     ids: tuple[str, ...]
     recommended: tuple[str, ...]
-    #: Members kept on unless switched off as chock 1.4 read it.
-    upgraded: tuple[str, ...] = ()
+    #: Built by `chock install` from a selection: every member is on unless switched off.
+    picked: bool = False
 
 
 class Choice(NamedTuple):
@@ -69,22 +69,6 @@ class Choice(NamedTuple):
     forced: frozenset[str] = frozenset()
 
 
-def carried(marker: Path) -> tuple[str, ...]:
-    """The `upgraded` members of the install marker at `marker`; none without a marker (a published build).
-
-    ValueError or OSError when it is there and cannot say.
-    """
-    if not os.path.lexists(marker):
-        return ()
-    block = json.loads(marker.read_text(encoding="utf-8"))
-    block = block.get("marker", {}) if isinstance(block, dict) else None
-    found = block.get("upgraded", []) if isinstance(block, dict) else None
-    if not (isinstance(found, list) and all(isinstance(i, str) for i in found)):
-        msg = f"{marker} is damaged"
-        raise ValueError(msg)
-    return tuple(found)
-
-
 def listing(path: Path) -> Listing:
     """The member list at `path`; raises on one it cannot read or that is damaged, so every member stays on."""
     doc = json.loads(path.read_text(encoding="utf-8"))
@@ -97,8 +81,7 @@ def listing(path: Path) -> Listing:
         msg = "the member list names no member"
         raise ValueError(msg)
     marked = tuple(m["id"] for m in members if m.get("recommended") is True)
-    kept = tuple(i for i in carried(path.parent.parent / MARKER_NAME) if i in ids)
-    return Listing(str(doc["bundle"]), ids, marked, kept)
+    return Listing(str(doc["bundle"]), ids, marked, doc.get("picked", False) is not False)
 
 
 def user_path() -> Path:
@@ -167,21 +150,19 @@ def _offs(toggles: dict[str, dict[str, str]], bundle: str) -> set[str]:
     return {m for m, state in toggles.get(bundle, {}).items() if state == ts.OFF}
 
 
-def _old_offs(start: Path, bundle: str) -> set[str]:
-    """What a 1.4 plugin would not run at `start`: an `off` it vouched for in the one file that governed there.
+def _offs_at(start: Path, bundle: str, heads: dict[Path, dict]) -> tuple[dict[str, Path], set[str]]:
+    """(member -> the file whose `off` counts at `start`, members the repository file has off and HEAD does not).
 
-    That is the repository's file, else the user's; it matches its record and, in a repository, HEAD says off too.
+    The user's file counts as written; the repository's only for what HEAD's copy, in `heads`, says too.
     """
+    user = user_path()
+    counted = dict.fromkeys(_offs(_working(user)[0] or {}, bundle), user)
     root = repo_root(start)
-    in_repo = root is not None and os.path.lexists(root / FILENAME)
-    path = root / FILENAME if in_repo else user_path()
-    if not path.is_file() or ts.drift(path):
-        return set()
-    try:
-        offs = _offs(ts.read(path), bundle)
-        return offs & _offs(ts.parse(head_text(root, FILENAME) or ""), bundle) if in_repo else offs
-    except ts.ToggleError:
-        return set()
+    if root is None or root / FILENAME == user:
+        return counted, set()
+    wanted = _offs(_working(root / FILENAME)[0] or {}, bundle)
+    held = wanted & _offs(heads.get(root, {}), bundle)
+    return {**counted, **dict.fromkeys(held, root / FILENAME)}, wanted - held
 
 
 def chosen(starts: list[Path], members: Listing) -> Choice:
@@ -196,24 +177,30 @@ def chosen(starts: list[Path], members: Listing) -> Choice:
     held: set[str] = set()
     failed: list[str] = []
     everything = False
+    heads: dict[Path, dict] = {}
     for root in dict.fromkeys(filter(None, map(repo_root, starts))):
         try:
             blob = head_blob(root, FILENAME)
-            held |= set() if blob is None else found.read(ts.parse_bytes(blob), None)
+            heads[root] = {} if blob is None else ts.parse_bytes(blob)
+            held |= found.read(heads[root], None)
         except ts.ToggleError as exc:
             bad.append(f"HEAD's {FILENAME} in {root}: {exc}")
         except GitError as exc:
             failed.append(f"{root}: {exc}")
             everything = everything or root / FILENAME not in readable  # nothing left to say what was committed
-    kept = set(members.upgraded) & set(members.ids)
-    if kept:  # off only where every one of `starts` had it off
-        kept -= set.intersection(*(_old_offs(start, members.bundle) for start in starts))
     on = found.on | held | (set(members.recommended) & set(members.ids) if bad else set())
     forced = frozenset(set(members.ids) - on) if everything else frozenset()
-    if failed:  # an `off` HEAD could not confirm is not noted either
-        forced |= frozenset(kept - on)
-    on |= kept
-    return Choice(on | forced, bad, found.offs, held - found.on, len(found.unknown), tuple(failed), forced)
+    offs, uncommitted = found.offs, held
+    if members.picked:  # off only where every one of `starts` has it off
+        said = [_offs_at(start, members.bundle, heads) for start in starts]
+        off = {m: path for m, path in said[0][0].items() if all(m in counted for counted, _ in said)}
+        rest = set(members.ids) - set(off) - on
+        pending = set().union(*(waiting for _, waiting in said))
+        if failed:  # an `off` HEAD could not confirm is not noted either
+            forced |= frozenset(rest & pending)
+        on |= rest
+        offs, uncommitted = {**offs, **off}, held | (pending & on)
+    return Choice(on | forced, bad, offs, uncommitted - found.on, len(found.unknown), tuple(failed), forced)
 
 
 def self_ignore(state: Path) -> None:

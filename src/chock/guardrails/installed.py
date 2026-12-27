@@ -24,17 +24,8 @@ class Installed:
     #: Its member list says `default: off`; without it, the plugin's own wrapper reads an absent entry as on.
     off_by_default: bool = False
     recommended: frozenset[str] = frozenset()
-    #: Members it keeps on as a 1.4 plugin did (`chock install` rebuilt it over one).
-    upgraded: tuple[str, ...] = ()
-    #: Its install marker cannot say, so its hooks run every member.
-    damaged: bool = False
-
-
-def _upgraded(folder: Path, ids: list[str]) -> tuple[tuple[str, ...], bool]:
-    try:
-        return choice.carried(folder / choice.MARKER_NAME), False
-    except (OSError, ValueError, RecursionError):
-        return tuple(ids), True
+    #: Built by `chock install` from a selection: every member is on unless switched off.
+    picked: bool = False
 
 
 def _installed_at(folder: Path, client: str, marker: dict) -> Installed:
@@ -43,8 +34,8 @@ def _installed_at(folder: Path, client: str, marker: dict) -> Installed:
         rows = [(str(m["id"]), str(m["label"])) for m in data["members"]]
         marked = frozenset(str(m["id"]) for m in data["members"] if m.get("recommended") is True)
         new = data.get("default") == choice.OFF_BY_DEFAULT
-        kept, damaged = _upgraded(folder, [i for i, _ in rows]) if new else ((), False)
-        return Installed(folder.name, client, folder, rows, new, marked, kept, damaged)
+        picked = new and data.get("picked", False) is not False
+        return Installed(folder.name, client, folder, rows, new, marked, picked)
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
         rows = [(str(p.get("id")), _OLD_BUILD) for p in marker.get("policies", []) if isinstance(p, dict)]
         return Installed(folder.name, client, folder, rows)
@@ -75,5 +66,5 @@ def older(bundles: list[Installed]) -> bool:
 def chosen(item: Installed) -> choice.Choice:
     """What the choice files here turn on for `item`."""
     listed = tuple(i for i, _ in item.members)
-    members = choice.Listing(item.name, listed, tuple(sorted(item.recommended)), item.upgraded)
+    members = choice.Listing(item.name, listed, tuple(sorted(item.recommended)), item.picked)
     return choice.chosen([Path.cwd()], members)

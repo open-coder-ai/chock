@@ -87,16 +87,15 @@ To propose a policy to the catalog instead, follow the catalog's CONTRIBUTING st
 
 ## 5. When an `off` takes effect
 
-A plugin honours an `off` in the repository's or the user's guardrails toggle file only in a session that started after
-that file's record (the sha256 `chock bundle` keeps beside it) last changed. The plugin binds each session to the files it
-first saw; if either file changes during the session, every member stays on for the rest of it, and the change takes
-effect in the next session. At repository scope an `off` also needs a commit: the guard honours it only when HEAD's
-copy of the toggle file holds it too, so `chock bundle off` takes effect once the file is committed and a
-new session starts. Until then the member stays on, and `chock bundle status` and the session-start notice say so
-("is off in the working file but not in HEAD's, so it stays on until that change is committed"). User scope has no
-commit rule. A session start lists every member that is off, by scope, and the Stop-time check refuses a
-turn's end while a file changed during the session switches a member off. The built-in self-protection is never
-switchable. A client that sends no session id honours an `off` only after a session-start event.
+Every guard in a plugin `chock install` built is on, because you picked it. A guard is off only where a choice file says
+`off` and none says `on`: `<repo>/.chock/guardrails.json` (and its copy at HEAD) or
+`~/.chock/guardrails.json`. `chock bundle off <id>` writes one; you may also write it by hand, with no chock installed:
+`{"version": 1, "bundles": {"<bundle>": {"<id>": "off"}}}`. Your own file counts as written. The repository's counts
+only once HEAD's copy says `off` too; until then the member stays on and the session start says so.
+
+A session keeps what it saw on: an `off` made during it takes effect in the next one, and the turn-end check refuses
+meanwhile and names it. Every session start names what is off and the file that says so. A client that sends no session
+id remembers nothing, so an `off` in your own file counts at once. The built-in self-protection is never switchable.
 
 **A toggle is not a security boundary against an agent running as you.** That agent can write the file and its record
 (chock cannot tell a script from your shell), so the rule above only keeps it from switching a guardrail off for the

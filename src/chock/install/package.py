@@ -160,6 +160,7 @@ def stage(
     custom = frozenset(accepted(record_of))
     fmt = client(record_of["client"])["format"]
     record = bundle(members, record_of["bundle"]["name"], version, selection.recommended(record_of))
+    record["picked"] = True  # a person picked every member of a selection
     record["labels"] = {
         label.policy_id: label.text() for label in labels(members, catalog, record_of["client"], custom)
     }

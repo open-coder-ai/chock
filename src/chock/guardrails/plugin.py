@@ -126,12 +126,18 @@ def _cell(text: str) -> str:
     return " ".join(text.split()).replace("|", "\\|")
 
 
-def skill(bundle: str, rows: list[tuple[str, str]], recommended: frozenset[str] = frozenset()) -> str:
+def skill(
+    bundle: str, rows: list[tuple[str, str]], recommended: frozenset[str] = frozenset(), *, picked: bool = False
+) -> str:
     """The bundle's own "customize guardrails" skill, listing each member, its label and whether it is recommended."""
+    said = json.loads((_DATA / SKILL_NAME / "words.json").read_text(encoding="utf-8"))
+    words = said["picked" if picked else "chosen"]
     table = "\n".join(
         f"| `{policy_id}` | {_cell(label)} | {'yes' if policy_id in recommended else ''} |" for policy_id, label in rows
     )
     template = (_DATA / SKILL_NAME / "SKILL.md.tmpl").read_text(encoding="utf-8")
+    for name, text in words.items():
+        template = template.replace(f"__{name}__", text)
     return template.replace("__MEMBERS__", table).replace("__BUNDLE__", bundle)
 
 
@@ -154,12 +160,18 @@ def _plugin_folders() -> list[str]:
 
 
 def files(
-    bundle: str, rows: list[tuple[str, str]], skill_template: str, recommended: frozenset[str] = frozenset()
+    bundle: str,
+    rows: list[tuple[str, str]],
+    skill_template: str,
+    recommended: frozenset[str] = frozenset(),
+    *,
+    picked: bool = False,
 ) -> dict[Path, str]:
     """The wrapper, the helper, the member list `chock bundle status` reads, and the skill, by path inside the plugin."""
     members = {
         "bundle": bundle,
         "default": choice.OFF_BY_DEFAULT,
+        **({"picked": True} if picked else {}),
         "plugin_folders": _plugin_folders(),
         "members": [{"id": i, "label": label, "recommended": i in recommended} for i, label in rows],
     }
@@ -175,5 +187,5 @@ def files(
         Path(WRAPPER_JOURNAL): wrapper_journal(),
         Path(WRAPPER_CHAIN): Path(chain.__file__).read_text(encoding="utf-8"),
         Path(MEMBERS): json.dumps(members, indent=2) + "\n",
-        Path(skill_template.format(name=SKILL_NAME)): skill(bundle, rows, recommended),
+        Path(skill_template.format(name=SKILL_NAME)): skill(bundle, rows, recommended, picked=picked),
     }

@@ -55,11 +55,11 @@ _NO_ID = (
 )
 _KEPT = "sessions already started, resumed ones included, keep it on until they end"
 _NO_TEXT = "the session-start text could not be built"
-UPGRADED = (
-    "chock: this plugin was rebuilt over a 1.4 plugin, so its earlier guardrails stay on unless you had switched them "
-    "off; to move it to the new rules (on only when chosen) a person runs "
-    "`chock bundle on --keep-current` in their own shell."
+PICKED = (
+    "chock: this plugin's guardrails are on because they were picked when it was built; a person switches one off with "
+    "`chock bundle off <policy-id>` in their own shell."
 )
+_TURN_ON = "To turn one on again, a person runs `chock bundle on <policy-id>` in their own shell."
 
 
 def _members() -> choice.Listing:
@@ -147,15 +147,19 @@ def notice(members: choice.Listing, on: set[str], found: choice.Choice, trouble:
         )
     if found.uncommitted:
         lines.append(f"chock: on until the removal is committed: {', '.join(sorted(found.uncommitted))}.")
-    if members.upgraded:
-        lines.append(UPGRADED)
+    if members.picked:
+        off = [f"{member} ({found.offs.get(member)})" for member in sorted(set(members.ids) - on)]
+        lines.append(PICKED)
+        lines += [f"chock: switched off: {', '.join(off)}."] if off else []
     total = len(members.ids)
     if on:
         lines.append(f"chock: {len(on)} of {total} guardrails on: {', '.join(sorted(on))}.")
         return "\n".join(lines)
     lines.append(f"chock: 0 of {total} guardrails on. None of this plugin's guardrails is checking this session.")
     helper = f'"{sys.executable}" "{Path(__file__).with_name(HELPER_NAME)}"'
-    if members.recommended:
+    if members.picked:  # the helper leaves an `off` alone, so it has nothing to offer
+        lines.append(_TURN_ON)
+    elif members.recommended:
         lines.append(f"Recommended set ({len(members.recommended)}): {', '.join(members.recommended)}.")
         lines.append(
             f'To turn it on in one step, say "turn on the chock recommended set"; the agent runs: {helper} --recommended'
@@ -183,7 +187,8 @@ def _said(speech, wheres: list[Path], session: str, *, fresh: bool) -> tuple[str
     except Exception as exc:  # noqa: BLE001 -- the member checks keep every member on, and this says why
         return f"chock: {_NO_LIST} ({type(exc).__name__}).", None
     said = notice(members, on, found, trouble)
-    person = speech.person_line(len(on), len(members.ids), recommended=bool(members.recommended))
+    offer = bool(members.recommended) and not members.picked
+    person = speech.person_line(len(on), len(members.ids), recommended=offer)
     return f"{said}\n{_NO_ID}" if session == ts.SESSION_UNKNOWN else said, person
 
 

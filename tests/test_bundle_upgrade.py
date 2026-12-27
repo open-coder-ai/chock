@@ -1,4 +1,4 @@
-"""A rebuild over a plugin chock 1.4 built keeps its guards on (D-12).
+"""A rebuild over a plugin chock 1.4 built keeps its guards on (D-12): every picked member is on.
 
 `chock install` runs for real over an earlier build at the same place, and the rebuilt plugin's own hooks judge.
 """
@@ -6,7 +6,6 @@
 from __future__ import annotations
 
 import json
-import shutil
 from pathlib import Path
 
 import pytest
@@ -16,7 +15,7 @@ from upgrade_world import CLIENT, Rebuilt
 
 from chock.guardrails import cli
 from chock.guardrails.plugin import MEMBERS
-from chock.install import package, place, selection, upgrade
+from chock.install import package, place, selection
 
 
 @pytest.fixture
@@ -29,13 +28,10 @@ def old(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Rebuilt:
 
 
 def test_a_rebuild_with_no_choice_file_keeps_every_member_judging(old: Rebuilt) -> None:
-    lines = old.install()
+    old.install()
     assert old.on("s1") == ON_BOTH
-    assert old.marked() == sorted(ON_BOTH)
-    assert any("1.4" in line for line in lines)
     said = old.start("s2")
-    assert "rebuilt over a 1.4 plugin" in said and "chock bundle on --keep-current" in said
-    assert "2 of 2 guardrails on" in said
+    assert "picked" in said and "2 of 2 guardrails on" in said
 
 
 @pytest.mark.parametrize(
@@ -55,10 +51,11 @@ def test_only_an_off_1_4_honoured_stops_a_member(old: Rebuilt, scope: str, text:
     assert old.on("s1") == judging
 
 
-def test_an_off_no_command_recorded_stops_nothing(old: Rebuilt) -> None:
+def test_an_off_written_by_hand_before_the_rebuild_now_counts_and_is_named(old: Rebuilt) -> None:
     old.write("user", choice(off=(O,)))
     old.install()
-    assert old.on("s1") == ON_BOTH
+    assert old.on("s1") == {R}
+    assert f"switched off: {O} ({old.path('user')})" in old.start("s2")
 
 
 def test_an_uncommitted_repository_off_stops_nothing(old: Rebuilt) -> None:
@@ -67,11 +64,12 @@ def test_an_uncommitted_repository_off_stops_nothing(old: Rebuilt) -> None:
     assert old.on("s1") == ON_BOTH
 
 
-def test_the_repository_file_governs_so_a_user_off_beside_it_stops_nothing(old: Rebuilt) -> None:
+def test_a_user_off_beside_a_repository_file_counts_and_is_named(old: Rebuilt) -> None:
     old.recorded("user", choice(off=(O,)))
     old.recorded("repo", choice(R))
     old.install()
-    assert old.on("s1") == ON_BOTH
+    assert old.on("s1") == {R}
+    assert f"switched off: {O} ({old.path('user')})" in old.start("s2")
 
 
 def test_an_on_in_another_file_still_turns_a_member_on(old: Rebuilt) -> None:
@@ -89,18 +87,19 @@ def test_an_off_made_during_a_session_waits_for_the_next(old: Rebuilt) -> None:
     assert old.on("s2") == {R}
 
 
-def test_a_member_the_old_build_did_not_have_is_off(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_a_member_the_old_build_did_not_have_is_on_because_it_was_picked(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     world = Rebuilt(tmp_path, monkeypatch)
     world.install()
     world.as_1_4(R)
     world.install()
-    assert world.on("s1") == {R}
+    assert world.on("s1") == ON_BOTH
 
 
 def test_a_second_rebuild_keeps_the_guards(old: Rebuilt) -> None:
     old.install()
     old.install()
-    assert old.marked() == sorted(ON_BOTH)
     assert old.on("s1") == ON_BOTH
 
 
@@ -154,32 +153,13 @@ def test_a_legacy_folder_layout_over_a_1_4_build_keeps_its_guards(
     (world.plugin / package.MARKER).rename(world.dest / package.MARKER)
     (world.dest / place.MARKETPLACE_MARKER).unlink()
     world.install()
-    assert world.marked() == sorted(ON_BOTH)
+    listed = json.loads((world.plugin / MEMBERS).read_text(encoding="utf-8"))
+    assert listed["picked"] is True
 
 
-def test_a_fresh_install_and_a_rebuild_over_it_are_off_until_chosen(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_a_fresh_install_and_a_rebuild_over_it_are_on(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     world = Rebuilt(tmp_path, monkeypatch)
     for session in ("s1", "s2"):
-        lines = world.install()
-        assert world.on(session) == set()
-        assert world.marked() is None
-        assert not any("1.4" in line for line in lines)
-        assert "1.4" not in world.start(session)
-
-
-def test_a_fresh_install_writes_the_same_files_as_without_the_upgrade_check(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    world = Rebuilt(tmp_path, monkeypatch)
-
-    def built() -> dict[str, bytes]:
         world.install()
-        files = {p.relative_to(world.dest).as_posix(): p.read_bytes() for p in world.dest.rglob("*") if p.is_file()}
-        shutil.rmtree(world.dest)
-        return files
-
-    checked = built()
-    monkeypatch.setattr(upgrade, "kept", lambda *_args: [])
-    assert built() == checked
+        assert world.on(session) == ON_BOTH
+        assert "1.4" not in world.start(session)

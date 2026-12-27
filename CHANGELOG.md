@@ -51,10 +51,12 @@
   takes one, and more spellings of the switch. A `#` comment no longer hides what follows it, and a very long line
   is refused unread. A plain read, or a delete elsewhere, on a simple line now passes. Its description lists the
   refusals that are wrong and what it misses.
-- `chock install --selection` over a plugin that chock 1.4 built keeps that plugin's guards on unless they were
-  switched off. Every session start says so, and `chock bundle on --keep-current` writes them on in your own file
-  and moves the plugin to the new rules. A plugin removed before rebuilding, a second machine, a teammate building
-  fresh and a build by another route start with every guard off.
+- Every guard in a plugin built by `chock install --selection` is on from the first session, on every machine and over
+  a rebuild (one that chock 1.4 built included), and the install output says so. A guard is off only where a choice
+  file says `off` and none says `on`: your own file as written, by `chock bundle off` or by hand, and a repository's
+  file once committed. Every session start names what is off and the file that says so. An `off` that 1.4 ignored (hand
+  written, or in your own file beside a repository file) now counts. `chock`, `chock-guidance` and `chock-scanners`
+  still start with every guard off.
 
 ## 1.4.0 - 2026-12-09
 
