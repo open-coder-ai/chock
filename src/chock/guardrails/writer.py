@@ -78,8 +78,8 @@ def write(path: Path, toggles: dict[str, dict[str, str]]) -> None:
 
 
 def honours_records(bundles: list[Installed]) -> bool:
-    """Whether a plugin that acts on an `off` only once it is recorded may be there: an older or an upgraded one."""
-    return older(bundles) or any(b.upgraded for b in bundles)
+    """Whether a plugin that acts on an `off` only once it is recorded may be there: an older one."""
+    return older(bundles)
 
 
 def refuse_unvouched(path: Path) -> None:

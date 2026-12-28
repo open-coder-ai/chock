@@ -12,7 +12,7 @@ from test_bundle_off_by_default import Driven, O, R
 from chock.guardrails import cli
 from chock.guardrails.plugin import MEMBERS
 from chock.install import cli as install_cli
-from chock.install import package, place, upgrade
+from chock.install import package, place
 
 CLIENT = "claude-code"
 
@@ -57,8 +57,6 @@ class Rebuilt(Driven):
         rows = [{"id": i, "label": "x"} for i in ids]
         (self.plugin / MEMBERS).write_text(json.dumps({"bundle": self.name, "members": rows}), encoding="utf-8")
         marker = package.read_marker(self.plugin)
-        for key in (upgrade.DEFAULT_KEY, "upgraded"):
-            marker["marker"].pop(key, None)
         marker["policies"] = [p for p in marker["policies"] if p["id"] in ids]
         self.remark(json.dumps(marker))
 
@@ -70,13 +68,3 @@ class Rebuilt(Driven):
         cli.record(self.write(scope, text))
         if scope == "repo":
             self.commit()
-
-    def marked(self) -> list[str] | None:
-        return package.read_marker(self.plugin)["marker"].get("upgraded")
-
-    def user_entries(self) -> dict[str, str]:
-        return json.loads(self.path("user").read_text(encoding="utf-8"))["bundles"][BUNDLE_ID]
-
-
-def keep() -> int:
-    return cli.main(["on", "--keep-current"])

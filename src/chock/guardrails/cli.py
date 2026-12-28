@@ -9,7 +9,6 @@ from pathlib import Path
 
 from chock.guardrails import choice, legacy, toggle
 from chock.guardrails.installed import Installed, chosen, installed, older
-from chock.guardrails.keep import keep_current
 from chock.guardrails.plugin import PROTECT_ID
 from chock.guardrails.writer import RESET, current, honours_records, record, refuse_unvouched, scope_path, write
 from chock.stop_common import person_only_refused
@@ -76,7 +75,9 @@ def _still_on(policy_id: str, name: str, bundles: list[Installed]) -> None:
         return
     print("Sessions already started, resumed ones included, keep it on until they end.")
     print("A client that sends no session id remembers nothing: there an `off` in your own file counts at once.")
-    if policy_id in chosen(item).on:
+    found = chosen(item)
+    waiting = found.unread | (found.uncommitted if item.picked else set())
+    if policy_id in found.on and policy_id not in waiting:
         print(f"note: {policy_id} is still on here: another choice file, or HEAD's copy, turns it on.")
 
 
@@ -157,8 +158,9 @@ def _older_header() -> dict[str, dict[str, str]]:
     return toggles
 
 
-def _choice_header() -> None:
-    print("Choice files, added together; a member is off unless one says on:")
+def _choice_header(*, picked: bool) -> None:
+    rule = "an `on` in any of them wins" if picked else "a member is off unless one says on"
+    print(f"Choice files, added together; {rule}:")
     for path in toggle.scopes(Path.cwd()):
         there = os.path.lexists(path)
         print(f"  {path}" if there else f"  {path} (absent)")
@@ -170,8 +172,6 @@ def _choice_header() -> None:
 
 def _state(item: Installed, found: choice.Choice | None, toggles: dict, policy_id: str) -> str:
     """What the member's own hooks would do here."""
-    if item.damaged:
-        return toggle.ON
     if found is None:
         return legacy.state(toggles, item.name, policy_id)
     return toggle.ON if policy_id in found.on else toggle.OFF
@@ -184,17 +184,15 @@ def status() -> int:
     if older(bundles):
         toggles = _older_header()
     if any(b.off_by_default for b in bundles):
-        _choice_header()
+        _choice_header(picked=any(b.picked for b in bundles))
     if not bundles:
         print("No chock bundle is installed in any client's default folder.")
     for item in bundles:
         print(f"\n{item.name} ({item.client}, {item.folder})")
-        if item.damaged:
-            print("  warning: the install marker is damaged, so every guardrail is on; run `chock install` again")
-        elif item.upgraded:
-            print(toggle.UPGRADED)
+        if item.picked:
+            print(toggle.PICKED)
         width = max((len(i) for i, _ in item.members), default=0)
-        found = chosen(item) if item.off_by_default and not item.damaged else None
+        found = chosen(item) if item.off_by_default else None
         for line in found.bad if found else []:
             print(f"  warning: {line}: the recommended set and whatever HEAD holds are on")
         for policy_id, label in item.members:
@@ -206,31 +204,12 @@ def status() -> int:
     return 0
 
 
-def _on_or_off(args: argparse.Namespace) -> int:
-    keeping = getattr(args, "keep_current", False)
-    if keeping == (args.policy_id is not None):
-        msg = "name one policy id" + (", or use --keep-current" if args.action == toggle.ON else "")
-        raise SystemExit(msg)
-    if keeping and args.scope:
-        msg = "--keep-current writes your own file only, so it takes no --scope"
-        raise SystemExit(msg)
-    if keeping:
-        return keep_current(args.bundle)
-    return switch(args.policy_id, args.action, args.bundle, args.scope)
-
-
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="chock bundle", description="Switch a member of an installed bundle.")
     sub = parser.add_subparsers(dest="action", required=True)
     for state in toggle.STATES:
         one = sub.add_parser(state, help=f"switch one policy {state}")
-        one.add_argument("policy_id", nargs="?" if state == toggle.ON else None)
-        if state == toggle.ON:
-            one.add_argument(
-                "--keep-current",
-                action="store_true",
-                help="for a plugin rebuilt over a 1.4 one: write what is on now as on, then follow only what is written",
-            )
+        one.add_argument("policy_id")
         one.add_argument("--bundle", help="bundle.name; needed when the policy is in several bundles")
         one.add_argument("--scope", choices=(toggle.REPO, toggle.USER), help="default: repo inside one, else user")
     shown = sub.add_parser("status", help="every installed bundle, each member's state and label")
@@ -248,7 +227,7 @@ def main(argv: list[str] | None = None) -> int:
             if args.reset and not args.adopt:
                 parser.error("--reset needs --adopt")
             return adopt(reset=args.reset) if args.adopt else status()
-        return _on_or_off(args)
+        return switch(args.policy_id, args.action, args.bundle, args.scope)
     except SystemExit as exc:
         if isinstance(exc.code, str):
             print(f"chock bundle: {exc.code}", file=sys.stderr)

@@ -2,6 +2,7 @@
   "marketplace": "chock-local",
   "description": "Policies chosen in one chock selection, packaged as one plugin. Friction, not a security boundary.",
   "disclaimer": "These policies add friction to an agent's mistakes; they are not a security boundary.",
+  "picked_note": "Every guardrail you picked is on unless a choice file switches it off; to switch one off, run `chock bundle off <policy-id>` in your own shell (inside a repository that writes the repository's file, which counts once committed; add `--scope user` for your own) or, without chock, add {\"version\": 1, \"bundles\": {\"__PLUGIN__\": {\"<policy-id>\": \"off\"}}} to ~/.chock/guardrails.json by hand.",
   "origin": {
     "custom": "custom, not reviewed"
   },

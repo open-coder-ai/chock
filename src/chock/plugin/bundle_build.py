@@ -278,7 +278,8 @@ def merged_files(  # noqa: PLR0913 -- a bundle's build keeps its claim and its f
     stop = stop_check.plugin_doc(client.agent, hooks, generic=client.generic)  # `chock stop`: every tool, never toggled
     hooks = _merge_into(hooks, hook_dir.store_timeout(client.own_layout, stop) if client.own_layout else stop)
     recommended = frozenset(bundle.get("recommended") or ())
-    for rel, content in guardrails.files(bundle["id"], _rows(client, bundle, packages), skill_rel, recommended).items():
+    rows, picked = _rows(client, bundle, packages), bundle.get("picked") is True
+    for rel, content in guardrails.files(bundle["id"], rows, skill_rel, recommended, picked=picked).items():
         _place(files, rel, content)
     _place(files, base / one_skill.REFERENCE, one_skill.reference(sections, "What each policy says once on"))
     files = shared_copy.share(files)  # before the hooks are folded: an index pins what each member ships

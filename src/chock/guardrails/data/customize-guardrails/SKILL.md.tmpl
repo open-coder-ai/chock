@@ -5,7 +5,7 @@ description: Show which guardrails of the __BUNDLE__ bundle are on or off, turn 
 
 # Customize guardrails (__BUNDLE__)
 
-This plugin is the chock bundle `__BUNDLE__`. **Every member below is off until a choice file says `on`.** The files
+This plugin is the chock bundle `__BUNDLE__`. **__RULE__** The files
 are `.chock/guardrails.json` in a repository (commit it for a team's choice) and `~/.chock/guardrails.json` for the
 person. They are added together, with the repository's copy at HEAD. A file is plain JSON, and a person may write it
 by hand: `{"version": 1, "bundles": {"__BUNDLE__": {"<policy-id>": "on"}}}`.
@@ -39,11 +39,9 @@ When the person first asks about chock, tell them which guardrails are on, also 
 2. Turning on, when the person asks for it, run this plugin's `scripts/chock_on.py`, which can only add `on` entries:
    - `python3 <plugin>/scripts/chock_on.py <policy-id> [<policy-id>...]`, or `--recommended` for the recommended set;
    - add `--scope repo` only when the person wants the team's file in this repository.
-   It leaves an existing `off` entry alone: a person turns that one on with `chock bundle on <policy-id>`. It refuses
-   while an older chock plugin is installed: give the person that command instead.
+   __HELPER_LIMITS__
 3. Turning off: print the exact command for the person to run in their own shell, one per member, and stop there:
-   `chock bundle off <policy-id> --bundle __BUNDLE__` (add `--scope user` for their own file). Removing the entry by
-   hand does the same. Say that a member stays on while another file, or HEAD's copy, still turns it on.
+   `chock bundle off <policy-id> --bundle __BUNDLE__` (add `--scope user` for their own file). __BY_HAND__
 4. If a turn end is refused because a choice "was removed or cannot be read", tell the person which one. Do not repair
    the file yourself.
 
