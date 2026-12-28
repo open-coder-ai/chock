@@ -131,6 +131,20 @@ def verify(argv: list[str], payload: bytes) -> None:
     adapter.main()
 
 
+def _picked_lines(members: choice.Listing, on: set[str], found: choice.Choice) -> list[str]:
+    """What a picked plugin's session start adds: why they are on, and every `off` there is."""
+    off = [f"{member} ({found.offs.get(member)})" for member in sorted(set(members.ids) - on)]
+    over = [f"{member} (off in {path})" for member, path in found.overridden]
+    lines = [PICKED]
+    if off:
+        lines.append(f"chock: switched off: {', '.join(off)}.")
+    if over:
+        lines.append(f"chock: on although a file says off, because another says on: {', '.join(over)}.")
+    if found.unread:
+        lines.append(f"chock: an off could not be read from git, so these stay on: {', '.join(sorted(found.unread))}.")
+    return lines
+
+
 def notice(members: choice.Listing, on: set[str], found: choice.Choice, trouble: str | None = None) -> str:
     """The session-start text: always what is on; the offer of the recommended set while nothing is."""
     lines = [f"chock: {_BAD}{'; '.join(found.bad)}."] if found.bad else []
@@ -148,9 +162,7 @@ def notice(members: choice.Listing, on: set[str], found: choice.Choice, trouble:
     if found.uncommitted:
         lines.append(f"chock: on until the removal is committed: {', '.join(sorted(found.uncommitted))}.")
     if members.picked:
-        off = [f"{member} ({found.offs.get(member)})" for member in sorted(set(members.ids) - on)]
-        lines.append(PICKED)
-        lines += [f"chock: switched off: {', '.join(off)}."] if off else []
+        lines += _picked_lines(members, on, found)
     total = len(members.ids)
     if on:
         lines.append(f"chock: {len(on)} of {total} guardrails on: {', '.join(sorted(on))}.")

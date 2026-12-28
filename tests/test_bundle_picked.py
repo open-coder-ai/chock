@@ -198,5 +198,6 @@ def test_the_install_output_ends_with_what_is_on_and_how_to_switch_one_off(
     assert install_cli.main(["--selection", "x"]) == 0
     last = capsys.readouterr().out.rstrip("\n").splitlines()[-1]
     assert "is on" in last and "chock bundle off" in last and "~/.chock/guardrails.json" in last
+    assert "once committed" in last and "--scope user" in last
     written = json.loads(last[last.index("{") : last.rindex("}") + 1])
     assert written == {"version": 1, "bundles": {BUNDLE_ID: {"<policy-id>": "off"}}}

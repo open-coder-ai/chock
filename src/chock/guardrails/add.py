@@ -118,8 +118,11 @@ def _report(members: choice.Listing, ids: list[str], kept: list[str], target: Pa
     found = choice.chosen([Path.cwd()], members)
     for name in kept:
         if name in found.on:
-            waiting = members.picked and name in found.uncommitted
-            why = "the off is not committed yet" if waiting else "another choice file or HEAD turns it on"
+            why = "another choice file or HEAD turns it on"
+            if members.picked and name in found.uncommitted:
+                why = "the off is not committed yet"
+            if name in found.unread:
+                why = "the off could not be read from git"
             sys.stderr.write(f"{name}: {target} says off, but it is on: {why}\n")
         else:
             sys.stderr.write(f"left off, only a person turns this on again (`chock bundle on`): {name}\n")

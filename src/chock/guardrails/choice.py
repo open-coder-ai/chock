@@ -67,6 +67,9 @@ class Choice(NamedTuple):
     #: Why HEAD could not be read, and the members on for this call only because of it.
     failed: tuple[str, ...] = ()
     forced: frozenset[str] = frozenset()
+    #: In a picked plugin: a repository `off` HEAD could not confirm, and each `off` an `on` elsewhere overrides.
+    unread: frozenset[str] = frozenset()
+    overridden: tuple[tuple[str, Path], ...] = ()
 
 
 def listing(path: Path) -> Listing:
@@ -150,8 +153,8 @@ def _offs(toggles: dict[str, dict[str, str]], bundle: str) -> set[str]:
     return {m for m, state in toggles.get(bundle, {}).items() if state == ts.OFF}
 
 
-def _offs_at(start: Path, bundle: str, heads: dict[Path, dict]) -> tuple[dict[str, Path], set[str]]:
-    """(member -> the file whose `off` counts at `start`, members the repository file has off and HEAD does not).
+def _offs_at(start: Path, bundle: str, heads: dict[Path, dict]) -> tuple[dict[str, Path], set[str], set[str]]:
+    """(member -> the file whose `off` counts at `start`, offs HEAD does not hold, offs HEAD could not be read for).
 
     The user's file counts as written; the repository's only for what HEAD's copy, in `heads`, says too.
     """
@@ -159,10 +162,30 @@ def _offs_at(start: Path, bundle: str, heads: dict[Path, dict]) -> tuple[dict[st
     counted = dict.fromkeys(_offs(_working(user)[0] or {}, bundle), user)
     root = repo_root(start)
     if root is None or root / FILENAME == user:
-        return counted, set()
+        return counted, set(), set()
     wanted = _offs(_working(root / FILENAME)[0] or {}, bundle)
-    held = wanted & _offs(heads.get(root, {}), bundle)
-    return {**counted, **dict.fromkeys(held, root / FILENAME)}, wanted - held
+    if root not in heads:
+        return counted, set(), wanted
+    held = wanted & _offs(heads[root], bundle)
+    return {**counted, **dict.fromkeys(held, root / FILENAME)}, wanted - held, set()
+
+
+def _picked(starts: list[Path], members: Listing, heads: dict[Path, dict], named: set[str], choice: Choice) -> Choice:
+    """`choice` with the picked members on, but those every one of `starts` has off; `named` are on by an `on`."""
+    said = [_offs_at(start, members.bundle, heads) for start in starts]
+    off = {m: path for m, path in said[0][0].items() if all(m in counted for counted, _, _ in said)}
+    rest = set(members.ids) - set(off) - named
+    pending, unread = (set().union(*sets) for sets in list(zip(*said, strict=True))[1:])
+    on = choice.on | rest
+    forced = (choice.forced - rest) | (rest & unread)  # out of the note: only what is on BECAUSE HEAD was not read
+    return choice._replace(
+        on=on,
+        offs={**choice.offs, **off},
+        uncommitted=choice.uncommitted | ((pending & on) - named),
+        forced=frozenset(forced),
+        unread=frozenset(unread & on),
+        overridden=tuple((m, off[m]) for m in sorted(set(off) & named)),
+    )
 
 
 def chosen(starts: list[Path], members: Listing) -> Choice:
@@ -190,17 +213,8 @@ def chosen(starts: list[Path], members: Listing) -> Choice:
             everything = everything or root / FILENAME not in readable  # nothing left to say what was committed
     on = found.on | held | (set(members.recommended) & set(members.ids) if bad else set())
     forced = frozenset(set(members.ids) - on) if everything else frozenset()
-    offs, uncommitted = found.offs, held
-    if members.picked:  # off only where every one of `starts` has it off
-        said = [_offs_at(start, members.bundle, heads) for start in starts]
-        off = {m: path for m, path in said[0][0].items() if all(m in counted for counted, _ in said)}
-        rest = set(members.ids) - set(off) - on
-        pending = set().union(*(waiting for _, waiting in said))
-        if failed:  # an `off` HEAD could not confirm is not noted either
-            forced |= frozenset(rest & pending)
-        on |= rest
-        offs, uncommitted = {**offs, **off}, held | (pending & on)
-    return Choice(on | forced, bad, offs, uncommitted - found.on, len(found.unknown), tuple(failed), forced)
+    choice = Choice(on | forced, bad, found.offs, held - found.on, len(found.unknown), tuple(failed), forced)
+    return _picked(starts, members, heads, found.on | held, choice) if members.picked else choice
 
 
 def self_ignore(state: Path) -> None:

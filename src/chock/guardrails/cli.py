@@ -76,7 +76,8 @@ def _still_on(policy_id: str, name: str, bundles: list[Installed]) -> None:
     print("Sessions already started, resumed ones included, keep it on until they end.")
     print("A client that sends no session id remembers nothing: there an `off` in your own file counts at once.")
     found = chosen(item)
-    if policy_id in found.on and not (item.picked and policy_id in found.uncommitted):
+    waiting = found.unread | (found.uncommitted if item.picked else set())
+    if policy_id in found.on and policy_id not in waiting:
         print(f"note: {policy_id} is still on here: another choice file, or HEAD's copy, turns it on.")
 
 

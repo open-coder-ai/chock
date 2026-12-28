@@ -91,13 +91,16 @@ Every guard in a plugin `chock install` built is on, because you picked it. A gu
 `off` and none says `on`: `<repo>/.chock/guardrails.json` (and its copy at HEAD) or
 `~/.chock/guardrails.json`. `chock bundle off <id>` writes one; you may also write it by hand, with no chock installed:
 `{"version": 1, "bundles": {"<bundle>": {"<id>": "off"}}}`. Your own file counts as written. The repository's counts
-only once HEAD's copy says `off` too; until then the member stays on and the session start says so.
+only once HEAD's copy says `off` too; until then the member stays on.
 
 A session keeps what it saw on: an `off` made during it takes effect in the next one, and the turn-end check refuses
-meanwhile and names it. Every session start names what is off and the file that says so. A client that sends no session
-id remembers nothing, so an `off` in your own file counts at once. The built-in self-protection is never switchable.
+meanwhile and names it. Claude Code, Codex, Cursor, Copilot and Devin are sent a session-start text that names what is
+off and the file that says so; with another client, `chock bundle status` lists what is off. A client that sends no
+session id remembers nothing, so an `off` in your own file counts at once. The built-in self-protection is never
+switchable.
 
-**A toggle is not a security boundary against an agent running as you.** That agent can write the file and its record
-(chock cannot tell a script from your shell), so the rule above only keeps it from switching a guardrail off for the
-session it is working in: you see what is off at the start of the next one. Treat `chock bundle status` and the
-session-start list as the review point. Confirming a change interactively is a later step.
+**A toggle is not a security boundary against an agent running as you.** The built-in guard refuses the agent's write
+to the choice files, but it reads commands and can miss one, and chock cannot tell a script from your shell. An `off`
+that gets past it does not act in the session that wrote it (where the client sends a session id), but does in the next;
+in a repository's file it also needs a commit. Treat `chock bundle status` and the session-start text as the review
+point. Confirming a change interactively is a later step.

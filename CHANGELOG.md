@@ -54,9 +54,10 @@
 - Every guard in a plugin built by `chock install --selection` is on from the first session, on every machine and over
   a rebuild (one that chock 1.4 built included), and the install output says so. A guard is off only where a choice
   file says `off` and none says `on`: your own file as written, by `chock bundle off` or by hand, and a repository's
-  file once committed. Every session start names what is off and the file that says so. An `off` that 1.4 ignored (hand
-  written, or in your own file beside a repository file) now counts. `chock`, `chock-guidance` and `chock-scanners`
-  still start with every guard off.
+  file once committed. Where the client is sent chock's session-start text (Claude Code, Codex, Cursor, Copilot and
+  Devin), it names what is off and the file that says so; elsewhere `chock bundle status` lists what is off. An `off`
+  that 1.4 ignored (hand written, or in your own file beside a repository file) now counts. `chock`, `chock-guidance`
+  and `chock-scanners` still start with every guard off.
 
 ## 1.4.0 - 2026-12-09
 

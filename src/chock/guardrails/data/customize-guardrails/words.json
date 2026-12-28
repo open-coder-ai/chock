@@ -1,10 +1,12 @@
 {
   "chosen": {
     "RULE": "Every member below is off until a choice file says `on`.",
+    "HELPER_LIMITS": "It leaves an existing `off` entry alone: a person turns that one on with `chock bundle on <policy-id>`. It refuses\n   while an older chock plugin is installed: give the person that command instead.",
     "BY_HAND": "Removing the entry by\n   hand does the same. Say that a member stays on while another file, or HEAD's copy, still turns it on."
   },
   "picked": {
     "RULE": "Every member below was picked when this plugin was built, so it is on until a choice file says `off`; an `on` in any file wins.",
+    "HELPER_LIMITS": "The helper is not for a guard a person switched off: the `on` it adds to another file would override\n   that `off`. Give the person `chock bundle on <policy-id>` to run instead.",
     "BY_HAND": "Writing `\"off\"` for it by\n   hand does the same, also on a machine without chock. Say that it stays on while a file, or HEAD's copy, says `on`."
   }
 }

@@ -39,8 +39,7 @@ When the person first asks about chock, tell them which guardrails are on, also 
 2. Turning on, when the person asks for it, run this plugin's `scripts/chock_on.py`, which can only add `on` entries:
    - `python3 <plugin>/scripts/chock_on.py <policy-id> [<policy-id>...]`, or `--recommended` for the recommended set;
    - add `--scope repo` only when the person wants the team's file in this repository.
-   It leaves an existing `off` entry alone: a person turns that one on with `chock bundle on <policy-id>`. It refuses
-   while an older chock plugin is installed: give the person that command instead.
+   __HELPER_LIMITS__
 3. Turning off: print the exact command for the person to run in their own shell, one per member, and stop there:
    `chock bundle off <policy-id> --bundle __BUNDLE__` (add `--scope user` for their own file). __BY_HAND__
 4. If a turn end is refused because a choice "was removed or cannot be read", tell the person which one. Do not repair
