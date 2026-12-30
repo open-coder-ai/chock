@@ -8,7 +8,7 @@ from typing import Any
 
 import pytest
 from bundle_fixtures import BUNDLE_ID, GUARD_ID
-from guardrails_support import any_refused, build, outcomes, set_toggles, shell
+from guardrails_support import MERGED_CLIENTS, any_refused, build, outcomes, set_toggles, shell
 
 from chock.guardrails import session_text
 
@@ -27,6 +27,7 @@ CLIENT_FIELDS = {
 }
 #: The Claude-format plugin is also installed by Copilot, which reads the text at the top level only.
 ALSO_FIELDS = {"claude": "additionalContext"}
+COMMAND_KEYS = ("command", "commandWindows", "windows", "bash", "powershell")
 
 
 @pytest.fixture
@@ -144,6 +145,25 @@ def test_the_claude_format_plugin_answers_each_of_its_readers(
     assert "0 of 2 guardrails on" in body["additionalContext"]
     assert nested == {"hookEventName": "SessionStart", "additionalContext": body["additionalContext"]}
     assert body["systemMessage"] not in body["additionalContext"]
+
+
+def _command_lines(node: Any) -> list[tuple[str, str]]:
+    """(key, value) for every key a client may run a hook by, at any depth."""
+    if isinstance(node, dict):
+        own = [(k, v) for k, v in node.items() if k in COMMAND_KEYS and isinstance(v, str)]
+        return own + [found for v in node.values() for found in _command_lines(v)]
+    return [found for v in node for found in _command_lines(v)] if isinstance(node, list) else []
+
+
+@pytest.mark.parametrize("client", MERGED_CLIENTS)
+def test_every_command_key_of_every_hook_goes_through_the_wrapper(tmp_path: Path, client: str) -> None:
+    """A client that picks another key (Codex on Windows: `commandWindows`) must not skip the toggle wrapper."""
+    plugin, _repo, _commands = build(tmp_path, client)
+    documents = [json.loads(p.read_text(encoding="utf-8")) for p in sorted(plugin.rglob("*.json"))]
+    lines = [found for doc in documents for found in _command_lines(doc)]
+    judged = [(key, line) for key, line in lines if "--stop-check" not in line]  # `chock stop` is never toggled
+    assert judged, "no hook command found"
+    assert [(key, line) for key, line in judged if "chock_bundle.py" not in line] == []
 
 
 @pytest.mark.parametrize("client", CLIENT_FIELDS)
