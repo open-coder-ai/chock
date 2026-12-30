@@ -29,7 +29,11 @@
 - `chock-guidance` is now text only, for every format: one skill per group, no hooks, gate, settings guard, session start or runtime. It advises and does not block. Its groups come from a `guidance_groups` list in `plugins/membership.yaml` (`name`, `description`, `ids`); without it `chock plugin build` builds the other plugins and fails for this one.
 - A merged plugin's session-start text is now sent in the field each client documents. Claude Code and
   Codex also get one sentence for the person (`systemMessage`). For Codex, Cursor, Copilot and Devin the text is
-  sent in the documented field; not yet seen in the live client. VS Code's own output shape is not confirmed.
+  sent in the documented field; not yet seen in the live client.
+- The Claude-format plugin, which GitHub Copilot installs too (`chock install --client copilot`), now also carries
+  the session-start text in a top-level `additionalContext`, the only place Copilot reads it; Claude Code ignores
+  that field. A top-level-only answer reached a live Copilot CLI session; this two-field answer has not been seen
+  in a live client, and VS Code has not been tried.
 - A session start whose text cannot be built now says nothing and exits 0.
 - The count of refused turn ends belongs to one plugin, bundle and member. It was named after a folder, so
   bundle members, and plugins installed under same-named folders, shared one count and ended a turn early.

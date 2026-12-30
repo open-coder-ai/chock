@@ -1,6 +1,8 @@
 {
   "claude_code": {
     "context": ["hookSpecificOutput", "additionalContext"],
+    "also": "additionalContext",
+    "also_url": "https://docs.github.com/en/copilot/reference/hooks-reference",
     "person": "systemMessage",
     "url": "https://code.claude.com/docs/en/hooks",
     "witnessed": false

@@ -25,6 +25,8 @@ CLIENT_FIELDS = {
     "copilot": ("vscode_copilot", ("additionalContext",), None, {}),
     "devin": ("devin", ("hookSpecificOutput", "additionalContext"), None, {"prompt_id": "p"}),
 }
+#: The Claude-format plugin is also installed by Copilot, which reads the text at the top level only.
+ALSO_FIELDS = {"claude": "additionalContext"}
 
 
 @pytest.fixture
@@ -63,7 +65,10 @@ def test_the_agent_gets_the_text_in_the_documented_field(tmp_path: Path, home: P
     text = _at(body, path)
     assert "0 of 2 guardrails on" in text
     assert "Recommended set (1)" in text
-    assert set(body) == {path[0], *([person] if person else [])}, "no field the client does not document"
+    also = ALSO_FIELDS.get(client)
+    assert set(body) == {path[0], *filter(None, (person, also))}, "no field that no reader of this plugin documents"
+    if also:
+        assert body[also] == text
     if path[0] == "hookSpecificOutput":
         assert body[path[0]]["hookEventName"] == "SessionStart"
 
@@ -117,6 +122,28 @@ def test_a_nameless_copilot_session_start_still_gets_the_text(tmp_path: Path, ho
     (proc,) = outcomes(command, plugin, repo, payload, home)
     assert proc.returncode == 0, (proc.stdout, proc.stderr)
     assert "0 of 2 guardrails on" in json.loads(proc.stdout)["additionalContext"]
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        {"hook_event_name": "SessionStart", "session_id": "s1", "timestamp": "2026-12-30T20:05:04Z", "source": "new"},
+        {"hook_event_name": "SessionStart", "session_id": "s1", "transcript_path": "t", "source": "startup"},
+    ],
+    ids=["copilot", "claude_code"],
+)
+def test_the_claude_format_plugin_answers_each_of_its_readers(
+    tmp_path: Path, home: Path, payload: dict[str, str]
+) -> None:
+    plugin, repo, commands = build(tmp_path, "claude")
+    command = [c for c in commands if "--session-start" in c]
+    (proc,) = outcomes(command, plugin, repo, {**payload, "cwd": str(repo)}, home)
+    assert proc.returncode == 0, (proc.stdout, proc.stderr)
+    body = json.loads(proc.stdout)
+    nested = body["hookSpecificOutput"]
+    assert "0 of 2 guardrails on" in body["additionalContext"]
+    assert nested == {"hookEventName": "SessionStart", "additionalContext": body["additionalContext"]}
+    assert body["systemMessage"] not in body["additionalContext"]
 
 
 @pytest.mark.parametrize("client", CLIENT_FIELDS)
