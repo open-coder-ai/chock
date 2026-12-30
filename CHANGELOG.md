@@ -38,6 +38,7 @@
 - The Codex plugin's session start no longer carries a `commandWindows`, which Codex takes on Windows in place of
   `command` and which skipped the plugin's wrapper. A live Codex 0.179.0 session on Windows reported that the hook
   exited with code 1, and no text arrived; why it exited 1 is not known, and this change has not been tried live.
+- `chock install` and `docs/agent-plugins.md` now say that Cursor runs no plugin hook while "Include Third-Party Plugins, Skills, and Other Configs" is off, and that no plugin guard runs in its Agents Window.
 - A session start whose text cannot be built now says nothing and exits 0.
 - The count of refused turn ends belongs to one plugin, bundle and member. It was named after a folder, so
   bundle members, and plugins installed under same-named folders, shared one count and ended a turn early.
