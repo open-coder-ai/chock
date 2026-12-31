@@ -30,6 +30,7 @@ WRAPPER_START = SCRIPTS_TEMPLATE.format(name="chock_bundle_start.py")
 START_FIELDS = SCRIPTS_TEMPLATE.format(name="chock_bundle_start.json")
 HELPER = SCRIPTS_TEMPLATE.format(name=toggle.HELPER_NAME)
 _CHAIN_IMPORT = "from .chain import "
+_WINDOWS_COPIES = ("commandWindows", "windows")
 MEMBERS = SCRIPTS_TEMPLATE.format(name=choice.MEMBERS_NAME)
 
 
@@ -105,6 +106,7 @@ def at_session_start(doc: Any, agent: str) -> Any:
     """The session-start heartbeat run through the toggle wrapper, which binds the session and lists what is off.
 
     A heartbeat command is the launcher and the adapter with no flags, so the adapter is the command's last word.
+    A Windows copy of it is dropped: a client takes it instead of `command`, past the wrapper.
     """
     adapter = re.escape(SCRIPTS_TEMPLATE.format(name=f"{agent}.py"))
 
@@ -117,7 +119,9 @@ def at_session_start(doc: Any, agent: str) -> Any:
 
     if isinstance(doc, dict):
         return {
-            k: swap(v) if k == "command" and isinstance(v, str) else at_session_start(v, agent) for k, v in doc.items()
+            k: swap(v) if k == "command" and isinstance(v, str) else at_session_start(v, agent)
+            for k, v in doc.items()
+            if k not in _WINDOWS_COPIES
         }
     return [at_session_start(v, agent) for v in doc] if isinstance(doc, list) else doc
 

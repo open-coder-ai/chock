@@ -84,6 +84,13 @@
     {
       "kind": "client",
       "clients": [
+        "cursor"
+      ],
+      "says": "While Include Third-Party Plugins, Skills, and Other Configs is off, Cursor loads this plugin's skills but calls no plugin hook and says nothing, so no guard runs. Its Agents Window reads only hooks.json files (Cursor's staff, 2026-12-02), so no plugin guard runs there."
+    },
+    {
+      "kind": "client",
+      "clients": [
         "goose"
       ],
       "says": "goose denies a PreToolUse call when its hook fails, because every entry sets `on_failure: block`. Its Stop hooks keep the default, so if a gate fails at turn end, the turn still finishes."

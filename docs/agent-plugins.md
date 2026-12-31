@@ -214,7 +214,7 @@ reads differs.
 | `claude-code` | Claude Code | `claude plugin marketplace add`, `claude plugin install` | restart the session or `/reload-plugins` |
 | `copilot` | GitHub Copilot | `copilot plugin marketplace add`, `copilot plugin install` | VS Code without the CLI: add the plugin folder to `chat.pluginLocations` |
 | `codex` | Codex | `codex plugin marketplace add` | install in `/plugins`, trust its hooks in `/hooks` |
-| `cursor` | Cursor | nothing | Developer: Reload Window |
+| `cursor` | Cursor (now the Grok Build desktop app) | nothing | Turn on Settings > Agents > Third-Party Imports > "Include Third-Party Plugins, Skills, and Other Configs", restart fully, work in the editor window. While it is off, skills load but no hook runs, and nothing says so (seen 2026-12-30, Windows). By Cursor's staff (2026-12-02) the Agents Window reads only `hooks.json` files, so no plugin guard runs there. To see that guards run, ask for a command that a switched-on guard refuses |
 | `devin` | Devin | `devin plugins install --local` | nothing |
 | `goose` | goose | nothing | start a new session |
 | `grok` | Grok | `grok plugin install --trust` | nothing |

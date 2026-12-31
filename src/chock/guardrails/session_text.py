@@ -24,13 +24,15 @@ def person_line(on: int, total: int, *, recommended: bool) -> str:
 
 
 def body(found: dict, text: str, person: str | None) -> str:
-    """The hook's stdout: `text` for the agent, and `person` where `found` has a field for it."""
+    """The hook's stdout: `text` for the agent, at `also` too where named, and `person` where `found` has a field."""
     *outer, key = found["context"]
     out: dict = {}
     if outer:
         out[outer[0]] = {"hookEventName": "SessionStart", key: text}
     else:
         out[key] = text
+    if "also" in found:  # a second reader of the same plugin; the first one ignores the field
+        out[found["also"]] = text
     if person and "person" in found:
         out[found["person"]] = person
     return json.dumps(out)

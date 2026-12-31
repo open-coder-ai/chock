@@ -96,7 +96,8 @@
       "label_prefix": "",
       "gate_turn_end_only": false,
       "steps": [
-        {"note": "Cursor loads __PLUGIN_DIR__ as a local plugin: run \"Developer: Reload Window\" (or restart Cursor), then check it under Customize. There is no command to run."}
+        {"note": "Cursor loads __PLUGIN_DIR__ as a local plugin: run \"Developer: Reload Window\" (or restart Cursor), then check it under Customize. There is no command to run."},
+        {"note": "In Cursor (now the Grok Build desktop app), turn on Settings > Agents > Third-Party Imports > \"Include Third-Party Plugins, Skills, and Other Configs\", restart it fully and work in the editor window. To see that it works, ask the agent for a command that a switched-on guard refuses: if it runs, the guards are not running."}
       ],
       "remove": [
         {"note": "Delete the build folder __PLUGIN_DIR__ (Cursor loads it from there), then run \"Developer: Reload Window\" (or restart Cursor). `chock bundle status` lists a build for as long as its folder exists."}

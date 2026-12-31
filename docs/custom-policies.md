@@ -94,9 +94,9 @@ Every guard in a plugin `chock install` built is on, because you picked it. A gu
 only once HEAD's copy says `off` too; until then the member stays on.
 
 A session keeps what it saw on: an `off` made during it takes effect in the next one, and the turn-end check refuses
-meanwhile and names it. Claude Code, Codex, Cursor, Copilot and Devin are sent a session-start text that names what is
-off and the file that says so; with another client, `chock bundle status` lists what is off. A client that sends no
-session id remembers nothing, so an `off` in your own file counts at once. The built-in self-protection is never
+meanwhile and names it. Claude Code, Codex, Copilot and Devin are sent a session-start text that names what is off
+and the file that says so; with another client, Cursor included, `chock bundle status` lists what is off. A client that
+sends no session id remembers nothing, so an `off` in your own file counts at once. The built-in self-protection is never
 switchable.
 
 **A toggle is not a security boundary against an agent running as you.** The built-in guard refuses the agent's write

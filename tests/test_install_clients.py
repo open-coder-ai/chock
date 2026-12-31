@@ -162,6 +162,8 @@ def test_client_warnings_say_untested_for_every_unwitnessed_client(catalog, tmp_
     assert ("only at turn end" in out) == (client == "devin")
     assert ("In VS Code agent mode that is unmeasured" in out) == (client == "copilot")
     assert ("Allow Local Plugin Imports" in out) == (client == "cursor")
+    assert ("calls no plugin hook and says nothing" in out) == (client == "cursor")
+    assert ("no plugin guard runs there" in out) == (client == "cursor")
 
 
 @pytest.mark.parametrize("client", CLIENTS)
@@ -175,7 +177,12 @@ def test_the_steps_are_the_clients_own(catalog, tmp_path: Path, home, capsys, cl
         "claude-code": [f"claude plugin marketplace add {dest}", "claude plugin install chock-guardrails@chock-local"],
         "copilot": [f"copilot plugin marketplace add {dest}", "copilot plugin install chock-guardrails@chock-local"],
         "codex": [f"codex plugin marketplace add {dest}", "trust its hooks in /hooks"],
-        "cursor": [f"Cursor loads {plugin} as a local plugin", "There is no command to run"],
+        "cursor": [
+            f"Cursor loads {plugin} as a local plugin",
+            "There is no command to run",
+            '"Include Third-Party Plugins, Skills, and Other Configs"',
+            "ask the agent for a command that a switched-on guard refuses",
+        ],
         "devin": [
             f"devin plugins install --local {plugin}",
             "Developer Mode (Settings > System > For developers) or an elevated shell",

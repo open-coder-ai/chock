@@ -8,7 +8,7 @@ from typing import Any
 
 import pytest
 from bundle_fixtures import BUNDLE_ID, GUARD_ID
-from guardrails_support import any_refused, build, outcomes, set_toggles, shell
+from guardrails_support import MERGED_CLIENTS, any_refused, build, outcomes, set_toggles, shell
 
 from chock.guardrails import session_text
 
@@ -25,6 +25,9 @@ CLIENT_FIELDS = {
     "copilot": ("vscode_copilot", ("additionalContext",), None, {}),
     "devin": ("devin", ("hookSpecificOutput", "additionalContext"), None, {"prompt_id": "p"}),
 }
+#: The Claude-format plugin is also installed by Copilot, which reads the text at the top level only.
+ALSO_FIELDS = {"claude": "additionalContext"}
+COMMAND_KEYS = ("command", "commandWindows", "windows", "bash", "powershell")
 
 
 @pytest.fixture
@@ -63,7 +66,10 @@ def test_the_agent_gets_the_text_in_the_documented_field(tmp_path: Path, home: P
     text = _at(body, path)
     assert "0 of 2 guardrails on" in text
     assert "Recommended set (1)" in text
-    assert set(body) == {path[0], *([person] if person else [])}, "no field the client does not document"
+    also = ALSO_FIELDS.get(client)
+    assert set(body) == {path[0], *filter(None, (person, also))}, "no field that no reader of this plugin documents"
+    if also:
+        assert body[also] == text
     if path[0] == "hookSpecificOutput":
         assert body[path[0]]["hookEventName"] == "SessionStart"
 
@@ -117,6 +123,47 @@ def test_a_nameless_copilot_session_start_still_gets_the_text(tmp_path: Path, ho
     (proc,) = outcomes(command, plugin, repo, payload, home)
     assert proc.returncode == 0, (proc.stdout, proc.stderr)
     assert "0 of 2 guardrails on" in json.loads(proc.stdout)["additionalContext"]
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        {"hook_event_name": "SessionStart", "session_id": "s1", "timestamp": "2026-12-30T20:05:04Z", "source": "new"},
+        {"hook_event_name": "SessionStart", "session_id": "s1", "transcript_path": "t", "source": "startup"},
+    ],
+    ids=["copilot", "claude_code"],
+)
+def test_the_claude_format_plugin_answers_each_of_its_readers(
+    tmp_path: Path, home: Path, payload: dict[str, str]
+) -> None:
+    plugin, repo, commands = build(tmp_path, "claude")
+    command = [c for c in commands if "--session-start" in c]
+    (proc,) = outcomes(command, plugin, repo, {**payload, "cwd": str(repo)}, home)
+    assert proc.returncode == 0, (proc.stdout, proc.stderr)
+    body = json.loads(proc.stdout)
+    nested = body["hookSpecificOutput"]
+    assert "0 of 2 guardrails on" in body["additionalContext"]
+    assert nested == {"hookEventName": "SessionStart", "additionalContext": body["additionalContext"]}
+    assert body["systemMessage"] not in body["additionalContext"]
+
+
+def _command_lines(node: Any) -> list[tuple[str, str]]:
+    """(key, value) for every key a client may run a hook by, at any depth."""
+    if isinstance(node, dict):
+        own = [(k, v) for k, v in node.items() if k in COMMAND_KEYS and isinstance(v, str)]
+        return own + [found for v in node.values() for found in _command_lines(v)]
+    return [found for v in node for found in _command_lines(v)] if isinstance(node, list) else []
+
+
+@pytest.mark.parametrize("client", MERGED_CLIENTS)
+def test_every_command_key_of_every_hook_goes_through_the_wrapper(tmp_path: Path, client: str) -> None:
+    """A client that picks another key (Codex on Windows: `commandWindows`) must not skip the toggle wrapper."""
+    plugin, _repo, _commands = build(tmp_path, client)
+    documents = [json.loads(p.read_text(encoding="utf-8")) for p in sorted(plugin.rglob("*.json"))]
+    lines = [found for doc in documents for found in _command_lines(doc)]
+    judged = [(key, line) for key, line in lines if "--stop-check" not in line]  # `chock stop` is never toggled
+    assert judged, "no hook command found"
+    assert [(key, line) for key, line in judged if "chock_bundle.py" not in line] == []
 
 
 @pytest.mark.parametrize("client", CLIENT_FIELDS)
